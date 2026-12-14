@@ -1,4 +1,5 @@
 import { freshState } from "./paper.ts"
+import { chainFromListingId, inferPositionSource } from "./positionSource.ts"
 import { settingsFromDisk } from "./settings.ts"
 import type { AppState, ClosedTrade, EquityPoint, Position, RankedCoin } from "./types.ts"
 
@@ -10,7 +11,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function loadPositions(value: unknown): Position[] {
+function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[] {
   if (!Array.isArray(value)) return []
   const positions: Position[] = []
   for (const row of value) {
@@ -18,6 +19,7 @@ function loadPositions(value: unknown): Position[] {
     const entryPrice = finite(row.entryPrice, 0)
     const qty = finite(row.qty, 0)
     if (!(entryPrice > 0) || !(qty > 0)) continue
+    const chain = typeof row.chain === "string" && row.chain.trim() !== "" ? row.chain : chainFromListingId(row.coinId)
     positions.push({
       id: row.id,
       coinId: row.coinId,
@@ -31,6 +33,10 @@ function loadPositions(value: unknown): Position[] {
       takeProfitPrice: finite(row.takeProfitPrice, entryPrice),
       stopLossPrice: finite(row.stopLossPrice, entryPrice),
       lastPrice: finite(row.lastPrice, entryPrice),
+      source: inferPositionSource(row.source, row.coinId, autoIds),
+      chain,
+      exchange: typeof row.exchange === "string" && row.exchange.trim() !== "" ? row.exchange : undefined,
+      priceStale: row.priceStale === true,
     })
   }
   return positions
@@ -62,12 +68,17 @@ export function normalizeState(raw: unknown): AppState {
   if (!isRecord(raw)) throw new Error("State file is not an object")
   const settings = settingsFromDisk(raw.settings)
   const base = freshState(new Date(), settings)
+  const autoIds = new Set(
+    Array.isArray(raw.newListingBoughtIds)
+      ? raw.newListingBoughtIds.filter((id): id is string => typeof id === "string")
+      : [],
+  )
   return {
     ...base,
     settings,
     cash: finite(raw.cash, settings.startingBalance),
     baseline: finite(raw.baseline, settings.startingBalance),
-    positions: loadPositions(raw.positions),
+    positions: loadPositions(raw.positions, autoIds),
     trades: loadTrades(raw.trades),
     equity: loadEquity(raw.equity, base.equity),
     lastRunTradingDay: typeof raw.lastRunTradingDay === "string" ? raw.lastRunTradingDay : null,

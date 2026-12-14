@@ -55,9 +55,15 @@ export interface Position {
   takeProfitPrice: number
   stopLossPrice: number
   lastPrice: number
+  source: PositionSource
+  chain?: string
+  exchange?: string
+  priceStale?: boolean
 }
 
-export type ExitReason = "take_profit" | "stop_loss" | "end_of_day"
+export type PositionSource = "daily" | "manual" | "new-listing-auto"
+
+export type ExitReason = "take_profit" | "stop_loss" | "end_of_day" | "manual"
 
 export interface ClosedTrade {
   id: string
