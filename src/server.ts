@@ -5,6 +5,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import type { MarketData } from "./exchange/marketData.ts"
 import { handleMarketRequest } from "./marketRoute.ts"
+import { handleNewListingsRequest } from "./listingsRoute.ts"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const publicDir = path.join(root, "public")
@@ -69,6 +70,10 @@ export function createServer(options?: { market?: MarketData }): http.Server {
       }
       if (req.method === "GET" && url.pathname === "/api/market") {
         await sendUpstream(res, await handleMarketRequest(url, options?.market))
+        return
+      }
+      if (req.method === "GET" && url.pathname === "/api/new") {
+        await sendUpstream(res, await handleNewListingsRequest(url))
         return
       }
       if (req.method === "GET") {

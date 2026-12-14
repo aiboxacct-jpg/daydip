@@ -15,7 +15,7 @@ function __resolve(fromId, spec) {
 
 function __load(id) {
   const hit = __mods.get(id)
-  if (!hit) throw new Error("Missing market module " + id)
+  if (!hit) throw new Error("Missing function module " + id)
   if (hit.loaded) return hit.exports
   hit.loaded = true
   hit.exports = {}
@@ -364,7 +364,7 @@ export async function GET(request) {
     return await handleMarketRequest(new URL(request.url))
   } catch (error) {
     const message = error instanceof Error ? error.message : "Market data failed"
-    console.error(`[day-dip] market request failed: ${message}`)
+    console.error(`[day-dip] ${message}`)
     return Response.json({ error: message }, { status: 500, headers: { "cache-control": "no-store" } })
   }
 }

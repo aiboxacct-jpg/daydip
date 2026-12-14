@@ -20,6 +20,7 @@ const files = [
   "src/view.ts",
   "src/normalize.ts",
   "src/clientAccount.ts",
+  "src/listings.ts",
 ]
 
 const emitWarning = process.emitWarning.bind(process)
@@ -102,8 +103,8 @@ function parseModule(code, file) {
   return { imports, body }
 }
 
-function bundleMarketFunction() {
-  const factories = marketModules.map(([id, file]) => {
+function bundleFunction({ modules, entryId, entryExport, outName, failureLabel }) {
+  const factories = modules.map(([id, file]) => {
     const source = readFileSync(path.join(root, file), "utf8")
     const parsed = parseModule(strip(source), file)
     return `__mods.set(${JSON.stringify(id)}, {
@@ -132,7 +133,7 @@ function __resolve(fromId, spec) {
 
 function __load(id) {
   const hit = __mods.get(id)
-  if (!hit) throw new Error("Missing market module " + id)
+  if (!hit) throw new Error("Missing function module " + id)
   if (hit.loaded) return hit.exports
   hit.loaded = true
   hit.exports = {}
@@ -142,31 +143,51 @@ function __load(id) {
 
 ${factories.join("\n\n")}
 
-const { handleMarketRequest } = __load("marketRoute.js")
+const { ${entryExport} } = __load(${JSON.stringify(entryId)})
 
 export async function GET(request) {
   try {
-    return await handleMarketRequest(new URL(request.url))
+    return await ${entryExport}(new URL(request.url))
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Market data failed"
-    console.error(\`[day-dip] market request failed: \${message}\`)
+    const message = error instanceof Error ? error.message : ${JSON.stringify(failureLabel)}
+    console.error(\`[day-dip] \${message}\`)
     return Response.json({ error: message }, { status: 500, headers: { "cache-control": "no-store" } })
   }
 }
 `
 }
 
-const marketFile = path.join(root, "api", "market.js")
-const marketSource = bundleMarketFunction()
-if (/\bfrom\s+["'][^"']+\.ts["']/.test(marketSource)) {
-  throw new Error("api/market.js still imports a .ts file")
+function writeFunction(outName, source) {
+  if (/\bfrom\s+["'][^"']+\.ts["']/.test(source)) throw new Error(`${outName} still imports a .ts file`)
+  if (/^import\s/m.test(source)) throw new Error(`${outName} should be self-contained`)
+  const file = path.join(root, "api", outName)
+  writeFileSync(file, source)
+  const check = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" })
+  if (check.status !== 0) throw new Error(`${outName} failed to parse\n${check.stderr}`)
+  return file
 }
-if (/^import\s/m.test(marketSource)) {
-  throw new Error("api/market.js should be self-contained")
-}
-writeFileSync(marketFile, marketSource)
-const marketCheck = spawnSync(process.execPath, ["--check", marketFile], { encoding: "utf8" })
-if (marketCheck.status !== 0) throw new Error(`api/market.js failed to parse\n${marketCheck.stderr}`)
+
+const marketFile = writeFunction("market.js", bundleFunction({
+  modules: marketModules,
+  entryId: "marketRoute.js",
+  entryExport: "handleMarketRequest",
+  outName: "market.js",
+  failureLabel: "Market data failed",
+}))
 await import(pathToFileURL(marketFile).href)
 console.log("[day-dip] function bundle in api/market.js")
+
+const newFile = writeFunction("new.js", bundleFunction({
+  modules: [
+    ["exchange/http.js", "src/exchange/http.ts"],
+    ["listings.js", "src/listings.ts"],
+    ["listingsRoute.js", "src/listingsRoute.ts"],
+  ],
+  entryId: "listingsRoute.js",
+  entryExport: "handleNewListingsRequest",
+  outName: "new.js",
+  failureLabel: "New listings failed",
+}))
+await import(pathToFileURL(newFile).href)
+console.log("[day-dip] function bundle in api/new.js")
 

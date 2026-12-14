@@ -74,6 +74,36 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 100 || n > 100_000_000) return { error: "Starting balance must be between 100 and 100,000,000." }
     next.startingBalance = Math.round(n * 100) / 100
   }
+  if ("newListingBuyUsd" in body) {
+    const n = decimal(body.newListingBuyUsd)
+    if (n == null || n < 1 || n > 100_000) return { error: "Paper buy size must be between $1 and $100,000." }
+    next.newListingBuyUsd = Math.round(n * 100) / 100
+  }
+  if ("newListingMinLiquidityUsd" in body) {
+    const n = decimal(body.newListingMinLiquidityUsd)
+    if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Minimum liquidity must be zero or a positive amount." }
+    next.newListingMinLiquidityUsd = Math.round(n * 100) / 100
+  }
+  if ("newListingMinVolume24hUsd" in body) {
+    const n = decimal(body.newListingMinVolume24hUsd)
+    if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Minimum volume must be zero or a positive amount." }
+    next.newListingMinVolume24hUsd = Math.round(n * 100) / 100
+  }
+  if ("newListingMaxAgeDays" in body) {
+    const n = integer(body.newListingMaxAgeDays)
+    if (n == null || n < 1 || n > 30) return { error: "Maximum listing age must be a whole number of days from 1 to 30." }
+    next.newListingMaxAgeDays = n
+  }
+  if ("newListingAutoBuy" in body) {
+    const n = boolean(body.newListingAutoBuy)
+    if (n == null) return { error: "Automatic new-listing buys must be true or false." }
+    next.newListingAutoBuy = n
+  }
+  if ("newListingAutoCount" in body) {
+    const n = integer(body.newListingAutoCount)
+    if (n == null || n < 1 || n > 20) return { error: "Automatic new listings per day must be a whole number from 1 to 20." }
+    next.newListingAutoCount = n
+  }
   if (next.pickCount > next.watchlistSize) {
     return { error: "Number of picks cannot be larger than the watchlist." }
   }
