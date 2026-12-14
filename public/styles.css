@@ -173,6 +173,8 @@ h2 { font-size: 28px; line-height: 1; }
 
 .listing-filters label.check { flex: 1 1 220px; min-height: 40px; }
 
+#listing-updated { margin: 0; white-space: nowrap; }
+
 .stats {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -351,5 +353,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   .stat { font-size: 26px; }
   .stat.day { font-size: 18px; }
   table { min-width: 640px; }
+  #listing-updated { white-space: normal; }
   .card.picks { margin-bottom: 12px; }
 }

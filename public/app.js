@@ -593,16 +593,50 @@ async function fetchListings() {
     const source = payload.source || "New listings"
     listingNote = `${source}${payload.stale ? " · cached" : ""} · ${ago(payload.fetchedAt)}`
     if (payload.warning) listingNote = `${payload.warning} ${listingNote}`
+    return true
   } catch (error) {
     listingNote = error instanceof Error ? error.message : "Couldn't load new listings."
+    return false
   }
+}
+
+let listingsInFlight = false
+let listingsQueued = false
+
+function setListingRefreshUi(loading) {
+  const button = $("refresh-listings")
+  if (!button) return
+  button.disabled = loading
+  button.textContent = loading ? "Refreshing…" : "Refresh"
+}
+
+function stampListingsUpdated() {
+  const el = $("listing-updated")
+  if (el) el.textContent = `Updated ${formatPacificClock(new Date())}`
+}
+
+function requestListingsRefresh(extra = {}) {
+  if (listingsInFlight || listingsQueued) return
+  listingsQueued = true
+  enqueue(() => tick({ announce: false, listings: true, ...extra }))
 }
 
 async function tick(options = {}) {
   const announce = options.announce === true
+  const refreshListings = options.listings !== false
+  if (refreshListings) {
+    if (listingsInFlight) {
+      listingsQueued = false
+      return
+    }
+    listingsQueued = false
+    listingsInFlight = true
+    setListingRefreshUi(true)
+  }
   const before = account
+  let listingsOk = false
   try {
-    if (options.listings !== false) await fetchListings()
+    if (refreshListings) listingsOk = await fetchListings()
     const response = await fetch("/api/market", { headers: { accept: "application/json" } })
     let payload = null
     try {
@@ -641,7 +675,7 @@ async function tick(options = {}) {
     })
     outcome = { ...outcome, state: noteListingMarks(outcome.state, freshIds) }
     let auto = { bought: [] }
-    if (options.listings !== false) {
+    if (refreshListings) {
       const filtered = filterListings(lastListings, listingFilters(outcome.state.settings), new Date())
       auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter)
       outcome = { state: auto.state, run: outcome.run }
@@ -658,11 +692,17 @@ async function tick(options = {}) {
     else if (announce) setMessage("")
     else if (!outcome.state.lastWarning && $("message").classList.contains("bad")) setMessage("")
     showAccount()
+    if (refreshListings && listingsOk) stampListingsUpdated()
   } catch (error) {
     const warning = error instanceof Error && error.message ? error.message : "Couldn't reach the price feed."
     saveAccount(noteFeedError(before, warning))
     setMessage(warning, true)
     showAccount()
+  } finally {
+    if (refreshListings) {
+      listingsInFlight = false
+      setListingRefreshUi(false)
+    }
   }
 }
 
@@ -828,20 +868,22 @@ window.addEventListener("resize", () => {
 })
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false, listings: true }))
+  if (document.visibilityState === "visible") requestListingsRefresh()
 })
 
 window.addEventListener("pageshow", (event) => {
-  if (event.persisted) enqueue(() => tick({ announce: false }))
+  if (event.persisted) requestListingsRefresh()
 })
 
 tickClock()
 setInterval(tickClock, 1000)
 if (account.lastQuoteAt || account.positions.length || account.trades.length) showAccount()
-enqueue(() => tick({ announce: true, listings: true }))
+requestListingsRefresh({ announce: true })
 setInterval(() => {
   if (document.visibilityState === "visible") enqueue(() => tick({ announce: false, listings: false }))
 }, 20_000)
 setInterval(() => {
-  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false, listings: true }))
+  if (document.visibilityState === "visible") requestListingsRefresh()
 }, 60_000)
+
+$("refresh-listings").addEventListener("click", () => requestListingsRefresh())
