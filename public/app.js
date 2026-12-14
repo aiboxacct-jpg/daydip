@@ -66,7 +66,7 @@ function money(value) {
 function signedMoney(value) {
   const body = money(Math.abs(value))
   if (value > 0.004) return `+${body}`
-  if (value < -0.004) return `-${body.slice(1)}`
+  if (value < -0.004) return `-${body}`
   return money(0)
 }
 
