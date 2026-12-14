@@ -100,10 +100,19 @@ h2 { font-size: 28px; line-height: 1; }
 }
 
 .strategy {
-  margin: 0 0 18px;
+  margin: 0 0 8px;
   max-width: 78ch;
   color: #d5e0d4;
 }
+
+.next-buy {
+  margin: 0 0 4px;
+  color: var(--lime);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.exit-note { margin: 0 0 18px; }
 
 .stats {
   display: grid;
