@@ -64,6 +64,17 @@ discipline as Kalshi.
   load: suspect P&L is moved out of cash and the equity curve restated.
   A line under the headline stats shows the raw totals including prints
   and the quarantined amount.
+  - **Migration bug + fix (2026-12-14, commit 9aa3be4):** the first
+    migration keyed only off the `quarantinedUsd` marker; when an older
+    cached build round-tripped the book and dropped the marker, the next
+    load subtracted the quarantine again every tick (live check caught
+    cash falling $21,596.23 per tick in the checkable book). The
+    migration is now ledger-arbitrated: raw cash is recomputed from the
+    ledger (baseline − costs + proceeds), the quarantine applies only
+    when stored cash matches the un-migrated figure, and an
+    over-subtracted book is repaired to raw-minus-quarantine on load.
+    Verified stable live 12:53 PM PT: cash $8,999.78 across ticks, and
+    the damaged checkable book self-healed to exactly that figure.
 
 ## Market context
 - BTC/ETH ticker at top with a BTC-led "Market today: UP/DOWN/FLAT"
