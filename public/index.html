@@ -26,6 +26,20 @@
       </div>
     </header>
 
+    <section id="market-ticker" class="ticker" aria-label="Market leaders">
+      <div class="ticker-item">
+        <span class="ticker-symbol">BTC</span>
+        <span id="ticker-btc-price" class="ticker-price">—</span>
+        <span id="ticker-btc-change" class="ticker-change flat">—</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">ETH</span>
+        <span id="ticker-eth-price" class="ticker-price">—</span>
+        <span id="ticker-eth-change" class="ticker-change flat">—</span>
+      </div>
+      <p id="ticker-verdict" class="ticker-verdict">Market today: waiting for prices…</p>
+    </section>
+
     <p id="strategy" class="strategy">Fetching live prices and ranking the watchlist.</p>
     <p id="next-buy" class="next-buy">Next daily buy: —</p>
     <p class="meta exit-note">Exits are checked about every 20 seconds while this page is open.</p>

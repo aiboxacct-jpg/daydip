@@ -105,6 +105,45 @@ h2 { font-size: 28px; line-height: 1; }
   color: #d5e0d4;
 }
 
+.ticker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  margin: 0 0 16px;
+  padding: 12px 18px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 40%), var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+
+.ticker-item {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ticker-symbol {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--lime);
+}
+
+.ticker-price { font-size: 19px; font-weight: 600; }
+.ticker-change { font-size: 15px; font-weight: 600; }
+
+.ticker-verdict {
+  margin: 0 0 0 auto;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .ticker-verdict { margin-left: 0; }
+}
+
 .next-buy {
   margin: 0 0 4px;
   color: var(--lime);

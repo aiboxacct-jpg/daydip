@@ -135,6 +135,42 @@ function fillSettings(settings) {
   form.startingBalance.value = settings.startingBalance
 }
 
+function renderTicker(state) {
+  const rows = state.watchlist || []
+  const find = (symbol) => rows.find((coin) => coin.symbol === symbol)
+  const paint = (symbol, coin) => {
+    const priceEl = $(`ticker-${symbol.toLowerCase()}-price`)
+    const changeEl = $(`ticker-${symbol.toLowerCase()}-change`)
+    if (!priceEl || !changeEl) return
+    if (!coin) {
+      priceEl.textContent = "—"
+      changeEl.textContent = "—"
+      changeEl.className = "ticker-change flat"
+      return
+    }
+    priceEl.textContent = `$${px(coin.price)}`
+    const arrow = coin.change24hPct > 0.004 ? "▲" : coin.change24hPct < -0.004 ? "▼" : "•"
+    changeEl.textContent = `${arrow} ${pct(coin.change24hPct)} 24h`
+    changeEl.className = `ticker-change ${tone(coin.change24hPct)}`
+  }
+  const btc = find("BTC")
+  const eth = find("ETH")
+  paint("BTC", btc)
+  paint("ETH", eth)
+  const verdict = $("ticker-verdict")
+  if (verdict) {
+    if (!btc) {
+      verdict.textContent = "Market today: waiting for prices…"
+    } else if (btc.change24hPct > 0.004) {
+      verdict.textContent = "Market today: UP — BTC is green, and BTC usually sets the day's direction."
+    } else if (btc.change24hPct < -0.004) {
+      verdict.textContent = "Market today: DOWN — BTC is red, and BTC usually sets the day's direction."
+    } else {
+      verdict.textContent = "Market today: FLAT — BTC is barely moving, no clear direction yet."
+    }
+  }
+}
+
 function renderWatch(state) {
   const body = $("watch-body")
   body.replaceChildren()
@@ -383,6 +419,7 @@ function render(state) {
   run.disabled = busy || state.ranToday
   run.textContent = state.ranToday ? "Today's picks are in" : "Run today's picks"
   fillSettings(state.settings)
+  renderTicker(state)
   renderWatch(state)
   renderPicks(state)
   renderTrades(state)
