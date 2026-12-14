@@ -108,6 +108,9 @@ __mods.set("listings.js", {
                          
                          
                     
+                      
+                           
+                               
  
 
 const CHAIN_NAMES                         = {
@@ -152,17 +155,33 @@ function keepListing(listing                   )                        {
   return listing != null && listing.price > 0 && listing.liquidityUsd > 0 && listing.symbol.trim() !== "" && listing.listedAt !== ""
 }
 
+/**
+ * The fresh-catch lane: a just-listed pool can get in on age + a much lower
+ * liquidity floor alone, with no 24h volume requirement — a coin minutes old
+ * has barely traded, so the standard volume floor would always block it.
+ */
+function passesFreshLane(listing            , filters                , now      )          {
+  if (filters.freshCatch !== true) return false
+  if (!keepListing(listing)) return false
+  if (listing.liquidityUsd < (filters.freshMinLiquidityUsd ?? 0)) return false
+  const listed = Date.parse(listing.listedAt)
+  if (!Number.isFinite(listed)) return false
+  const age = now.getTime() - listed
+  if (age < 0) return true
+  return age <= (filters.freshMaxAgeHours ?? 0) * 60 * 60 * 1000
+}
+
 function filterListings(listings              , filters                , now      )               {
   const maxAgeMs = filters.maxAgeDays * 24 * 60 * 60 * 1000
   const kept = listings.filter((listing) => {
     if (!keepListing(listing)) return false
-    if (listing.liquidityUsd < filters.minLiquidityUsd) return false
-    if (listing.volume24hUsd < filters.minVolume24hUsd) return false
     const listed = Date.parse(listing.listedAt)
     if (!Number.isFinite(listed)) return false
     const age = now.getTime() - listed
-    if (age < 0) return true
-    return age <= maxAgeMs
+    const standard = listing.liquidityUsd >= filters.minLiquidityUsd
+      && listing.volume24hUsd >= filters.minVolume24hUsd
+      && (age < 0 || age <= maxAgeMs)
+    return standard || passesFreshLane(listing, filters, now)
   })
   kept.sort((a, b) => Date.parse(b.listedAt) - Date.parse(a.listedAt) || b.liquidityUsd - a.liquidityUsd)
   return kept
@@ -286,6 +305,7 @@ function dedupeListings(listings              )               {
 }
 
 exports.listingId = listingId
+exports.passesFreshLane = passesFreshLane
 exports.filterListings = filterListings
 exports.coinsFromListings = coinsFromListings
 exports.listingsFromGeckoTerminal = listingsFromGeckoTerminal

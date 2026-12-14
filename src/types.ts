@@ -15,6 +15,9 @@ export interface Settings {
   newListingMaxAgeDays: number
   newListingAutoBuy: boolean
   newListingAutoCount: number
+  newListingFreshCatch: boolean
+  newListingFreshMaxAgeHours: number
+  newListingFreshMinLiquidityUsd: number
 }
 
 export interface MarketCoin {

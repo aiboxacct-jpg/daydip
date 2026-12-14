@@ -104,6 +104,21 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 1 || n > 20) return { error: "Automatic new listings per day must be a whole number from 1 to 20." }
     next.newListingAutoCount = n
   }
+  if ("newListingFreshCatch" in body) {
+    const n = boolean(body.newListingFreshCatch)
+    if (n == null) return { error: "Fresh catch must be true or false." }
+    next.newListingFreshCatch = n
+  }
+  if ("newListingFreshMaxAgeHours" in body) {
+    const n = integer(body.newListingFreshMaxAgeHours)
+    if (n == null || n < 1 || n > 72) return { error: "Fresh catch max age must be a whole number of hours from 1 to 72." }
+    next.newListingFreshMaxAgeHours = n
+  }
+  if ("newListingFreshMinLiquidityUsd" in body) {
+    const n = decimal(body.newListingFreshMinLiquidityUsd)
+    if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Fresh catch minimum liquidity must be zero or a positive amount." }
+    next.newListingFreshMinLiquidityUsd = Math.round(n * 100) / 100
+  }
   if (next.pickCount > next.watchlistSize) {
     return { error: "Number of picks cannot be larger than the watchlist." }
   }

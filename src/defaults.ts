@@ -17,6 +17,9 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingMaxAgeDays: 7,
   newListingAutoBuy: true,
   newListingAutoCount: 10,
+  newListingFreshCatch: true,
+  newListingFreshMaxAgeHours: 2,
+  newListingFreshMinLiquidityUsd: 5_000,
 }
 
 export const BELOW_AVG_WEIGHT = 0.7

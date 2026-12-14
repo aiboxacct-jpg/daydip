@@ -1,7 +1,7 @@
 import { present } from "/lib/view.js"
 import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
-import { coinsFromListings, filterListings } from "/lib/listings.js"
+import { coinsFromListings, filterListings, passesFreshLane } from "/lib/listings.js"
 import { autoBuyNewListings, buyNewListing, noteListingMarks, sellPosition } from "/lib/paper.js"
 import { PaperOrderRouter } from "/lib/exchange/router.js"
 import {
@@ -459,6 +459,9 @@ function listingFilters(settings) {
     minLiquidityUsd: settings.newListingMinLiquidityUsd,
     minVolume24hUsd: settings.newListingMinVolume24hUsd,
     maxAgeDays: settings.newListingMaxAgeDays,
+    freshCatch: settings.newListingFreshCatch,
+    freshMaxAgeHours: settings.newListingFreshMaxAgeHours,
+    freshMinLiquidityUsd: settings.newListingFreshMinLiquidityUsd,
   }
 }
 
@@ -510,6 +513,9 @@ function fillListingSettings(settings) {
   $("listing-buy").value = settings.newListingBuyUsd
   $("listing-auto").checked = settings.newListingAutoBuy
   $("listing-count").value = settings.newListingAutoCount
+  if ($("listing-fresh")) $("listing-fresh").checked = settings.newListingFreshCatch
+  if ($("listing-fresh-age")) $("listing-fresh-age").value = settings.newListingFreshMaxAgeHours
+  if ($("listing-fresh-liquidity")) $("listing-fresh-liquidity").value = settings.newListingFreshMinLiquidityUsd
 }
 
 function renderListings() {
@@ -521,8 +527,11 @@ function renderListings() {
   if (autoNote) {
     const settings = account.settings
     const amount = Number.isInteger(settings.newListingBuyUsd) ? String(settings.newListingBuyUsd) : settings.newListingBuyUsd.toFixed(2)
+    const freshNote = settings.newListingFreshCatch
+      ? ` Fresh catch on: coins listed within ${settings.newListingFreshMaxAgeHours}h with at least $${Number(settings.newListingFreshMinLiquidityUsd).toLocaleString("en-US")} liquidity need no volume floor.`
+      : ""
     autoNote.textContent = settings.newListingAutoBuy
-      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, while this page is open.`
+      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, while this page is open.${freshNote}`
       : "Auto-buy is off. Paper buy still works on each row while this page is open."
   }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
@@ -532,7 +541,7 @@ function renderListings() {
   body.replaceChildren()
   if (!rows.length) {
     const tr = document.createElement("tr")
-    tr.append(cell("No new listings clear the liquidity, volume, and age filters.", "empty"))
+    tr.append(cell("No new listings clear the liquidity, volume, and age filters, or the fresh-catch lane.", "empty"))
     tr.firstChild.colSpan = 8
     body.append(tr)
     return
@@ -552,6 +561,12 @@ function renderListings() {
     name.className = "name"
     name.textContent = listing.name
     coin.append(symbol, name)
+    if (passesFreshLane(listing, listingFilters(account.settings), new Date())) {
+      const badge = document.createElement("span")
+      badge.className = "badge"
+      badge.textContent = "FRESH"
+      coin.append(badge)
+    }
     const where = document.createElement("td")
     where.textContent = `${listing.chain} · ${listing.exchange}`
     const whenListed = document.createElement("td")
@@ -809,6 +824,9 @@ function commitListingSettings() {
     newListingBuyUsd: Number($("listing-buy").value),
     newListingAutoBuy: $("listing-auto").checked,
     newListingAutoCount: Number($("listing-count").value),
+    newListingFreshCatch: $("listing-fresh") ? $("listing-fresh").checked : account.settings.newListingFreshCatch,
+    newListingFreshMaxAgeHours: $("listing-fresh-age") ? Number($("listing-fresh-age").value) : account.settings.newListingFreshMaxAgeHours,
+    newListingFreshMinLiquidityUsd: $("listing-fresh-liquidity") ? Number($("listing-fresh-liquidity").value) : account.settings.newListingFreshMinLiquidityUsd,
   })
   if (!updated.settings) {
     setMessage(updated.error || "Invalid new-listing settings.", true)
@@ -819,13 +837,16 @@ function commitListingSettings() {
   showAccount()
 }
 
-for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing-buy", "listing-count"]) {
-  $(id).addEventListener("input", () => {
+for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing-buy", "listing-count", "listing-fresh-age", "listing-fresh-liquidity"]) {
+  const el = $(id)
+  if (!el) continue
+  el.addEventListener("input", () => {
     listingDirty = true
   })
-  $(id).addEventListener("change", () => commitListingSettings())
+  el.addEventListener("change", () => commitListingSettings())
 }
 $("listing-auto").addEventListener("change", () => commitListingSettings())
+if ($("listing-fresh")) $("listing-fresh").addEventListener("change", () => commitListingSettings())
 
 $("picks-body").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sell]")

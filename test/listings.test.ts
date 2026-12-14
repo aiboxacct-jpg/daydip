@@ -156,6 +156,52 @@ describe("new listing filters", () => {
   })
 })
 
+describe("fresh-catch lane", () => {
+  const freshFilters = {
+    minLiquidityUsd: 50_000,
+    minVolume24hUsd: 10_000,
+    maxAgeDays: 7,
+    freshCatch: true,
+    freshMaxAgeHours: 2,
+    freshMinLiquidityUsd: 5_000,
+  }
+  const newborn = {
+    id: "solana:NEWBORN",
+    name: "Newborn",
+    symbol: "NEWBORN",
+    chain: "Solana",
+    exchange: "PumpSwap",
+    listedAt: "2026-12-14T11:30:00Z",
+    price: 0.01,
+    change24hPct: 0,
+    liquidityUsd: 6_000,
+    volume24hUsd: 0,
+    url: "https://example.com/newborn",
+  }
+
+  it("keeps a just-listed coin with no volume on the fresh liquidity floor alone", () => {
+    const kept = filterListings([newborn], freshFilters, now)
+    assert.deepEqual(kept.map((row) => row.symbol), ["NEWBORN"])
+  })
+
+  it("drops the same coin once it is older than the fresh window", () => {
+    const older = { ...newborn, listedAt: "2026-12-14T09:00:00Z" }
+    const kept = filterListings([older], freshFilters, now)
+    assert.deepEqual(kept, [])
+  })
+
+  it("drops a just-listed coin under the fresh liquidity floor", () => {
+    const thin = { ...newborn, liquidityUsd: 4_999 }
+    const kept = filterListings([thin], freshFilters, now)
+    assert.deepEqual(kept, [])
+  })
+
+  it("does not apply the lane when fresh catch is off", () => {
+    const kept = filterListings([newborn], { ...freshFilters, freshCatch: false }, now)
+    assert.deepEqual(kept, [])
+  })
+})
+
 describe("paper buys of new listings", () => {
   const router = new PaperOrderRouter()
   const coin = { coinId: "solana:TOKEN", symbol: "NEW", name: "New Coin", price: 1.25 }

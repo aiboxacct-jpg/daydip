@@ -18,6 +18,9 @@ export interface ListingFilters {
   minLiquidityUsd: number
   minVolume24hUsd: number
   maxAgeDays: number
+  freshCatch?: boolean
+  freshMaxAgeHours?: number
+  freshMinLiquidityUsd?: number
 }
 
 const CHAIN_NAMES: Record<string, string> = {
@@ -62,17 +65,33 @@ function keepListing(listing: NewListing | null): listing is NewListing {
   return listing != null && listing.price > 0 && listing.liquidityUsd > 0 && listing.symbol.trim() !== "" && listing.listedAt !== ""
 }
 
+/**
+ * The fresh-catch lane: a just-listed pool can get in on age + a much lower
+ * liquidity floor alone, with no 24h volume requirement — a coin minutes old
+ * has barely traded, so the standard volume floor would always block it.
+ */
+export function passesFreshLane(listing: NewListing, filters: ListingFilters, now: Date): boolean {
+  if (filters.freshCatch !== true) return false
+  if (!keepListing(listing)) return false
+  if (listing.liquidityUsd < (filters.freshMinLiquidityUsd ?? 0)) return false
+  const listed = Date.parse(listing.listedAt)
+  if (!Number.isFinite(listed)) return false
+  const age = now.getTime() - listed
+  if (age < 0) return true
+  return age <= (filters.freshMaxAgeHours ?? 0) * 60 * 60 * 1000
+}
+
 export function filterListings(listings: NewListing[], filters: ListingFilters, now: Date): NewListing[] {
   const maxAgeMs = filters.maxAgeDays * 24 * 60 * 60 * 1000
   const kept = listings.filter((listing) => {
     if (!keepListing(listing)) return false
-    if (listing.liquidityUsd < filters.minLiquidityUsd) return false
-    if (listing.volume24hUsd < filters.minVolume24hUsd) return false
     const listed = Date.parse(listing.listedAt)
     if (!Number.isFinite(listed)) return false
     const age = now.getTime() - listed
-    if (age < 0) return true
-    return age <= maxAgeMs
+    const standard = listing.liquidityUsd >= filters.minLiquidityUsd
+      && listing.volume24hUsd >= filters.minVolume24hUsd
+      && (age < 0 || age <= maxAgeMs)
+    return standard || passesFreshLane(listing, filters, now)
   })
   kept.sort((a, b) => Date.parse(b.listedAt) - Date.parse(a.listedAt) || b.liquidityUsd - a.liquidityUsd)
   return kept
