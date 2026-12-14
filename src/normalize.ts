@@ -1,5 +1,7 @@
+import { roundMoney } from "./money.ts"
 import { freshState } from "./paper.ts"
 import { chainFromListingId, inferPositionSource, isListingCoinId } from "./positionSource.ts"
+import { isSuspectPrint, quarantinedTotal } from "./scorecard.ts"
 import { settingsFromDisk } from "./settings.ts"
 import type { AppState, ClosedTrade, EquityPoint, Position, RankedCoin } from "./types.ts"
 
@@ -134,5 +136,33 @@ export function normalizeState(raw: unknown): AppState {
       ? raw.seenListingIds.filter((id): id is string => typeof id === "string").slice(0, 2000)
       : [],
   }
-  return withBookVersion(loaded, raw.bookVersion)
+  return withBookVersion(applyQuarantine(loaded, raw), raw.bookVersion)
+}
+
+/**
+ * One-time migration for books saved before the quarantine existed: move
+ * the P&L of every suspect-print trade out of cash, and restate the equity
+ * curve the same way (each point loses the suspect P&L booked by then).
+ * Books that already carry quarantinedUsd keep it untouched.
+ */
+function applyQuarantine(loaded: AppState, raw: Record<string, unknown>): AppState {
+  if (typeof raw.quarantinedUsd === "number" && Number.isFinite(raw.quarantinedUsd)) {
+    return { ...loaded, quarantinedUsd: raw.quarantinedUsd }
+  }
+  const total = quarantinedTotal(loaded.trades)
+  if (total === 0) return { ...loaded, quarantinedUsd: 0 }
+  const suspects = loaded.trades.filter(isSuspectPrint)
+  const bookedBy = (iso: string) =>
+    roundMoney(suspects.filter((trade) => trade.closedAt <= iso).reduce((sum, trade) => sum + trade.pnlUsd, 0))
+  return {
+    ...loaded,
+    quarantinedUsd: total,
+    cash: roundMoney(loaded.cash - total),
+    equity: loaded.equity.map((point) => {
+      const byThen = bookedBy(point.t)
+      return byThen === 0
+        ? point
+        : { ...point, equity: roundMoney(point.equity - byThen), cash: roundMoney(point.cash - byThen) }
+    }),
+  }
 }

@@ -106,6 +106,12 @@ export interface AppState {
   zone?: "America/Los_Angeles"
   settings: Settings
   cash: number
+  /**
+   * Suspect-print P&L quarantined out of cash (and therefore out of the
+   * headline equity/P&L). Undefined on books saved before the quarantine
+   * existed; normalizeState migrates those books once from their trades.
+   */
+  quarantinedUsd?: number
   baseline: number
   positions: Position[]
   trades: ClosedTrade[]

@@ -1,3 +1,4 @@
+import { isSuspectPrint, quarantinedTotal } from "./scorecard.ts"
 import type { AppState, ClosedTrade, Position, RankedCoin, Settings } from "./types.ts"
 import { describeTradingClock, strategySummary } from "./strategyText.ts"
 
@@ -25,6 +26,9 @@ export interface Dashboard {
   positionsValue: number
   equity: number
   baseline: number
+  /** Suspect-print P&L parked outside the headline numbers, and how many trades carry it. */
+  quarantinedUsd: number
+  suspectCount: number
   realizedPnl: number
   unrealizedPnl: number
   totalPnl: number
@@ -50,7 +54,10 @@ export function present(state: AppState, now = new Date()): Dashboard {
   })
   const positionsValue = positions.reduce((sum, position) => sum + position.valueUsd, 0)
   const equity = state.cash + positionsValue
-  const realizedPnl = state.trades.reduce((sum, trade) => sum + trade.pnlUsd, 0)
+  const suspectCount = state.trades.filter(isSuspectPrint).length
+  const quarantinedUsd = state.quarantinedUsd ?? quarantinedTotal(state.trades)
+  // Headline realized P&L is the official record: suspect prints excluded.
+  const realizedPnl = state.trades.reduce((sum, trade) => sum + (isSuspectPrint(trade) ? 0 : trade.pnlUsd), 0)
   const unrealizedPnl = positions.reduce((sum, position) => sum + position.unrealizedPnl, 0)
   const totalPnl = equity - state.baseline
   const clock = describeTradingClock(now, state.settings)
@@ -72,6 +79,8 @@ export function present(state: AppState, now = new Date()): Dashboard {
     positionsValue,
     equity,
     baseline: state.baseline,
+    quarantinedUsd,
+    suspectCount,
     realizedPnl,
     unrealizedPnl,
     totalPnl,

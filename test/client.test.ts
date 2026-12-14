@@ -42,6 +42,41 @@ describe("browser paper account", () => {
     assert.throws(() => snapshotFromPayload({ error: "nope" }))
   })
 
+  it("migrates a pre-quarantine book: suspect P&L leaves cash and the equity curve", () => {
+    const base = freshState(now)
+    const suspect = {
+      id: "t-qrl", coinId: "qrl", symbol: "QRL", name: "QRL", qty: 2000,
+      entryPrice: 0.01, exitPrice: 10.84, costUsd: 20, proceedsUsd: 21676.23,
+      pnlUsd: 21656.23, pnlPct: 108281.15,
+      openedAt: "2026-12-14T16:50:00.000Z", closedAt: "2026-12-14T16:55:00.000Z",
+      reason: "take_profit" as const,
+    }
+    const stored: Record<string, unknown> = {
+      ...base,
+      cash: 31656.23,
+      trades: [suspect],
+      equity: [
+        { t: "2026-12-14T16:00:00.000Z", equity: 10000, cash: 10000 },
+        { t: "2026-12-14T17:00:00.000Z", equity: 31656.23, cash: 31656.23 },
+      ],
+    }
+    delete stored.quarantinedUsd
+    const loaded = accountFromStorage(JSON.stringify(stored), now)
+    assert.equal(loaded.quarantinedUsd, 21656.23)
+    assert.equal(loaded.cash, 10000)
+    assert.equal(loaded.equity[0].equity, 10000)
+    assert.equal(loaded.equity[1].equity, 10000)
+    // The dashboard headline follows the quarantined cash.
+    const dash = present(loaded, now)
+    assert.equal(dash.realizedPnl, 0)
+    assert.equal(dash.quarantinedUsd, 21656.23)
+    assert.equal(dash.suspectCount, 1)
+    // A second load of the migrated book does not quarantine twice.
+    const reloaded = accountFromStorage(JSON.stringify(loaded), now)
+    assert.equal(reloaded.cash, 10000)
+    assert.equal(reloaded.quarantinedUsd, 21656.23)
+  })
+
   it("buys today's picks when the desk opens after the day start", () => {
     const open = new Date("2026-12-14T08:05:00Z")
     const state = accountFromStorage(null, open)

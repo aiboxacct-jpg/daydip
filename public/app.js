@@ -484,6 +484,15 @@ function render(state) {
   pnl.textContent = signedMoney(state.totalPnl)
   pnl.className = `stat ${tone(state.totalPnl)}`
   $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
+  const rawLine = $("raw-line")
+  if (state.quarantinedUsd) {
+    const q = state.quarantinedUsd
+    rawLine.hidden = false
+    rawLine.textContent = `Including suspect prints: cash ${money(state.cash + q)} · equity ${money(state.equity + q)} · P&L ${signedMoney(state.totalPnl + q)} — ${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}. The headline numbers above are the official record.`
+  } else {
+    rawLine.hidden = true
+    rawLine.textContent = ""
+  }
   $("trading-day").textContent = state.tradingDay || "—"
   $("run-meta").textContent = state.ranToday
     ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`

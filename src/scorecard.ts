@@ -20,6 +20,11 @@ export function isSuspectPrint(trade: ClosedTrade): boolean {
   return trade.pnlPct > SUSPECT_GAIN_PCT || trade.pnlPct <= SUSPECT_LOSS_PCT
 }
 
+/** Total P&L carried by suspect prints — the amount quarantined out of the headline numbers. */
+export function quarantinedTotal(trades: readonly ClosedTrade[]): number {
+  return roundMoney(trades.filter(isSuspectPrint).reduce((sum, trade) => sum + trade.pnlUsd, 0))
+}
+
 export interface TradeAudit {
   flagged: ClosedTrade[]
   /** Summary over the un-flagged trades only — the official record. */

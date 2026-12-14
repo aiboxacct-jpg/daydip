@@ -200,6 +200,24 @@ describe("exits and the daily tick", () => {
     assert.equal(heldTwice.trades[0].reason, "take_profit")
   })
 
+  it("quarantines a suspect print's P&L out of cash when it closes", () => {
+    const at = new Date("2026-12-14T15:00:00Z")
+    const start = opened()
+    const cashBefore = start.cash
+    const heldOnce = applyRiskExits(start, new Map([["near", 100000]]), at, ids(), router)
+    const closed = applyRiskExits(heldOnce, new Map([["near", 100000]]), at, ids(), router)
+    assert.equal(closed.trades.length, 1)
+    assert.ok(closed.trades[0].pnlPct > 500)
+    // The print money is parked, not spendable: cash only gets the stake back.
+    assert.equal(closed.cash, cashBefore + 200)
+    assert.equal(closed.quarantinedUsd, closed.trades[0].pnlUsd)
+    // An ordinary take-profit is untouched by the quarantine.
+    const normal1 = applyRiskExits(opened(), new Map([["near", 120]]), at, ids(), router)
+    const normal2 = applyRiskExits(normal1, new Map([["near", 120]]), at, ids(), router)
+    assert.equal(normal2.trades[0].reason, "take_profit")
+    assert.equal(normal2.quarantinedUsd, 0)
+  })
+
   it("marks open P&L as the price moves and does not buy twice the same day", () => {
     const first = runTradingTick(book(now, { pickCount: 1, dollarsPerDay: 200 }), snapshot(now, coins), now, router, { forceRun: true, id: ids() })
     assert.equal(first.run?.reason, "filled")

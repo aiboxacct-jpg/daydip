@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS } from "./defaults.ts"
 import type { OrderRouter } from "./exchange/router.ts"
 import { roundMoney, splitBudget } from "./money.ts"
+import { isSuspectPrint } from "./scorecard.ts"
 import { rankWatchlist } from "./rank.ts"
 import { tradingDayKey } from "./tradingDay.ts"
 import type { AppState, ClosedTrade, ExitReason, MarketSnapshot, Position, RankedCoin, RunResult } from "./types.ts"
@@ -12,6 +13,7 @@ export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
     zone: "America/Los_Angeles",
     settings: { ...settings },
     cash,
+    quarantinedUsd: 0,
     baseline: cash,
     positions: [],
     trades: [],
@@ -272,9 +274,14 @@ function closePosition(
     reason,
     source: position.source,
   }
+  // Quarantine: a suspect print's P&L never lands in spendable cash. The
+  // trade stays in the ledger (flagged on the Scorecard); only its money
+  // is parked in quarantinedUsd, so headline cash/equity/P&L stay real.
+  const suspect = isSuspectPrint(trade)
   return {
     ...state,
-    cash: roundMoney(state.cash + proceeds),
+    cash: roundMoney(state.cash + proceeds - (suspect ? pnl : 0)),
+    quarantinedUsd: roundMoney((state.quarantinedUsd ?? 0) + (suspect ? pnl : 0)),
     positions: state.positions.filter((item) => item.id !== position.id),
     trades: [trade, ...state.trades].slice(0, 500),
   }

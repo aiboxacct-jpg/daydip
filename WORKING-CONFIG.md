@@ -56,6 +56,14 @@ discipline as Kalshi.
   is flagged SUSPECT PRINT on its card; the summary also shows the
   official record excluding flagged trades. Nothing deleted or hidden —
   flagged prints stay visible, just out of the official numbers.
+- **Quarantine (added 2026-12-14 at Matt's word, same day):** a suspect
+  print's P&L never lands in spendable cash — at close it is parked in
+  `quarantinedUsd`, so headline cash / equity / total P&L and the equity
+  curve are the official numbers by construction (all buy sizing reads
+  the same cash). Books saved before the quarantine are migrated once on
+  load: suspect P&L is moved out of cash and the equity curve restated.
+  A line under the headline stats shows the raw totals including prints
+  and the quarantined amount.
 
 ## Market context
 - BTC/ETH ticker at top with a BTC-led "Market today: UP/DOWN/FLAT"
