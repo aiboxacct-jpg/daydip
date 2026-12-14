@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+  <script>try { if (localStorage.getItem("daydip-theme") === "light") document.documentElement.dataset.theme = "light" } catch (e) {}</script>
 </head>
 <body>
   <div class="banner">Paper trading: no real money. Simulated fills only — nothing is sent to an exchange.</div>
@@ -23,6 +24,10 @@
         <p class="kicker">Pacific now</p>
         <p id="clock" class="clock">—</p>
         <p id="day-meta" class="meta">Loading the book…</p>
+      </div>
+      <div class="top-actions">
+        <button id="refresh-all" type="button">Refresh</button>
+        <button id="theme-toggle" type="button">☀️ Light</button>
       </div>
     </header>
 

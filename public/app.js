@@ -719,9 +719,15 @@ let listingsQueued = false
 
 function setListingRefreshUi(loading) {
   const button = $("refresh-listings")
-  if (!button) return
-  button.disabled = loading
-  button.textContent = loading ? "Refreshing…" : "Refresh"
+  if (button) {
+    button.disabled = loading
+    button.textContent = loading ? "Refreshing…" : "Refresh"
+  }
+  const all = $("refresh-all")
+  if (all) {
+    all.disabled = loading
+    all.textContent = loading ? "Refreshing…" : "Refresh"
+  }
 }
 
 function stampListingsUpdated() {
@@ -1008,3 +1014,17 @@ setInterval(() => {
 }, 60_000)
 
 $("refresh-listings").addEventListener("click", () => requestListingsRefresh())
+$("refresh-all").addEventListener("click", () => requestListingsRefresh({ announce: true }))
+
+const themeToggle = $("theme-toggle")
+function paintThemeButton() {
+  themeToggle.textContent = document.documentElement.dataset.theme === "light" ? "🌙 Dark" : "☀️ Light"
+}
+themeToggle.addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light"
+  if (next === "dark") delete document.documentElement.dataset.theme
+  else document.documentElement.dataset.theme = next
+  try { localStorage.setItem("daydip-theme", next) } catch (e) {}
+  paintThemeButton()
+})
+paintThemeButton()
