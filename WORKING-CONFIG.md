@@ -1,0 +1,82 @@
+# DayDip — what's working (baseline snapshot)
+
+Purpose (Matt, 2026-12-14): a 10-year framework, built now so it can earn
+extra income when he retires (age-61 target). Long-horizon build — judge
+it on the accumulated record, not single days.
+Possible future build he flagged: a Kalshi-style scorecard showing what
+was bought/sold and the % up/down per trade. Idea only, not yet ordered.
+
+Recorded Mon 2026-12-14, the day Matt reported the book in the green for the
+first time (~11:01 AM PT). Matt's framing: DayDip is now a second paper
+money-maker alongside Kalshi Paper Trading. Treat this configuration as the
+working baseline — changes one at a time, only at Matt's word, same
+discipline as Kalshi.
+
+## Account
+- Paper only, starting balance $10,000, state in the browser's localStorage
+  (each browser has its own book).
+
+## Daily dip picks
+- $1,000/day split equally across the 5 cheapest of the top-30 watchlist
+  (non-stablecoins), bought at the day start (00:00 PT).
+- Take-profit +8%, stop-loss −4%.
+
+## New listings — standard lane
+- Liquidity ≥ $50,000, 24h volume ≥ $10,000, age ≤ 7 days.
+
+## New listings — fresh-catch lane (added 2026-12-14, commit bed20f9)
+- Listed ≤ 2 hours ago, liquidity ≥ $1,000 (lowered from $5,000,
+  commit 78701a7), NO 24h volume floor.
+- FRESH badge on fresh-lane rows.
+
+## Auto-buy pacing (added 2026-12-14, commit bffe325)
+- $20 per coin, max 10 per day, max 2 per rolling hour — the daily cap
+  spreads across the day instead of burning on the first tick.
+- Same +8% / −4% exits as everything else.
+- Auto-buy only runs while the page is open and visible (known limit;
+  a server-side watcher was offered 2026-12-14, not yet taken up).
+
+## Spike guard (added 2026-12-14, commit 7d42f67, at Matt's word)
+- Take-profit AND stop-loss fill only after the price holds past the line
+  for 2 consecutive ticks (~40s at the 20s tick). One-tick thin-pool
+  prints (the QRL +108,281% spike, gaps to $0) can no longer book fills
+  in either direction. Counter resets when price falls back inside the
+  lines. End-of-day sells unchanged at first — Matt closed that hole
+  later the same day (see Integrity package). Matt's own book showed the
+  same disease the same day: +$30,833 realized on a $10K book — a print,
+  not earnings — which is what prompted the guard.
+
+## Integrity package (added 2026-12-14 at Matt's word: "make sure the #'s are real at the end of the day")
+- **Entry guard:** an auto-buy only fires for a coin that showed a real
+  (nonzero) price on 2 consecutive listings feed reads (~60s apart), so
+  one-print phantom pools never get an entry. Manual buys unguarded.
+- **End-of-day guard:** EOD sells sit behind the same 2-tick hold as
+  TP/SL — first rollover tick arms, second sells.
+- **Scorecard audit:** any closed trade beyond +500% or at −99% or worse
+  is flagged SUSPECT PRINT on its card; the summary also shows the
+  official record excluding flagged trades. Nothing deleted or hidden —
+  flagged prints stay visible, just out of the official numbers.
+
+## Market context
+- BTC/ETH ticker at top with a BTC-led "Market today: UP/DOWN/FLAT"
+  verdict (commit ecb27c0) — context only, not wired into the strategy.
+
+## Repo state at the green milestone
+- main head bffe325 (pacing), book version 4, tests 60/60.
+- Section order: My holdings, New listings, Today's cheap picks,
+  Settings, Equity, Closed trades.
+
+## Milestone numbers — with an honesty flag (checked 11:01 AM PT, 2026-12-14)
+- The browser book Everest can open: equity $31,605.75, P&L +$21,605.75
+  (realized +$21,622.66, open −$16.91), 21 closed trades (10 TP / 11 SL).
+- BUT the green is carried by ONE print: QRL closed 8:55 AM PT at
+  +$21,656.23 (+108,281.15%) on a $20 fresh-lane buy. Excluding QRL, the
+  rest of the book ran ≈ −$50. A +108,281% move in minutes is almost
+  certainly a thin-pool price spike/glitch on the feed, not repeatable
+  strategy edge — flagged, not celebrated as proof.
+- The lane does catch violent movers both ways: SANTA +174%, G20 +85.6%
+  on the win side; LARRY, BRE, ETCHY each −100% (−$20) on the loss side.
+  Exits only check on the ~20s tick, so newborn-pool prices gap far past
+  the +8% target and the −4% stop in both directions.
+- What to watch: whether ordinary days (no outlier print) finish green.
+  That — not the QRL print — is the real test of "what's working."

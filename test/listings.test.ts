@@ -242,6 +242,18 @@ describe("paper buys of new listings", () => {
     assert.equal(second.state.positions.length, 1)
   })
 
+  it("entry guard: only buys coins confirmed on two feed reads when a confirmed set is given", () => {
+    const start = freshState(now)
+    const unconfirmed = autoBuyNewListings(start, [coin], now, ids(), router, new Set())
+    assert.deepEqual(unconfirmed.bought, [])
+    assert.equal(unconfirmed.state.positions.length, 0)
+    const confirmed = autoBuyNewListings(start, [coin], now, ids(), router, new Set([coin.coinId]))
+    assert.deepEqual(confirmed.bought, ["NEW"])
+    // Without a confirmed set, the old single-read behavior is unchanged.
+    const legacy = autoBuyNewListings(start, [coin], now, ids(), router)
+    assert.deepEqual(legacy.bought, ["NEW"])
+  })
+
   it("paces auto-buys to the per-hour max across a rolling hour", () => {
     const coins = [0, 1, 2, 3, 4].map((i) => ({
       coinId: `solana:PACED${i}`,

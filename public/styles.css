@@ -296,6 +296,7 @@ a.symbol:hover { text-decoration: underline; }
   letter-spacing: 0.08em;
   vertical-align: 1px;
 }
+.badge.suspect { background: rgba(255, 141, 125, 0.18); color: var(--coral); }
 tr.pick td { background: rgba(214, 242, 92, 0.05); }
 .empty { color: var(--muted); text-align: center; padding: 22px 8px; }
 

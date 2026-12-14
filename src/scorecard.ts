@@ -12,6 +12,25 @@ export function tradeLane(trade: ClosedTrade, autoIds: ReadonlySet<string>): Tra
   return "Daily pick"
 }
 
+/** A trade past these bounds is a feed print, not a market move. */
+export const SUSPECT_GAIN_PCT = 500
+export const SUSPECT_LOSS_PCT = -99
+
+export function isSuspectPrint(trade: ClosedTrade): boolean {
+  return trade.pnlPct > SUSPECT_GAIN_PCT || trade.pnlPct <= SUSPECT_LOSS_PCT
+}
+
+export interface TradeAudit {
+  flagged: ClosedTrade[]
+  /** Summary over the un-flagged trades only — the official record. */
+  clean: ScorecardSummary
+}
+
+export function auditTrades(trades: readonly ClosedTrade[]): TradeAudit {
+  const flagged = trades.filter(isSuspectPrint)
+  return { flagged, clean: summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade))) }
+}
+
 export interface ScorecardSummary {
   count: number
   wins: number

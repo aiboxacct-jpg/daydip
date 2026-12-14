@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { summarizeTrades, tradeLane } from "../src/scorecard.ts"
+import { auditTrades, isSuspectPrint, summarizeTrades, tradeLane } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -67,6 +67,23 @@ describe("scorecard summary", () => {
     assert.equal(tradeLane(trade({ coinId: "solana:HAND" }), autoIds), "Manual")
     assert.equal(tradeLane(trade({ coinId: "bitcoin" }), autoIds), "Daily pick")
     assert.equal(tradeLane(trade({ coinId: "bitcoin", source: "new-listing-auto" }), autoIds), "New listing")
+  })
+
+  it("flags suspect prints and keeps the official record clean", () => {
+    const qrl = trade({ symbol: "QRL", pnlUsd: 21656.23, pnlPct: 108281.15 })
+    const wiped = trade({ symbol: "LARRY", pnlUsd: -20, pnlPct: -100 })
+    const big = trade({ symbol: "SANTA", pnlUsd: 34.8, pnlPct: 174 })
+    const ordinary = trade({ symbol: "ADA", pnlUsd: -8.18, pnlPct: -4.09 })
+    assert.equal(isSuspectPrint(qrl), true)
+    assert.equal(isSuspectPrint(wiped), true)
+    assert.equal(isSuspectPrint(big), false)
+    assert.equal(isSuspectPrint(ordinary), false)
+    const audit = auditTrades([qrl, wiped, big, ordinary])
+    assert.equal(audit.flagged.length, 2)
+    assert.equal(audit.clean.count, 2)
+    assert.equal(audit.clean.wins, 1)
+    assert.equal(audit.clean.losses, 1)
+    assert.equal(audit.clean.totalPnlUsd, 26.62)
   })
 
   it("carries the position source onto the closed trade", () => {

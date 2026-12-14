@@ -3,7 +3,7 @@ import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { coinsFromListings, filterListings, passesFreshLane } from "/lib/listings.js"
 import { autoBuyNewListings, buyNewListing, noteListingMarks, sellPosition } from "/lib/paper.js"
-import { summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, isSuspectPrint, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 import { PaperOrderRouter } from "/lib/exchange/router.js"
 import {
   STORAGE_KEY,
@@ -362,7 +362,12 @@ function renderScorecard(state) {
   if (stats.avgLossPct != null) parts.push(`avg loss ${pct(stats.avgLossPct)}`)
   if (stats.best) parts.push(`best ${stats.best.symbol} ${pct(stats.best.pnlPct)}`)
   if (stats.worst && stats.worst !== stats.best) parts.push(`worst ${stats.worst.symbol} ${pct(stats.worst.pnlPct)}`)
+  const audit = auditTrades(trades)
   summary.textContent = parts.join(" · ")
+  if (audit.flagged.length) {
+    const clean = audit.clean
+    summary.textContent += ` — Official record (suspect prints excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
+  }
   const autoIds = new Set(state.seenListingIds || [])
   const shown = trades.slice(0, 24)
   for (const trade of shown) {
@@ -377,6 +382,12 @@ function renderScorecard(state) {
     lane.className = "badge"
     lane.textContent = tradeLane(trade, autoIds)
     top.append(symbol, lane)
+    if (isSuspectPrint(trade)) {
+      const suspect = document.createElement("span")
+      suspect.className = "badge suspect"
+      suspect.textContent = "SUSPECT PRINT"
+      top.append(suspect)
+    }
     const big = document.createElement("div")
     big.className = `score-pct ${tone(trade.pnlUsd)}`
     big.textContent = pct(trade.pnlPct)
@@ -392,9 +403,14 @@ function renderScorecard(state) {
     card.append(top, big, prices, amounts, meta)
     wrap.append(card)
   }
-  more.textContent = trades.length > shown.length
-    ? `Showing the latest ${shown.length} of ${trades.length} closed trades — the full ledger is in Closed trades below.`
-    : ""
+  const notes = []
+  if (audit.flagged.length) {
+    notes.push(`${audit.flagged.length} card${audit.flagged.length === 1 ? "" : "s"} flagged SUSPECT PRINT (beyond +500% / −99%) — a feed print, not a market move. Flagged trades stay visible but are excluded from the official record in the summary above.`)
+  }
+  if (trades.length > shown.length) {
+    notes.push(`Showing the latest ${shown.length} of ${trades.length} closed trades — the full ledger is in Closed trades below.`)
+  }
+  more.textContent = notes.join(" ")
 }
 
 function drawChart(state) {
@@ -659,6 +675,9 @@ function renderListings() {
   }
 }
 
+let prevListingIds = new Set()
+let confirmedListingIds = new Set()
+
 async function fetchListings() {
   try {
     const response = await fetch("/api/new", { headers: { accept: "application/json" } })
@@ -670,6 +689,12 @@ async function fetchListings() {
     }
     if (!response.ok) throw new Error(payload && typeof payload.error === "string" ? payload.error : "Couldn't load new listings.")
     lastListings = Array.isArray(payload.listings) ? payload.listings : []
+    // Entry guard: a coin is confirmed once it shows a real (nonzero)
+    // price on 2 consecutive feed reads. Auto-buy only takes confirmed
+    // coins, so a one-print phantom pool never gets an entry.
+    const currentIds = new Set(lastListings.filter((listing) => listing.price > 0).map((listing) => listing.id))
+    confirmedListingIds = new Set([...currentIds].filter((id) => prevListingIds.has(id)))
+    prevListingIds = currentIds
     const source = payload.source || "New listings"
     listingNote = `${source}${payload.stale ? " · cached" : ""} · ${ago(payload.fetchedAt)}`
     if (payload.warning) listingNote = `${payload.warning} ${listingNote}`
@@ -757,7 +782,7 @@ async function tick(options = {}) {
     let auto = { bought: [] }
     if (refreshListings) {
       const filtered = filterListings(lastListings, listingFilters(outcome.state.settings), new Date())
-      auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter)
+      auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter, confirmedListingIds)
       outcome = { state: auto.state, run: outcome.run }
     }
     saveAccount(outcome.state)
