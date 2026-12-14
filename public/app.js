@@ -514,8 +514,16 @@ function render(state) {
   $("cash").textContent = money(state.cash)
   $("equity").textContent = money(state.equity)
   const pnl = $("pnl")
-  pnl.textContent = signedMoney(state.totalPnl)
   pnl.className = `stat ${tone(state.totalPnl)}`
+  pnl.replaceChildren()
+  const pnlArrow = document.createElement("span")
+  pnlArrow.className = "pnl-arrow"
+  pnlArrow.textContent = state.totalPnl > 0 ? "▲" : state.totalPnl < 0 ? "▼" : "•"
+  const pnlPct = document.createElement("span")
+  pnlPct.className = "pnl-pct"
+  const startBalance = state.settings?.startingBalance || 10_000
+  pnlPct.textContent = ` (${pct((state.totalPnl / startBalance) * 100)})`
+  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(state.totalPnl)}`), pnlPct)
   $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
   const rawLine = $("raw-line")
   if (state.quarantinedUsd) {

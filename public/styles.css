@@ -128,6 +128,9 @@ main {
 #picks-table th.num .sort { text-align: right; }
 #picks-table th .sort:hover { color: var(--ink); }
 
+.pnl-arrow { font-size: 0.58em; margin-right: 4px; vertical-align: 0.3em; }
+.pnl-pct { font-size: 0.52em; font-weight: 500; }
+
 h1, h2, .stat, .clock {
   font-family: "Fraunces", Georgia, serif;
   font-weight: 560;
