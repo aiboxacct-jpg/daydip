@@ -1,3 +1,15 @@
+import { present } from "/lib/view.js"
+import { updateSettings } from "/lib/settings.js"
+import {
+  STORAGE_KEY,
+  accountFromStorage,
+  applySnapshot,
+  describeTick,
+  noteFeedError,
+  resetStoredAccount,
+  snapshotFromPayload,
+} from "/lib/clientAccount.js"
+
 const $ = (id) => document.getElementById(id)
 
 const REASONS = {
@@ -9,6 +21,31 @@ const REASONS = {
 let settingsDirty = false
 let lastState = null
 let busy = false
+let account = loadAccount()
+let chain = Promise.resolve()
+
+function loadAccount() {
+  try {
+    return accountFromStorage(localStorage.getItem(STORAGE_KEY))
+  } catch {
+    return accountFromStorage(null)
+  }
+}
+
+function saveAccount(next) {
+  account = next
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    setMessage("This browser blocked saving the paper account.", true)
+  }
+}
+
+function enqueue(fn) {
+  const job = chain.then(fn, fn)
+  chain = job.then(() => undefined, () => undefined)
+  return job
+}
 
 function money(value) {
   const abs = Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -313,21 +350,40 @@ function render(state) {
   drawChart(state)
 }
 
-async function readJson(response) {
-  const data = await response.json()
-  if (data.message) setMessage(data.message, data.ok === false || !response.ok)
-  if (data.state) render(data.state)
-  return data
+function showAccount() {
+  render(present(account))
 }
 
-async function load() {
+async function tick(options = {}) {
+  const announce = options.announce === true
+  const before = account
   try {
-    const response = await fetch("/api/state", { cache: "no-store" })
-    if (!response.ok) throw new Error("State request failed")
-    if ($("message").textContent === "Couldn't reach the paper-trading server.") setMessage("")
-    render(await response.json())
-  } catch {
-    setMessage("Couldn't reach the paper-trading server.", true)
+    const response = await fetch("/api/market", { headers: { accept: "application/json" } })
+    let payload = null
+    try {
+      payload = await response.json()
+    } catch {
+      payload = null
+    }
+    if (!response.ok) {
+      const message = payload && typeof payload.error === "string" ? payload.error : "Couldn't reach the price feed."
+      throw new Error(message)
+    }
+    const outcome = applySnapshot(before, snapshotFromPayload(payload), new Date(), {
+      forceRun: options.forceRun === true,
+    })
+    saveAccount(outcome.state)
+    const text = describeTick(before, outcome, { announceRun: announce })
+    if (text) setMessage(text, outcome.run?.ok === false)
+    else if (announce && outcome.state.lastWarning) setMessage(outcome.state.lastWarning, true)
+    else if (announce) setMessage("")
+    else if (!outcome.state.lastWarning && $("message").classList.contains("bad")) setMessage("")
+    showAccount()
+  } catch (error) {
+    const warning = error instanceof Error && error.message ? error.message : "Couldn't reach the price feed."
+    saveAccount(noteFeedError(before, warning))
+    setMessage(warning, true)
+    showAccount()
   }
 }
 
@@ -345,7 +401,7 @@ $("settings").addEventListener("input", () => {
   settingsDirty = true
 })
 
-$("settings").addEventListener("submit", async (event) => {
+$("settings").addEventListener("submit", (event) => {
   event.preventDefault()
   const form = event.currentTarget
   const clock = /^(\d{1,2}):(\d{2})$/.exec(form.dayStart.value.trim())
@@ -355,81 +411,104 @@ $("settings").addEventListener("submit", async (event) => {
     setMessage("Day start must be HH:MM in UTC, like 00:00.", true)
     return
   }
-  busy = true
-  try {
-    const response = await fetch("/api/settings", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        watchlistSize: Number(form.watchlistSize.value),
-        pickCount: Number(form.pickCount.value),
-        dollarsPerDay: Number(form.dollarsPerDay.value),
-        takeProfitPct: Number(form.takeProfitPct.value),
-        stopLossPct: Number(form.stopLossPct.value),
-        dayStartHourUtc: hour,
-        dayStartMinuteUtc: minute,
-        autoRun: form.autoRun.checked,
-        endOfDaySell: form.endOfDaySell.checked,
-        startingBalance: Number(form.startingBalance.value),
-      }),
-    })
-    const data = await readJson(response)
-    if (response.ok) settingsDirty = false
-    if (data.state && response.ok) fillSettings(data.state.settings)
-  } catch {
-    setMessage("Couldn't save settings.", true)
-  } finally {
-    busy = false
-    if (lastState) render(lastState)
+  const updated = updateSettings(account.settings, {
+    watchlistSize: Number(form.watchlistSize.value),
+    pickCount: Number(form.pickCount.value),
+    dollarsPerDay: Number(form.dollarsPerDay.value),
+    takeProfitPct: Number(form.takeProfitPct.value),
+    stopLossPct: Number(form.stopLossPct.value),
+    dayStartHourUtc: hour,
+    dayStartMinuteUtc: minute,
+    autoRun: form.autoRun.checked,
+    endOfDaySell: form.endOfDaySell.checked,
+    startingBalance: Number(form.startingBalance.value),
+  })
+  if (!updated.settings) {
+    setMessage(updated.error || "Invalid settings.", true)
+    return
   }
-})
-
-$("run").addEventListener("click", async () => {
-  busy = true
-  if (lastState) render(lastState)
-  try {
-    await readJson(await fetch("/api/run", { method: "POST" }))
-  } catch {
-    setMessage("Couldn't run today's picks.", true)
-  } finally {
-    busy = false
-    if (lastState) render(lastState)
-  }
-})
-
-$("refresh").addEventListener("click", async () => {
-  busy = true
-  $("refresh").disabled = true
-  try {
-    await readJson(await fetch("/api/refresh", { method: "POST" }))
-  } catch {
-    setMessage("Couldn't refresh prices.", true)
-  } finally {
-    busy = false
-    $("refresh").disabled = false
-    if (lastState) render(lastState)
-  }
-})
-
-$("reset").addEventListener("click", async () => {
-  if (!window.confirm("Reset the paper account? Open positions and trade history will be cleared.")) return
-  busy = true
-  try {
+  enqueue(async () => {
+    busy = true
     settingsDirty = false
-    await readJson(await fetch("/api/reset", { method: "POST" }))
-  } catch {
-    setMessage("Couldn't reset the paper account.", true)
-  } finally {
-    busy = false
-    if (lastState) render(lastState)
-  }
+    saveAccount({ ...account, settings: updated.settings })
+    setMessage("Settings saved.")
+    showAccount()
+    try {
+      await tick({ announce: true })
+    } finally {
+      busy = false
+      showAccount()
+    }
+  })
+})
+
+$("run").addEventListener("click", () => {
+  enqueue(async () => {
+    busy = true
+    showAccount()
+    try {
+      await tick({ forceRun: true, announce: true })
+    } finally {
+      busy = false
+      showAccount()
+    }
+  })
+})
+
+$("refresh").addEventListener("click", () => {
+  enqueue(async () => {
+    busy = true
+    $("refresh").disabled = true
+    try {
+      await tick({ announce: true })
+    } finally {
+      busy = false
+      $("refresh").disabled = false
+      showAccount()
+    }
+  })
+})
+
+$("reset").addEventListener("click", () => {
+  if (!window.confirm("Reset the paper account? Open positions and trade history will be cleared.")) return
+  enqueue(async () => {
+    busy = true
+    settingsDirty = false
+    saveAccount(resetStoredAccount(account, new Date()))
+    setMessage("Paper account reset.")
+    showAccount()
+    try {
+      await tick({ announce: true })
+    } finally {
+      busy = false
+      showAccount()
+    }
+  })
+})
+
+window.addEventListener("storage", (event) => {
+  if (event.key !== STORAGE_KEY) return
+  account = accountFromStorage(event.newValue)
+  settingsDirty = false
+  showAccount()
 })
 
 window.addEventListener("resize", () => {
   if (lastState) drawChart(lastState)
 })
 
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false }))
+})
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) enqueue(() => tick({ announce: false }))
+})
+
 tickClock()
 setInterval(tickClock, 1000)
-load()
-setInterval(load, 8000)
+if (account.lastQuoteAt || account.positions.length || account.trades.length) showAccount()
+enqueue(() => tick({ announce: true }))
+setInterval(() => {
+  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false }))
+}, 20_000)
