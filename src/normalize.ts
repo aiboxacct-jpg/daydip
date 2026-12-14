@@ -1,5 +1,5 @@
 import { freshState } from "./paper.ts"
-import { chainFromListingId, inferPositionSource } from "./positionSource.ts"
+import { chainFromListingId, inferPositionSource, isListingCoinId } from "./positionSource.ts"
 import { settingsFromDisk } from "./settings.ts"
 import type { AppState, ClosedTrade, EquityPoint, Position, RankedCoin } from "./types.ts"
 
@@ -64,6 +64,36 @@ function loadRanked(value: unknown): RankedCoin[] {
   })
 }
 
+export const BOOK_VERSION = 2
+
+function rememberListingIds(state: AppState): string[] {
+  const ids = new Set<string>(state.seenListingIds ?? [])
+  for (const id of state.newListingBoughtIds) ids.add(id)
+  for (const position of state.positions) {
+    if (isListingCoinId(position.coinId)) ids.add(position.coinId)
+  }
+  for (const trade of state.trades) {
+    if (isListingCoinId(trade.coinId)) ids.add(trade.coinId)
+  }
+  return [...ids].slice(0, 2000)
+}
+
+function withBookVersion(state: AppState, rawVersion: unknown): AppState {
+  const seenListingIds = rememberListingIds(state)
+  if (rawVersion === BOOK_VERSION) return { ...state, bookVersion: BOOK_VERSION, seenListingIds }
+  return {
+    ...state,
+    bookVersion: BOOK_VERSION,
+    seenListingIds,
+    settings: {
+      ...state.settings,
+      newListingAutoBuy: true,
+      newListingBuyUsd: 20,
+      newListingAutoCount: 10,
+    },
+  }
+}
+
 export function normalizeState(raw: unknown): AppState {
   if (!isRecord(raw)) throw new Error("State file is not an object")
   const settings = settingsFromDisk(raw.settings)
@@ -73,7 +103,7 @@ export function normalizeState(raw: unknown): AppState {
       ? raw.newListingBoughtIds.filter((id): id is string => typeof id === "string")
       : [],
   )
-  return {
+  const loaded: AppState = {
     ...base,
     settings,
     cash: finite(raw.cash, settings.startingBalance),
@@ -93,5 +123,9 @@ export function normalizeState(raw: unknown): AppState {
     newListingBoughtIds: Array.isArray(raw.newListingBoughtIds)
       ? raw.newListingBoughtIds.filter((id): id is string => typeof id === "string").slice(0, 100)
       : [],
+    seenListingIds: Array.isArray(raw.seenListingIds)
+      ? raw.seenListingIds.filter((id): id is string => typeof id === "string").slice(0, 2000)
+      : [],
   }
+  return withBookVersion(loaded, raw.bookVersion)
 }

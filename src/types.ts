@@ -108,6 +108,10 @@ export interface AppState {
   lastWarning: string | null
   newListingDay: string | null
   newListingBoughtIds: string[]
+  /** Coin ids already bought from new listings, including ones later sold or stopped out. */
+  seenListingIds: string[]
+  /** Bump when saved books should pick up new listing defaults once. */
+  bookVersion: number
 }
 
 export interface BoughtLot {

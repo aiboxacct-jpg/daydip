@@ -182,7 +182,7 @@ describe("paper buys of new listings", () => {
   })
 
   it("buys up to N passing listings per day only when the auto rule is on", () => {
-    const quiet = autoBuyNewListings(freshState(now), [coin], now, ids(), router)
+    const quiet = autoBuyNewListings(freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: false }), [coin], now, ids(), router)
     assert.deepEqual(quiet.bought, [])
     assert.equal(quiet.state.positions.length, 0)
     const armed = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingAutoCount: 1, newListingBuyUsd: 100 })

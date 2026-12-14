@@ -26,6 +26,8 @@ export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
     lastWarning: null,
     newListingDay: null,
     newListingBoughtIds: [],
+    seenListingIds: [],
+    bookVersion: 2,
   }
 }
 
@@ -137,6 +139,9 @@ export function buyNewListing(
   if (state.positions.some((position) => position.coinId === coin.coinId)) {
     return { state, bought: false, message: `${coin.symbol} is already in the paper book.` }
   }
+  if ((state.seenListingIds ?? []).includes(coin.coinId) && coin.source === "new-listing-auto") {
+    return { state, bought: false, message: `${coin.symbol} was already bought.` }
+  }
   const budget = roundMoney(Math.min(quoteUsd, state.cash))
   if (!(budget >= 0.01)) return { state, bought: false, message: "No cash left for a paper buy." }
   let fill
@@ -174,6 +179,7 @@ export function buyNewListing(
       ...state,
       cash: roundMoney(state.cash - spend),
       positions: [...state.positions, position],
+      seenListingIds: [...new Set([...(state.seenListingIds ?? []), coin.coinId])].slice(0, 2000),
     },
     bought: true,
     message: `Paper bought ${coin.symbol} for $${spend.toFixed(2)}.`,
@@ -195,9 +201,10 @@ export function autoBuyNewListings(
   let next = state
   const bought: string[] = []
   const added: string[] = []
-  const seen = new Set(already)
+  const seen = new Set([...already, ...(state.seenListingIds ?? [])])
   for (const coin of listings) {
     if (bought.length >= room) break
+    if (next.cash < next.settings.newListingBuyUsd) break
     if (seen.has(coin.coinId)) continue
     const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, next.settings.newListingBuyUsd, now, id, router)
     if (!result.bought) {
