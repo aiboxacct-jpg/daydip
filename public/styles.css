@@ -210,6 +210,7 @@ h2 { font-size: 28px; line-height: 1; }
 
 .card { padding: 18px 18px 12px; }
 .card.picks { margin-bottom: 16px; }
+.card.listings-first { margin-bottom: 16px; }
 .empty-note {
   margin: 4px 0 10px;
   color: var(--muted);
