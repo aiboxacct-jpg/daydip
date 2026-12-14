@@ -95,6 +95,7 @@ export function buyDaily(
       takeProfitPrice: fill.price * (1 + state.settings.takeProfitPct / 100),
       stopLossPrice: fill.price * (1 - state.settings.stopLossPct / 100),
       lastPrice: fill.price,
+      source: "daily",
     })
     bought.push({ symbol: pick.symbol, coinId: pick.coinId, qty, price: fill.price, quoteUsd: spend })
   }
@@ -119,6 +120,9 @@ export interface ListingBuy {
   symbol: string
   name: string
   price: number
+  chain?: string
+  exchange?: string
+  source?: "manual" | "new-listing-auto"
 }
 
 export function buyNewListing(
@@ -160,6 +164,10 @@ export function buyNewListing(
     takeProfitPrice: fill.price * (1 + state.settings.takeProfitPct / 100),
     stopLossPrice: fill.price * (1 - state.settings.stopLossPct / 100),
     lastPrice: fill.price,
+    source: coin.source ?? "manual",
+    chain: coin.chain,
+    exchange: coin.exchange,
+    priceStale: false,
   }
   return {
     state: {
@@ -191,7 +199,7 @@ export function autoBuyNewListings(
   for (const coin of listings) {
     if (bought.length >= room) break
     if (seen.has(coin.coinId)) continue
-    const result = buyNewListing(next, coin, next.settings.newListingBuyUsd, now, id, router)
+    const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, next.settings.newListingBuyUsd, now, id, router)
     if (!result.bought) {
       if (result.message.startsWith("No cash")) break
       continue
@@ -248,6 +256,36 @@ function closePosition(
   }
 }
 
+export function sellPosition(
+  state: AppState,
+  positionId: string,
+  now: Date,
+  id: () => string,
+  router: OrderRouter,
+): { state: AppState; sold: boolean; message: string } {
+  const position = state.positions.find((item) => item.id === positionId)
+  if (!position) return { state, sold: false, message: "That pick is already closed." }
+  if (!(position.lastPrice > 0)) return { state, sold: false, message: `No price to sell ${position.symbol}.` }
+  return {
+    state: closePosition(state, position, position.lastPrice, "manual", now, id, router),
+    sold: true,
+    message: `Paper sold ${position.symbol}.`,
+  }
+}
+
+export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>): AppState {
+  return {
+    ...state,
+    positions: state.positions.map((position) => {
+      if (position.source !== "manual" && position.source !== "new-listing-auto") {
+        return position.priceStale ? { ...position, priceStale: false } : position
+      }
+      const stale = !freshIds.has(position.coinId)
+      return position.priceStale === stale ? position : { ...position, priceStale: stale }
+    }),
+  }
+}
+
 export function applyRiskExits(
   state: AppState,
   prices: Map<string, number>,
@@ -271,6 +309,7 @@ export function applyRiskExits(
   if (next.settings.endOfDaySell) {
     const day = tradingDayKey(now, next.settings.dayStartHour, next.settings.dayStartMinute)
     for (const position of [...next.positions]) {
+      if (position.source === "manual" || position.source === "new-listing-auto") continue
       if (position.tradingDay === day) continue
       const price = prices.get(position.coinId) ?? position.lastPrice
       if (!(price > 0)) continue

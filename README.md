@@ -77,6 +77,8 @@ Default filters, editable on the card: at least **$50,000** liquidity, **$10,000
 
 New listings are often scams or empty pools. The card says so. Nothing is sent to an exchange.
 
+**My picks** lists those paper buys (a button buy is `manual`, the automatic rule is `new-listing-auto`). **Open positions** is only the daily rule. Cash, equity, and P&L still include both. Sell closes a pick at its latest price. Listing prices are marked from `GET /api/new` when the coin is still in that feed, otherwise `GET /api/quotes` looks the token up on GeckoTerminal and falls back to DexScreener. If neither returns a price, the last price stays and the row says `price stale`. Take-profit and stop-loss still run when a fresh price arrives. Older saved positions with no source stay on the daily book unless the coin id looks like `chain:address`, or it is in the automatic new-listing buy list.
+
 ## How it's put together
 
 ```

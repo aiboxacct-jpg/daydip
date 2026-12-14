@@ -2,7 +2,7 @@ import { present } from "/lib/view.js"
 import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { coinsFromListings, filterListings } from "/lib/listings.js"
-import { autoBuyNewListings, buyNewListing } from "/lib/paper.js"
+import { autoBuyNewListings, buyNewListing, noteListingMarks, sellPosition } from "/lib/paper.js"
 import { PaperOrderRouter } from "/lib/exchange/router.js"
 import {
   STORAGE_KEY,
@@ -20,6 +20,7 @@ const REASONS = {
   take_profit: "Take profit",
   stop_loss: "Stop loss",
   end_of_day: "End of day",
+  manual: "Sold",
 }
 
 let settingsDirty = false
@@ -196,11 +197,17 @@ function renderWatch(state) {
   }
 }
 
+function isPick(position) {
+  return position.source === "manual" || position.source === "new-listing-auto"
+}
+
 function renderPositions(state) {
   const body = $("pos-body")
   body.replaceChildren()
-  const rows = state.positions || []
-  $("pos-meta").textContent = rows.length ? `${rows.length} open · marked to the latest price` : "Marked to the latest price."
+  const rows = (state.positions || []).filter((position) => !isPick(position))
+  $("pos-meta").textContent = rows.length
+    ? `${rows.length} open · daily rule · marked to the latest price`
+    : "Daily rule only. Marked to the latest price."
   if (!rows.length) {
     const tr = document.createElement("tr")
     tr.append(cell("No open positions. Run today's picks to simulate the buys.", "empty"))
@@ -231,6 +238,72 @@ function renderPositions(state) {
       pnl,
       cell(px(position.stopLossPrice), "num"),
       cell(px(position.takeProfitPrice), "num"),
+    )
+    body.append(tr)
+  }
+}
+
+function renderPicks(state) {
+  const body = $("picks-body")
+  if (!body) return
+  body.replaceChildren()
+  const rows = (state.positions || []).filter(isPick)
+  const meta = $("picks-meta")
+  if (meta) {
+    meta.textContent = rows.length
+      ? `${rows.length} paper pick${rows.length === 1 ? "" : "s"} from New listings`
+      : "Paper buys from New listings. Not the daily rule."
+  }
+  if (!rows.length) {
+    const tr = document.createElement("tr")
+    tr.append(cell("No picks yet. Use Paper buy under New listings.", "empty"))
+    tr.firstChild.colSpan = 10
+    body.append(tr)
+    return
+  }
+  for (const position of rows) {
+    const tr = document.createElement("tr")
+    const coin = document.createElement("td")
+    coin.className = "coin"
+    const symbol = document.createElement("span")
+    symbol.className = "symbol"
+    symbol.textContent = position.symbol
+    const name = document.createElement("span")
+    name.className = "name"
+    name.textContent = position.name
+    if (position.source === "new-listing-auto") {
+      const badge = document.createElement("span")
+      badge.className = "badge"
+      badge.textContent = "AUTO"
+      coin.append(symbol, badge, name)
+    } else {
+      coin.append(symbol, name)
+    }
+    const where = [position.chain, position.exchange].filter(Boolean).join(" · ") || "—"
+    const last = document.createElement("td")
+    last.className = "num"
+    last.textContent = position.priceStale ? `${px(position.lastPrice)} · price stale` : px(position.lastPrice)
+    const pnl = document.createElement("td")
+    pnl.className = `num ${tone(position.unrealizedPnl)}`
+    pnl.textContent = `${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`
+    const sell = document.createElement("td")
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "ghost"
+    button.dataset.sell = position.id
+    button.textContent = "Sell"
+    sell.append(button)
+    tr.append(
+      coin,
+      cell(where),
+      cell(qty(position.qty), "num"),
+      cell(px(position.entryPrice), "num"),
+      last,
+      cell(money(position.valueUsd), "num"),
+      pnl,
+      cell(px(position.stopLossPrice), "num"),
+      cell(px(position.takeProfitPrice), "num"),
+      sell,
     )
     body.append(tr)
   }
@@ -350,6 +423,7 @@ function render(state) {
   fillSettings(state.settings)
   renderWatch(state)
   renderPositions(state)
+  renderPicks(state)
   renderTrades(state)
   drawChart(state)
   paintNextBuy()
@@ -396,7 +470,21 @@ function asBuys(listings) {
     symbol: listing.symbol,
     name: listing.name,
     price: listing.price,
+    chain: listing.chain,
+    exchange: listing.exchange,
   }))
+}
+
+async function fetchHeldQuotes(ids) {
+  if (!ids.length) return []
+  try {
+    const response = await fetch(`/api/quotes?ids=${encodeURIComponent(ids.join(","))}`, { headers: { accept: "application/json" } })
+    const payload = await response.json()
+    if (!response.ok || !Array.isArray(payload.quotes)) return []
+    return payload.quotes.filter((quote) => quote && typeof quote.id === "string" && typeof quote.price === "number" && quote.price > 0)
+  } catch {
+    return []
+  }
 }
 
 function listedAge(iso) {
@@ -521,11 +609,31 @@ async function tick(options = {}) {
       throw new Error(message)
     }
     const snapshot = snapshotFromPayload(payload)
-    const extras = coinsFromListings(lastListings)
+    const heldIds = before.positions.filter(isPick).map((position) => position.coinId)
+    const listedIds = new Set(lastListings.map((listing) => listing.id))
+    const quotes = await fetchHeldQuotes(heldIds.filter((id) => !listedIds.has(id)))
+    const extras = [
+      ...coinsFromListings(lastListings),
+      ...quotes.map((quote) => ({
+        coinId: quote.id,
+        symbol: quote.id,
+        name: quote.id,
+        price: quote.price,
+        marketCap: 0,
+        change24hPct: 0,
+        avg7d: quote.price,
+        historyPoints: 1,
+      })),
+    ]
     if (extras.length) snapshot.coins = [...snapshot.coins, ...extras]
+    const freshIds = new Set([
+      ...lastListings.filter((listing) => listing.price > 0).map((listing) => listing.id),
+      ...quotes.map((quote) => quote.id),
+    ])
     let outcome = applySnapshot(before, snapshot, new Date(), {
       forceRun: options.forceRun === true,
     })
+    outcome = { ...outcome, state: noteListingMarks(outcome.state, freshIds) }
     const filtered = filterListings(lastListings, listingFilters(outcome.state.settings), new Date())
     const auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter)
     outcome = { state: auto.state, run: outcome.run }
@@ -670,6 +778,15 @@ for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing
 }
 $("listing-auto").addEventListener("change", () => commitListingSettings())
 
+$("picks-body").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-sell]")
+  if (!button || button.disabled) return
+  const result = sellPosition(account, button.dataset.sell, new Date(), newId, paperRouter)
+  if (result.sold) saveAccount(result.state)
+  setMessage(result.message, !result.sold)
+  showAccount()
+})
+
 $("listing-body").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-buy]")
   if (!button || button.disabled) return
@@ -680,6 +797,9 @@ $("listing-body").addEventListener("click", (event) => {
     symbol: listing.symbol,
     name: listing.name,
     price: listing.price,
+    chain: listing.chain,
+    exchange: listing.exchange,
+    source: "manual",
   }, account.settings.newListingBuyUsd, new Date(), newId, paperRouter)
   if (result.bought) saveAccount(result.state)
   setMessage(result.message, !result.bought)

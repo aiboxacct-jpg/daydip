@@ -18,6 +18,7 @@ const files = [
   "src/settings.ts",
   "src/paper.ts",
   "src/view.ts",
+  "src/positionSource.ts",
   "src/normalize.ts",
   "src/clientAccount.ts",
   "src/listings.ts",
@@ -190,4 +191,18 @@ const newFile = writeFunction("new.js", bundleFunction({
 }))
 await import(pathToFileURL(newFile).href)
 console.log("[day-dip] function bundle in api/new.js")
+
+const quotesFile = writeFunction("quotes.js", bundleFunction({
+  modules: [
+    ["exchange/http.js", "src/exchange/http.ts"],
+    ["quotes.js", "src/quotes.ts"],
+    ["quotesRoute.js", "src/quotesRoute.ts"],
+  ],
+  entryId: "quotesRoute.js",
+  entryExport: "handleQuotesRequest",
+  outName: "quotes.js",
+  failureLabel: "Quotes failed",
+}))
+await import(pathToFileURL(quotesFile).href)
+console.log("[day-dip] function bundle in api/quotes.js")
 
