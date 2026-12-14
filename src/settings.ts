@@ -104,6 +104,11 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 1 || n > 20) return { error: "Automatic new listings per day must be a whole number from 1 to 20." }
     next.newListingAutoCount = n
   }
+  if ("newListingMaxPerHour" in body) {
+    const n = integer(body.newListingMaxPerHour)
+    if (n == null || n < 1 || n > 20) return { error: "Automatic new listings per hour must be a whole number from 1 to 20." }
+    next.newListingMaxPerHour = n
+  }
   if ("newListingFreshCatch" in body) {
     const n = boolean(body.newListingFreshCatch)
     if (n == null) return { error: "Fresh catch must be true or false." }

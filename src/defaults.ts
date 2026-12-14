@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingMaxAgeDays: 7,
   newListingAutoBuy: true,
   newListingAutoCount: 10,
+  newListingMaxPerHour: 2,
   newListingFreshCatch: true,
   newListingFreshMaxAgeHours: 2,
   newListingFreshMinLiquidityUsd: 1_000,

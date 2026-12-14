@@ -130,6 +130,9 @@
         <label>Per day
           <input id="listing-count" type="number" min="1" max="20" step="1" />
         </label>
+        <label>Max per hour
+          <input id="listing-per-hour" type="number" min="1" max="20" step="1" />
+        </label>
         <label class="check">
           <input id="listing-fresh" type="checkbox" />
           Fresh catch: just-listed coins
@@ -141,7 +144,7 @@
           <input id="listing-fresh-liquidity" type="number" min="0" step="any" />
         </label>
       </div>
-      <p class="meta">Fresh catch buys coins listed within the fresh max age on the fresh liquidity floor alone — no 24h volume requirement, since a coin minutes old has barely traded. Same paper buy size and daily cap as the standard lane.</p>
+      <p class="meta">Fresh catch buys coins listed within the fresh max age on the fresh liquidity floor alone — no 24h volume requirement, since a coin minutes old has barely traded. Same paper buy size and daily cap as the standard lane. Auto-buys are paced: at most the max-per-hour count in any rolling hour, so the daily cap spreads across the day.</p>
       <div class="table-wrap">
         <table>
           <thead>

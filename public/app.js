@@ -513,6 +513,7 @@ function fillListingSettings(settings) {
   $("listing-buy").value = settings.newListingBuyUsd
   $("listing-auto").checked = settings.newListingAutoBuy
   $("listing-count").value = settings.newListingAutoCount
+  if ($("listing-per-hour")) $("listing-per-hour").value = settings.newListingMaxPerHour
   if ($("listing-fresh")) $("listing-fresh").checked = settings.newListingFreshCatch
   if ($("listing-fresh-age")) $("listing-fresh-age").value = settings.newListingFreshMaxAgeHours
   if ($("listing-fresh-liquidity")) $("listing-fresh-liquidity").value = settings.newListingFreshMinLiquidityUsd
@@ -531,7 +532,7 @@ function renderListings() {
       ? ` Fresh catch on: coins listed within ${settings.newListingFreshMaxAgeHours}h with at least $${Number(settings.newListingFreshMinLiquidityUsd).toLocaleString("en-US")} liquidity need no volume floor.`
       : ""
     autoNote.textContent = settings.newListingAutoBuy
-      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, while this page is open.${freshNote}`
+      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, max ${settings.newListingMaxPerHour} per hour, while this page is open.${freshNote}`
       : "Auto-buy is off. Paper buy still works on each row while this page is open."
   }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
@@ -824,6 +825,7 @@ function commitListingSettings() {
     newListingBuyUsd: Number($("listing-buy").value),
     newListingAutoBuy: $("listing-auto").checked,
     newListingAutoCount: Number($("listing-count").value),
+    newListingMaxPerHour: $("listing-per-hour") ? Number($("listing-per-hour").value) : account.settings.newListingMaxPerHour,
     newListingFreshCatch: $("listing-fresh") ? $("listing-fresh").checked : account.settings.newListingFreshCatch,
     newListingFreshMaxAgeHours: $("listing-fresh-age") ? Number($("listing-fresh-age").value) : account.settings.newListingFreshMaxAgeHours,
     newListingFreshMinLiquidityUsd: $("listing-fresh-liquidity") ? Number($("listing-fresh-liquidity").value) : account.settings.newListingFreshMinLiquidityUsd,
@@ -837,7 +839,7 @@ function commitListingSettings() {
   showAccount()
 }
 
-for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing-buy", "listing-count", "listing-fresh-age", "listing-fresh-liquidity"]) {
+for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing-buy", "listing-count", "listing-per-hour", "listing-fresh-age", "listing-fresh-liquidity"]) {
   const el = $(id)
   if (!el) continue
   el.addEventListener("input", () => {

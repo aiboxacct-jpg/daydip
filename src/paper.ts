@@ -27,7 +27,7 @@ export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
     newListingDay: null,
     newListingBoughtIds: [],
     seenListingIds: [],
-    bookVersion: 3,
+    bookVersion: 4,
   }
 }
 
@@ -196,7 +196,17 @@ export function autoBuyNewListings(
   if (!state.settings.newListingAutoBuy) return { state, bought: [] }
   const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
   const already = state.newListingDay === day ? state.newListingBoughtIds : []
-  const room = state.settings.newListingAutoCount - already.length
+  // Pacing: at most newListingMaxPerHour auto-buys in any rolling 60 minutes,
+  // so the daily cap spreads across the day instead of burning on the first
+  // tick. Recent buys are counted from open auto positions plus listing
+  // trades closed inside the window (a bought-then-sold coin still counts).
+  const hourAgo = now.getTime() - 3_600_000
+  const seenIds = new Set(state.seenListingIds ?? [])
+  const recentBuys =
+    state.positions.filter((p) => p.source === "new-listing-auto" && Date.parse(p.openedAt) > hourAgo).length +
+    state.trades.filter((t) => seenIds.has(t.coinId) && Date.parse(t.openedAt) > hourAgo).length
+  const hourRoom = state.settings.newListingMaxPerHour - recentBuys
+  const room = Math.min(state.settings.newListingAutoCount - already.length, hourRoom)
   if (room <= 0) return { state: { ...state, newListingDay: day, newListingBoughtIds: already }, bought: [] }
   let next = state
   const bought: string[] = []

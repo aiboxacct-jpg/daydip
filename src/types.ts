@@ -15,6 +15,7 @@ export interface Settings {
   newListingMaxAgeDays: number
   newListingAutoBuy: boolean
   newListingAutoCount: number
+  newListingMaxPerHour: number
   newListingFreshCatch: boolean
   newListingFreshMaxAgeHours: number
   newListingFreshMinLiquidityUsd: number

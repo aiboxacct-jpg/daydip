@@ -64,7 +64,7 @@ function loadRanked(value: unknown): RankedCoin[] {
   })
 }
 
-export const BOOK_VERSION = 3
+export const BOOK_VERSION = 4
 
 function rememberListingIds(state: AppState): string[] {
   const ids = new Set<string>(state.seenListingIds ?? [])
@@ -93,6 +93,7 @@ function withBookVersion(state: AppState, rawVersion: unknown): AppState {
       newListingFreshCatch: true,
       newListingFreshMaxAgeHours: 2,
       newListingFreshMinLiquidityUsd: 1_000,
+      newListingMaxPerHour: 2,
     },
   }
 }

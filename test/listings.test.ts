@@ -241,4 +241,25 @@ describe("paper buys of new listings", () => {
     assert.deepEqual(second.bought, [])
     assert.equal(second.state.positions.length, 1)
   })
+
+  it("paces auto-buys to the per-hour max across a rolling hour", () => {
+    const coins = [0, 1, 2, 3, 4].map((i) => ({
+      coinId: `solana:PACED${i}`,
+      symbol: `PC${i}`,
+      name: `Paced ${i}`,
+      price: 1,
+    }))
+    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoCount: 10 })
+    assert.equal(start.settings.newListingMaxPerHour, 2)
+    const first = autoBuyNewListings(start, coins, now, ids(), router)
+    assert.equal(first.bought.length, 2)
+    // The hour is full: nothing more buys right away, even with daily room left.
+    const blocked = autoBuyNewListings(first.state, coins, now, ids(), router)
+    assert.deepEqual(blocked.bought, [])
+    // 61 minutes later the window has rolled: two more can buy.
+    const later = new Date(now.getTime() + 61 * 60_000)
+    const second = autoBuyNewListings(blocked.state, coins, later, ids(), router)
+    assert.equal(second.bought.length, 2)
+    assert.equal(second.state.positions.length, 4)
+  })
 })
