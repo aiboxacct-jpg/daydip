@@ -29,6 +29,6 @@ describe("browser bundle", () => {
     }, now, { id: () => "bundle-id" })
     assert.equal(bought.run?.reason, "filled")
     assert.equal(bought.state.positions.length, 5)
-    assert.equal(bought.state.cash, 9000)
+    assert.equal(bought.state.cash, 900)
   })
 })

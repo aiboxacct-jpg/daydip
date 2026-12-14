@@ -26,6 +26,7 @@ describe("position source", () => {
     assert.equal(inferPositionSource(undefined, "solana:TOKEN", new Set(["solana:TOKEN"])), "new-listing-auto")
     assert.equal(inferPositionSource("daily", "solana:TOKEN", new Set()), "daily")
     const loaded = normalizeState({
+      bookVersion: BOOK_VERSION,
       settings: DEFAULT_SETTINGS,
       cash: 9900,
       positions: [{
@@ -47,6 +48,7 @@ describe("position source", () => {
     assert.equal(loaded.positions[0].source, "new-listing-auto")
     assert.equal(loaded.positions[0].chain, "Eth")
     const daily = normalizeState({
+      bookVersion: BOOK_VERSION,
       positions: [{
         id: "btc",
         coinId: "bitcoin",
@@ -81,7 +83,7 @@ describe("my picks sells and marks", () => {
     assert.equal(sold.sold, true)
     assert.equal(sold.state.positions.length, 0)
     assert.equal(sold.state.trades[0].reason, "manual")
-    assert.equal(sold.state.cash, 10000)
+    assert.equal(sold.state.cash, 1000)
   })
 
   it("does not end-of-day sell a manual pick, and does take profit when a fresh price is supplied", () => {
@@ -120,12 +122,15 @@ describe("my picks sells and marks", () => {
 })
 
 describe("new listing auto-buy defaults", () => {
-  it("turns auto-buy on at $10 up to 20 a day, once, for books saved before that", () => {
-    assert.equal(DEFAULT_SETTINGS.newListingAutoBuy, true)
+  it("resets any older book to a clean $1,000 book at the new defaults, and keeps current books", () => {
+    assert.equal(DEFAULT_SETTINGS.startingBalance, 1000)
+    assert.equal(DEFAULT_SETTINGS.dollarsPerDay, 100)
     assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 10)
-    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 20)
-    const migrated = normalizeState({
-      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 100, newListingAutoCount: 3, newListingFreshMinLiquidityUsd: 5000, newListingMaxPerHour: 9, pickCount: 4 },
+    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 10)
+    const loaded = normalizeState({
+      bookVersion: 6,
+      settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 100 },
+      cash: 31656.23,
       positions: [{
         id: "meh",
         coinId: "eth:0xmeh",
@@ -140,42 +145,22 @@ describe("new listing auto-buy defaults", () => {
         stopLossPrice: 0.96,
         lastPrice: 1,
       }],
-      trades: [{
-        id: "old",
-        coinId: "solana:SOLD",
-        symbol: "SOLD",
-        name: "Sold",
-        qty: 1,
-        entryPrice: 1,
-        exitPrice: 1,
-        costUsd: 20,
-        proceedsUsd: 20,
-        pnlUsd: 0,
-        pnlPct: 0,
-        openedAt: now.toISOString(),
-        closedAt: now.toISOString(),
-        reason: "stop_loss",
-      }],
+      trades: [],
     })
-    assert.equal(migrated.bookVersion, BOOK_VERSION)
-    assert.equal(migrated.settings.newListingAutoBuy, true)
-    assert.equal(migrated.settings.newListingBuyUsd, 10)
-    assert.equal(migrated.settings.newListingAutoCount, 20)
-    assert.equal(migrated.settings.newListingFreshMinLiquidityUsd, 5000)
-    assert.equal(migrated.settings.newListingMaxPerHour, 4)
-    assert.equal(migrated.settings.pickCount, 4)
-    assert.ok(migrated.seenListingIds.includes("eth:0xmeh"))
-    assert.ok(migrated.seenListingIds.includes("solana:SOLD"))
+    assert.equal(loaded.bookVersion, BOOK_VERSION)
+    assert.equal(loaded.cash, 1000)
+    assert.equal(loaded.positions.length, 0)
+    assert.equal(loaded.trades.length, 0)
+    assert.equal(loaded.settings.newListingBuyUsd, 10)
+    assert.equal(loaded.settings.newListingAutoCount, 10)
     const kept = normalizeState({
       bookVersion: BOOK_VERSION,
-      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 50, newListingAutoCount: 2, newListingFreshMinLiquidityUsd: 5000, newListingMaxPerHour: 5 },
+      settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 50 },
+      cash: 950,
       seenListingIds: ["solana:KEEP"],
     })
-    assert.equal(kept.settings.newListingAutoBuy, false)
+    assert.equal(kept.cash, 950)
     assert.equal(kept.settings.newListingBuyUsd, 50)
-    assert.equal(kept.settings.newListingAutoCount, 2)
-    assert.equal(kept.settings.newListingFreshMinLiquidityUsd, 5000)
-    assert.equal(kept.settings.newListingMaxPerHour, 5)
     assert.deepEqual(kept.seenListingIds, ["solana:KEEP"])
   })
 
@@ -183,7 +168,7 @@ describe("new listing auto-buy defaults", () => {
     const coin = { coinId: "solana:TOKEN", symbol: "NEW", name: "New Coin", price: 2 }
     const once = autoBuyNewListings(freshState(now), [coin], now, ids(), router)
     assert.deepEqual(once.bought, ["NEW"])
-    assert.equal(once.state.cash, 9990)
+    assert.equal(once.state.cash, 990)
     const sold = sellPosition(once.state, once.state.positions[0].id, now, ids(), router)
     const again = autoBuyNewListings(sold.state, [coin], now, ids(), router)
     assert.deepEqual(again.bought, [])

@@ -37,7 +37,7 @@ describe("browser paper account", () => {
   }
 
   it("starts a fresh account when storage is empty or junk", () => {
-    assert.equal(accountFromStorage(null, now).cash, 10_000)
+    assert.equal(accountFromStorage(null, now).cash, 1_000)
     assert.equal(accountFromStorage("{", now).positions.length, 0)
     assert.throws(() => snapshotFromPayload({ error: "nope" }))
   })
@@ -53,19 +53,19 @@ describe("browser paper account", () => {
     }
     const stored: Record<string, unknown> = {
       ...base,
-      cash: 31656.23,
+      cash: 22656.23,
       trades: [suspect],
       equity: [
-        { t: "2026-12-14T16:00:00.000Z", equity: 10000, cash: 10000 },
-        { t: "2026-12-14T17:00:00.000Z", equity: 31656.23, cash: 31656.23 },
+        { t: "2026-12-14T16:00:00.000Z", equity: 1000, cash: 1000 },
+        { t: "2026-12-14T17:00:00.000Z", equity: 22656.23, cash: 22656.23 },
       ],
     }
     delete stored.quarantinedUsd
     const loaded = accountFromStorage(JSON.stringify(stored), now)
     assert.equal(loaded.quarantinedUsd, 21656.23)
-    assert.equal(loaded.cash, 10000)
-    assert.equal(loaded.equity[0].equity, 10000)
-    assert.equal(loaded.equity[1].equity, 10000)
+    assert.equal(loaded.cash, 1000)
+    assert.equal(loaded.equity[0].equity, 1000)
+    assert.equal(loaded.equity[1].equity, 1000)
     // The dashboard headline follows the quarantined cash.
     const dash = present(loaded, now)
     assert.equal(dash.realizedPnl, 0)
@@ -73,21 +73,21 @@ describe("browser paper account", () => {
     assert.equal(dash.suspectCount, 1)
     // A second load of the migrated book does not quarantine twice.
     const reloaded = accountFromStorage(JSON.stringify(loaded), now)
-    assert.equal(reloaded.cash, 10000)
+    assert.equal(reloaded.cash, 1000)
     assert.equal(reloaded.quarantinedUsd, 21656.23)
     // Even if an older build round-trips the book and drops the marker,
     // the ledger check stops the quarantine from subtracting again.
     const stripped: Record<string, unknown> = { ...loaded }
     delete stripped.quarantinedUsd
     const healed = accountFromStorage(JSON.stringify(stripped), now)
-    assert.equal(healed.cash, 10000)
+    assert.equal(healed.cash, 1000)
     assert.equal(healed.quarantinedUsd, 21656.23)
     // A book the first (buggy) migration over-subtracted is repaired from
     // the ledger: cash returns to raw-minus-quarantine, not lower.
-    const degraded: Record<string, unknown> = { ...stored, cash: 31656.23 - 2 * 21656.23 }
+    const degraded: Record<string, unknown> = { ...stored, cash: 22656.23 - 2 * 21656.23 }
     delete degraded.quarantinedUsd
     const repaired = accountFromStorage(JSON.stringify(degraded), now)
-    assert.equal(repaired.cash, 10000)
+    assert.equal(repaired.cash, 1000)
     assert.equal(repaired.quarantinedUsd, 21656.23)
   })
 
@@ -106,7 +106,7 @@ describe("browser paper account", () => {
     assert.equal(bought.run?.reason, "filled")
     assert.equal(bought.run?.tradingDay, "2026-12-14")
     assert.equal(bought.state.positions.length, 5)
-    assert.equal(bought.state.cash, 9000)
+    assert.equal(bought.state.cash, 900)
     const view = present(bought.state, open)
     assert.equal(view.ranToday, true)
     assert.equal(view.totalPnl, 0)
@@ -141,7 +141,7 @@ describe("browser paper account", () => {
     assert.equal(moved.run?.reason, "already_ran")
     assert.equal(moved.state.positions.length, 1)
     assert.equal(moved.state.positions[0].lastPrice, 101)
-    assert.equal(markedEquity(moved.state), 10002)
+    assert.equal(markedEquity(moved.state), 1002)
     assert.equal(present(moved.state, later).unrealizedPnl, 2)
     assert.equal(describeTick(opened.state, moved), null)
     assert.match(describeTick(opened.state, moved, { announceRun: true }) ?? "", /already ran/i)
@@ -196,7 +196,7 @@ describe("browser paper account", () => {
   it("resets cash and positions and keeps the last ranking", () => {
     const opened = applySnapshot(book(), snap(now, [near]), now, { id: ids() })
     const reset = resetStoredAccount(opened.state, now)
-    assert.equal(reset.cash, 10_000)
+    assert.equal(reset.cash, 1_000)
     assert.equal(reset.positions.length, 0)
     assert.equal(reset.trades.length, 0)
     assert.equal(reset.lastRunTradingDay, null)

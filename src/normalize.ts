@@ -1,3 +1,4 @@
+import { DEFAULT_SETTINGS } from "./defaults.ts"
 import { roundMoney } from "./money.ts"
 import { freshState } from "./paper.ts"
 import { chainFromListingId, inferPositionSource, isListingCoinId } from "./positionSource.ts"
@@ -69,7 +70,7 @@ function loadRanked(value: unknown): RankedCoin[] {
   })
 }
 
-export const BOOK_VERSION = 6
+export const BOOK_VERSION = 7
 
 function rememberListingIds(state: AppState): string[] {
   const ids = new Set<string>(state.seenListingIds ?? [])
@@ -85,26 +86,12 @@ function rememberListingIds(state: AppState): string[] {
 
 function withBookVersion(state: AppState, rawVersion: unknown): AppState {
   const seenListingIds = rememberListingIds(state)
-  if (rawVersion === BOOK_VERSION) return { ...state, bookVersion: BOOK_VERSION, seenListingIds }
-  return {
-    ...state,
-    bookVersion: BOOK_VERSION,
-    seenListingIds,
-    settings: {
-      ...state.settings,
-      newListingAutoBuy: true,
-      newListingBuyUsd: 10,
-      newListingAutoCount: 20,
-      newListingFreshCatch: true,
-      newListingFreshMaxAgeHours: 2,
-      newListingFreshMinLiquidityUsd: 5_000,
-      newListingMaxPerHour: 4,
-    },
-  }
+  return { ...state, bookVersion: BOOK_VERSION, seenListingIds }
 }
 
 export function normalizeState(raw: unknown): AppState {
   if (!isRecord(raw)) throw new Error("State file is not an object")
+  if (raw.bookVersion !== BOOK_VERSION) return freshState(new Date(), DEFAULT_SETTINGS)
   const settings = settingsFromDisk(raw.settings)
   const base = freshState(new Date(), settings)
   const autoIds = new Set(

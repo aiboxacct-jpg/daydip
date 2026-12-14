@@ -521,7 +521,7 @@ function render(state) {
   pnlArrow.textContent = state.totalPnl > 0 ? "▲" : state.totalPnl < 0 ? "▼" : "•"
   const pnlPct = document.createElement("span")
   pnlPct.className = "pnl-pct"
-  const startBalance = state.settings?.startingBalance || 10_000
+  const startBalance = state.settings?.startingBalance || 1_000
   pnlPct.textContent = ` (${pct((state.totalPnl / startBalance) * 100)})`
   pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(state.totalPnl)}`), pnlPct)
   $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`

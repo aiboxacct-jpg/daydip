@@ -96,7 +96,7 @@ describe("paper buys", () => {
   }
 
   it("buys the top picks with an equal split and leaves equity unchanged at the fill", () => {
-    const start = book(now, { pickCount: 5, dollarsPerDay: 1000 })
+    const start = book(now, { pickCount: 5, dollarsPerDay: 1000, startingBalance: 10_000 })
     const bought = buyDaily(start, ranked(), now, ids(), router)
     assert.equal(bought.result.ok, true)
     assert.equal(bought.result.bought.length, 5)
@@ -154,7 +154,7 @@ describe("exits and the daily tick", () => {
   ]
 
   function opened() {
-    const start = book(now, { pickCount: 1, dollarsPerDay: 200, takeProfitPct: 8, stopLossPct: 4, autoRun: true })
+    const start = book(now, { pickCount: 1, dollarsPerDay: 200, takeProfitPct: 8, stopLossPct: 4, autoRun: true, startingBalance: 10_000 })
     return buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
   }
 
@@ -219,7 +219,7 @@ describe("exits and the daily tick", () => {
   })
 
   it("marks open P&L as the price moves and does not buy twice the same day", () => {
-    const first = runTradingTick(book(now, { pickCount: 1, dollarsPerDay: 200 }), snapshot(now, coins), now, router, { forceRun: true, id: ids() })
+    const first = runTradingTick(book(now, { pickCount: 1, dollarsPerDay: 200, startingBalance: 10_000 }), snapshot(now, coins), now, router, { forceRun: true, id: ids() })
     assert.equal(first.run?.reason, "filled")
     assert.equal(first.state.positions.length, 1)
     const later = new Date("2026-12-14T13:00:00Z")

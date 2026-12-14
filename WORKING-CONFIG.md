@@ -15,11 +15,22 @@ discipline as Kalshi.
 ## Account
 - Paper only, starting balance $10,000, state in the browser's localStorage
   (each browser has its own book).
+- **FRESH START 2026-12-14 at Matt's word (book version 7): realistic
+  scale — starting balance $1,000, and every existing book RESET to a
+  clean book on next load (positions, trades, curve, quarantine all
+  wiped; the pre-reset record survives only in this file's history
+  below).** Matt's reasoning: prove the system at amounts he'd actually
+  risk; percentages become meaningful and cash actually binds. New
+  daily target at this scale is a good RATE (+2–4% on deployed money,
+  ≈ $2–$6/day) — the $20/day dollar target waits for the scale-up
+  ladder. All proof clocks (3-day review, 100-trade gate) restart from
+  the reset.
 
 ## Daily dip picks
 - $1,000/day split equally across the 5 cheapest of the top-30 watchlist
   (non-stablecoins), bought at the day start (00:00 PT).
 - Take-profit +8%, stop-loss −4%.
+- **From the 2026-12-14 fresh start: $100/day (5 picks × $20).**
 
 ## New listings — standard lane
 - Liquidity ≥ $50,000, 24h volume ≥ $10,000, age ≤ 7 days.
@@ -50,6 +61,14 @@ discipline as Kalshi.
   thinnest pools produced the gap-through losses (CI −69%,
   TRENCHERS −37% at $1K–$2.7K liquidity). JUDGE AFTER 3 DAYS of
   official record at this config before resizing again.
+- **Fresh-start sizing (book version 7, same day, supersedes the
+  counts above): $10 per coin, max 10/day, 4/hour, fresh floor $5,000**
+  — the listings lane's max daily exposure is now $100, matching the
+  $100/day daily-picks budget. Scale-up ladder (Matt approved the
+  concept 2026-12-14): no raise until 100+ post-guard official listing
+  trades are net positive with green days ahead of red; then one notch
+  at a time ($10 → $15 → $20/coin), each held several days; daily
+  picks scale separately after their own green streak.
 - Auto-buy only runs while the page is open and visible (known limit;
   a server-side watcher was offered 2026-12-14, not yet taken up).
 
