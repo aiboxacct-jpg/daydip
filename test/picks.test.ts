@@ -97,7 +97,9 @@ describe("my picks sells and marks", () => {
     assert.equal(kept.positions.length, 1)
     assert.equal(kept.trades.length, 0)
     const target = held.positions[0].takeProfitPrice
-    const closed = applyRiskExits(held, new Map([["solana:TOKEN", target]]), nextMorning, ids(), router)
+    const heldOnce = applyRiskExits(held, new Map([["solana:TOKEN", target]]), nextMorning, ids(), router)
+    assert.equal(heldOnce.positions.length, 1)
+    const closed = applyRiskExits(heldOnce, new Map([["solana:TOKEN", target]]), nextMorning, ids(), router)
     assert.equal(closed.positions.length, 0)
     assert.equal(closed.trades[0].reason, "take_profit")
   })

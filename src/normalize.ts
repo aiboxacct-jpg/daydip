@@ -37,6 +37,8 @@ function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[]
       chain,
       exchange: typeof row.exchange === "string" && row.exchange.trim() !== "" ? row.exchange : undefined,
       priceStale: row.priceStale === true,
+      tpTicks: finite(row.tpTicks, 0),
+      slTicks: finite(row.slTicks, 0),
     })
   }
   return positions

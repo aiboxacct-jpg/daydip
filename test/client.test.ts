@@ -67,8 +67,13 @@ describe("browser paper account", () => {
   it("checks take-profit on the next open, then buys the new day", () => {
     const opened = applySnapshot(book({ autoRun: true, endOfDaySell: false }), snap(now, [near]), now, { id: ids() })
     assert.equal(opened.state.positions.length, 1)
+    // Spike guard: the first tick past the line only arms the exit.
+    const evening = new Date("2026-12-14T20:00:00Z")
+    const armed = applySnapshot(opened.state, snap(evening, [{ ...near, price: 120 }]), evening, { id: ids() })
+    assert.equal(armed.state.trades.length, 0)
+    assert.equal(armed.state.positions.length, 1)
     const nextMorning = new Date("2026-12-15T08:10:00Z")
-    const rolled = applySnapshot(opened.state, snap(nextMorning, [{ ...near, price: 120 }]), nextMorning, { id: ids() })
+    const rolled = applySnapshot(armed.state, snap(nextMorning, [{ ...near, price: 120 }]), nextMorning, { id: ids() })
     assert.equal(rolled.state.trades[0].reason, "take_profit")
     assert.equal(rolled.state.trades[0].pnlUsd, 40)
     assert.equal(rolled.run?.reason, "filled")

@@ -63,6 +63,10 @@ export interface Position {
   chain?: string
   exchange?: string
   priceStale?: boolean
+  /** Consecutive ticks at/past the take-profit line (spike guard: exits need 2). */
+  tpTicks?: number
+  /** Consecutive ticks at/past the stop-loss line (spike guard: exits need 2). */
+  slTicks?: number
 }
 
 export type PositionSource = "daily" | "manual" | "new-listing-auto"

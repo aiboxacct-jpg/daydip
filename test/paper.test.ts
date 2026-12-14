@@ -158,14 +158,20 @@ describe("exits and the daily tick", () => {
     return buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
   }
 
-  it("closes at take profit and stop loss from the latest price", () => {
-    const winner = applyRiskExits(opened(), new Map([["near", 120]]), new Date("2026-12-14T15:00:00Z"), ids(), router)
+  it("closes at take profit and stop loss once the price holds for two ticks", () => {
+    const at = new Date("2026-12-14T15:00:00Z")
+    const winnerOnce = applyRiskExits(opened(), new Map([["near", 120]]), at, ids(), router)
+    assert.equal(winnerOnce.positions.length, 1)
+    assert.equal(winnerOnce.trades.length, 0)
+    const winner = applyRiskExits(winnerOnce, new Map([["near", 120]]), at, ids(), router)
     assert.equal(winner.positions.length, 0)
     assert.equal(winner.trades[0].reason, "take_profit")
     assert.equal(winner.trades[0].pnlUsd, 40)
     assert.equal(winner.cash, 10040)
 
-    const loser = applyRiskExits(opened(), new Map([["near", 90]]), new Date("2026-12-14T15:00:00Z"), ids(), router)
+    const loserOnce = applyRiskExits(opened(), new Map([["near", 90]]), at, ids(), router)
+    assert.equal(loserOnce.positions.length, 1)
+    const loser = applyRiskExits(loserOnce, new Map([["near", 90]]), at, ids(), router)
     assert.equal(loser.trades[0].reason, "stop_loss")
     assert.equal(loser.trades[0].pnlUsd, -20)
     assert.equal(loser.cash, 9980)
@@ -174,8 +180,24 @@ describe("exits and the daily tick", () => {
   it("prefers the stop when price is through the stop", () => {
     const state = opened()
     const stop = state.positions[0].stopLossPrice
-    const closed = applyRiskExits(state, new Map([["near", stop]]), now, ids(), router)
+    const once = applyRiskExits(state, new Map([["near", stop]]), now, ids(), router)
+    const closed = applyRiskExits(once, new Map([["near", stop]]), now, ids(), router)
     assert.equal(closed.trades[0].reason, "stop_loss")
+  })
+
+  it("spike guard: a single-tick spike never fills, and the count resets when price falls back", () => {
+    const at = new Date("2026-12-14T15:00:00Z")
+    const spiked = applyRiskExits(opened(), new Map([["near", 100000]]), at, ids(), router)
+    assert.equal(spiked.positions.length, 1)
+    assert.equal(spiked.trades.length, 0)
+    const backDown = applyRiskExits(spiked, new Map([["near", 100]]), at, ids(), router)
+    assert.equal(backDown.positions.length, 1)
+    assert.equal(backDown.positions[0].tpTicks, 0)
+    const heldOnce = applyRiskExits(backDown, new Map([["near", 120]]), at, ids(), router)
+    assert.equal(heldOnce.trades.length, 0)
+    const heldTwice = applyRiskExits(heldOnce, new Map([["near", 120]]), at, ids(), router)
+    assert.equal(heldTwice.positions.length, 0)
+    assert.equal(heldTwice.trades[0].reason, "take_profit")
   })
 
   it("marks open P&L as the price moves and does not buy twice the same day", () => {

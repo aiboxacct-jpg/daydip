@@ -312,15 +312,35 @@ export function applyRiskExits(
   router: OrderRouter,
 ): AppState {
   let next = state
+  // Spike guard: an exit only fills when the price holds past its line for
+  // 2 consecutive ticks. One-tick prints from thin pools (a momentary
+  // +100,000% spike, or a gap to $0) no longer book fantasy fills in
+  // either direction; real moves survive two ticks easily.
+  const counters = new Map<string, { tp: number; sl: number }>()
   for (const position of state.positions) {
     const price = prices.get(position.coinId)
-    if (!(price && price > 0)) continue
+    if (!(price && price > 0)) {
+      counters.set(position.id, { tp: position.tpTicks ?? 0, sl: position.slTicks ?? 0 })
+      continue
+    }
     const current = next.positions.find((item) => item.id === position.id)
     if (!current) continue
     if (price <= current.stopLossPrice) {
-      next = closePosition(next, current, price, "stop_loss", now, id, router)
+      const sl = (current.slTicks ?? 0) + 1
+      if (sl >= 2) {
+        next = closePosition(next, current, price, "stop_loss", now, id, router)
+      } else {
+        counters.set(current.id, { tp: 0, sl })
+      }
     } else if (price >= current.takeProfitPrice) {
-      next = closePosition(next, current, price, "take_profit", now, id, router)
+      const tp = (current.tpTicks ?? 0) + 1
+      if (tp >= 2) {
+        next = closePosition(next, current, price, "take_profit", now, id, router)
+      } else {
+        counters.set(current.id, { tp, sl: 0 })
+      }
+    } else {
+      counters.set(current.id, { tp: 0, sl: 0 })
     }
   }
 
@@ -343,7 +363,9 @@ export function applyRiskExits(
     ...next,
     positions: next.positions.map((position) => {
       const price = prices.get(position.coinId)
-      return price && price > 0 ? { ...position, lastPrice: price } : position
+      const counter = counters.get(position.id)
+      const withCounter = counter ? { ...position, tpTicks: counter.tp, slTicks: counter.sl } : position
+      return price && price > 0 ? { ...withCounter, lastPrice: price } : withCounter
     }),
   }
 }
