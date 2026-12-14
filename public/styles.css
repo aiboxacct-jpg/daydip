@@ -113,6 +113,21 @@ main {
 }
 .top-actions button:disabled { opacity: 0.55; cursor: wait; }
 
+#picks-table th .sort {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#picks-table th.num .sort { text-align: right; }
+#picks-table th .sort:hover { color: var(--ink); }
+
 h1, h2, .stat, .clock {
   font-family: "Fraunces", Georgia, serif;
   font-weight: 560;

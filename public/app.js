@@ -244,11 +244,44 @@ function holdingBadge(source) {
   return "Auto"
 }
 
+const HOLDING_SORT_LABELS = { coin: "Coin", chain: "Chain", qty: "Qty", entry: "Entry", last: "Last", value: "Value", pnl: "P&L", stop: "Stop", target: "Target" }
+function chainOf(position) {
+  return [position.chain, position.exchange].filter(Boolean).join(" · ")
+}
+const HOLDING_SORTS = {
+  coin: (a, b) => a.symbol.localeCompare(b.symbol),
+  chain: (a, b) => chainOf(a).localeCompare(chainOf(b)),
+  qty: (a, b) => a.qty - b.qty,
+  entry: (a, b) => a.entryPrice - b.entryPrice,
+  last: (a, b) => a.lastPrice - b.lastPrice,
+  value: (a, b) => a.valueUsd - b.valueUsd,
+  pnl: (a, b) => a.unrealizedPnl - b.unrealizedPnl,
+  stop: (a, b) => a.stopLossPrice - b.stopLossPrice,
+  target: (a, b) => a.takeProfitPrice - b.takeProfitPrice,
+  newest: (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime(),
+}
+let holdingsSort = { key: "newest", dir: -1 }
+try {
+  const saved = JSON.parse(localStorage.getItem("daydip-holdings-sort") || "null")
+  if (saved && HOLDING_SORTS[saved.key]) holdingsSort = { key: saved.key, dir: saved.dir === 1 ? 1 : -1 }
+} catch (e) {}
+function paintHoldingSortHeaders() {
+  document.querySelectorAll("#picks-table .sort").forEach((button) => {
+    const key = button.dataset.sort
+    const active = holdingsSort.key === key
+    button.textContent = HOLDING_SORT_LABELS[key] + (active ? (holdingsSort.dir === 1 ? " ↑" : " ↓") : "")
+  })
+  const reset = $("holdings-newest")
+  if (reset) reset.hidden = holdingsSort.key === "newest"
+}
+
 function renderPicks(state) {
   const body = $("picks-body")
   if (!body) return
   body.replaceChildren()
-  const rows = state.positions || []
+  const compare = HOLDING_SORTS[holdingsSort.key] || HOLDING_SORTS.newest
+  const rows = [...(state.positions || [])].sort((a, b) => holdingsSort.dir * compare(a, b))
+  paintHoldingSortHeaders()
   const meta = $("picks-meta")
   if (meta) {
     meta.textContent = rows.length
@@ -1015,6 +1048,21 @@ setInterval(() => {
 
 $("refresh-listings").addEventListener("click", () => requestListingsRefresh())
 $("refresh-all").addEventListener("click", () => requestListingsRefresh({ announce: true }))
+
+document.querySelectorAll("#picks-table .sort").forEach((button) => {
+  button.addEventListener("click", () => {
+    const key = button.dataset.sort
+    if (holdingsSort.key === key) holdingsSort = { key, dir: holdingsSort.dir === 1 ? -1 : 1 }
+    else holdingsSort = { key, dir: key === "coin" || key === "chain" ? 1 : -1 }
+    try { localStorage.setItem("daydip-holdings-sort", JSON.stringify(holdingsSort)) } catch (e) {}
+    if (lastState) renderPicks(lastState)
+  })
+})
+$("holdings-newest").addEventListener("click", () => {
+  holdingsSort = { key: "newest", dir: -1 }
+  try { localStorage.setItem("daydip-holdings-sort", JSON.stringify(holdingsSort)) } catch (e) {}
+  if (lastState) renderPicks(lastState)
+})
 
 const themeToggle = $("theme-toggle")
 function paintThemeButton() {

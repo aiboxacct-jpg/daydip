@@ -78,21 +78,22 @@
           <h2>My holdings</h2>
           <p id="picks-meta" class="meta">Every open paper position.</p>
         </div>
+        <button id="holdings-newest" type="button" class="ghost" hidden>↺ Newest first</button>
       </div>
       <p id="picks-empty" class="empty-note">No holdings yet.</p>
       <div id="picks-table" class="table-wrap short" hidden>
         <table>
           <thead>
             <tr>
-              <th>Coin</th>
-              <th>Chain</th>
-              <th class="num">Qty</th>
-              <th class="num">Entry</th>
-              <th class="num">Last</th>
-              <th class="num">Value</th>
-              <th class="num">P&amp;L</th>
-              <th class="num">Stop</th>
-              <th class="num">Target</th>
+              <th><button type="button" class="sort" data-sort="coin">Coin</button></th>
+              <th><button type="button" class="sort" data-sort="chain">Chain</button></th>
+              <th class="num"><button type="button" class="sort" data-sort="qty">Qty</button></th>
+              <th class="num"><button type="button" class="sort" data-sort="entry">Entry</button></th>
+              <th class="num"><button type="button" class="sort" data-sort="last">Last</button></th>
+              <th class="num"><button type="button" class="sort" data-sort="value">Value</button></th>
+              <th class="num"><button type="button" class="sort" data-sort="pnl">P&amp;L</button></th>
+              <th class="num"><button type="button" class="sort" data-sort="stop">Stop</button></th>
+              <th class="num"><button type="button" class="sort" data-sort="target">Target</button></th>
               <th></th>
             </tr>
           </thead>
