@@ -143,14 +143,43 @@ export function normalizeState(raw: unknown): AppState {
  * One-time migration for books saved before the quarantine existed: move
  * the P&L of every suspect-print trade out of cash, and restate the equity
  * curve the same way (each point loses the suspect P&L booked by then).
- * Books that already carry quarantinedUsd keep it untouched.
+ *
+ * The quarantinedUsd field is the marker, but markers can be lost — an
+ * older build round-tripping the book drops unknown fields. So when the
+ * marker is absent, the ledger itself arbitrates: raw cash must equal
+ * baseline − open costs − closed costs + closed proceeds. If the stored
+ * cash matches that, the book was never migrated and the quarantine
+ * applies; if it matches raw-minus-quarantine, it was already migrated
+ * and only the marker is restored. Anything else is treated as migrated
+ * (never subtract twice).
  */
 function applyQuarantine(loaded: AppState, raw: Record<string, unknown>): AppState {
-  if (typeof raw.quarantinedUsd === "number" && Number.isFinite(raw.quarantinedUsd)) {
-    return { ...loaded, quarantinedUsd: raw.quarantinedUsd }
-  }
   const total = quarantinedTotal(loaded.trades)
-  if (total === 0) return { ...loaded, quarantinedUsd: 0 }
+  if (total === 0) {
+    return typeof raw.quarantinedUsd === "number" && Number.isFinite(raw.quarantinedUsd)
+      ? { ...loaded, quarantinedUsd: raw.quarantinedUsd }
+      : { ...loaded, quarantinedUsd: 0 }
+  }
+  const openCosts = loaded.positions.reduce((sum, position) => sum + position.costUsd, 0)
+  const closedCosts = loaded.trades.reduce((sum, trade) => sum + trade.costUsd, 0)
+  const closedProceeds = loaded.trades.reduce((sum, trade) => sum + trade.proceedsUsd, 0)
+  const rawCash = roundMoney(loaded.baseline - openCosts - closedCosts + closedProceeds)
+  const officialCash = roundMoney(rawCash - total)
+  if (typeof raw.quarantinedUsd === "number" && Number.isFinite(raw.quarantinedUsd)) {
+    // Migrated book: cash must equal the ledger's official figure. If a
+    // repeat migration already over-subtracted it, the ledger repairs it.
+    return Math.abs(loaded.cash - officialCash) > 0.05
+      ? { ...loaded, quarantinedUsd: total, cash: officialCash }
+      : { ...loaded, quarantinedUsd: total }
+  }
+  if (Math.abs(loaded.cash - rawCash) > 0.05) {
+    // Marker lost (an older build round-tripped the book) and cash is not
+    // the un-migrated figure: it was already migrated — possibly more
+    // than once. Heal cash to the ledger's official figure, restore the
+    // marker, and leave the curve alone (it was restated when the book
+    // first migrated).
+    return { ...loaded, quarantinedUsd: total, cash: officialCash }
+  }
   const suspects = loaded.trades.filter(isSuspectPrint)
   const bookedBy = (iso: string) =>
     roundMoney(suspects.filter((trade) => trade.closedAt <= iso).reduce((sum, trade) => sum + trade.pnlUsd, 0))

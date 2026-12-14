@@ -75,6 +75,20 @@ describe("browser paper account", () => {
     const reloaded = accountFromStorage(JSON.stringify(loaded), now)
     assert.equal(reloaded.cash, 10000)
     assert.equal(reloaded.quarantinedUsd, 21656.23)
+    // Even if an older build round-trips the book and drops the marker,
+    // the ledger check stops the quarantine from subtracting again.
+    const stripped: Record<string, unknown> = { ...loaded }
+    delete stripped.quarantinedUsd
+    const healed = accountFromStorage(JSON.stringify(stripped), now)
+    assert.equal(healed.cash, 10000)
+    assert.equal(healed.quarantinedUsd, 21656.23)
+    // A book the first (buggy) migration over-subtracted is repaired from
+    // the ledger: cash returns to raw-minus-quarantine, not lower.
+    const degraded: Record<string, unknown> = { ...stored, cash: 31656.23 - 2 * 21656.23 }
+    delete degraded.quarantinedUsd
+    const repaired = accountFromStorage(JSON.stringify(degraded), now)
+    assert.equal(repaired.cash, 10000)
+    assert.equal(repaired.quarantinedUsd, 21656.23)
   })
 
   it("buys today's picks when the desk opens after the day start", () => {
