@@ -254,13 +254,15 @@ function renderPicks(state) {
       ? `${rows.length} paper pick${rows.length === 1 ? "" : "s"} from New listings`
       : "Paper buys from New listings. Not the daily rule."
   }
+  const empty = $("picks-empty")
+  const table = $("picks-table")
   if (!rows.length) {
-    const tr = document.createElement("tr")
-    tr.append(cell("No picks yet. Use Paper buy under New listings.", "empty"))
-    tr.firstChild.colSpan = 10
-    body.append(tr)
+    if (empty) empty.hidden = false
+    if (table) table.hidden = true
     return
   }
+  if (empty) empty.hidden = true
+  if (table) table.hidden = false
   for (const position of rows) {
     const tr = document.createElement("tr")
     const coin = document.createElement("td")
