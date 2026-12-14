@@ -27,7 +27,7 @@ export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
     newListingDay: null,
     newListingBoughtIds: [],
     seenListingIds: [],
-    bookVersion: 2,
+    bookVersion: 3,
   }
 }
 

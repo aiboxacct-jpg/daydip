@@ -123,7 +123,7 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 20)
     assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 10)
     const migrated = normalizeState({
-      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 100, newListingAutoCount: 3, pickCount: 4 },
+      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 100, newListingAutoCount: 3, newListingFreshMinLiquidityUsd: 5000, pickCount: 4 },
       positions: [{
         id: "meh",
         coinId: "eth:0xmeh",
@@ -159,17 +159,19 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(migrated.settings.newListingAutoBuy, true)
     assert.equal(migrated.settings.newListingBuyUsd, 20)
     assert.equal(migrated.settings.newListingAutoCount, 10)
+    assert.equal(migrated.settings.newListingFreshMinLiquidityUsd, 1000)
     assert.equal(migrated.settings.pickCount, 4)
     assert.ok(migrated.seenListingIds.includes("eth:0xmeh"))
     assert.ok(migrated.seenListingIds.includes("solana:SOLD"))
     const kept = normalizeState({
       bookVersion: BOOK_VERSION,
-      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 50, newListingAutoCount: 2 },
+      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 50, newListingAutoCount: 2, newListingFreshMinLiquidityUsd: 5000 },
       seenListingIds: ["solana:KEEP"],
     })
     assert.equal(kept.settings.newListingAutoBuy, false)
     assert.equal(kept.settings.newListingBuyUsd, 50)
     assert.equal(kept.settings.newListingAutoCount, 2)
+    assert.equal(kept.settings.newListingFreshMinLiquidityUsd, 5000)
     assert.deepEqual(kept.seenListingIds, ["solana:KEEP"])
   })
 
