@@ -170,6 +170,7 @@ h2 { font-size: 28px; line-height: 1; }
 .grid.bottom { grid-template-columns: minmax(0, 1fr); }
 
 .card { padding: 18px 18px 12px; }
+.card.picks { margin-bottom: 16px; }
 .card-head { align-items: flex-start; margin-bottom: 8px; }
 .actions, .form-actions { flex-wrap: wrap; justify-content: flex-end; }
 
@@ -305,4 +306,5 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   .stat { font-size: 26px; }
   .stat.day { font-size: 18px; }
   table { min-width: 640px; }
+  .card.picks { margin-bottom: 12px; }
 }
