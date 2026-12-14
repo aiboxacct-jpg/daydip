@@ -1,6 +1,6 @@
 import type { MarketData } from "./exchange/marketData.ts"
 import type { OrderRouter } from "./exchange/router.ts"
-import { describeRun, freshState, runTradingTick } from "./paper.ts"
+import { describeRun, resetAccountState, runTradingTick } from "./paper.ts"
 import { updateSettings } from "./settings.ts"
 import { saveState } from "./store.ts"
 import type { AppState, RunResult } from "./types.ts"
@@ -14,15 +14,7 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-export function resetAccountState(state: AppState, now = new Date()): AppState {
-  const next = freshState(now, state.settings)
-  next.lastRanked = state.lastRanked
-  next.lastSource = state.lastSource
-  next.lastQuoteAt = state.lastQuoteAt
-  next.lastStale = state.lastStale
-  next.lastWarning = null
-  return next
-}
+export { resetAccountState } from "./paper.ts"
 
 export class Engine {
   private tail: Promise<unknown> = Promise.resolve()

@@ -26,6 +26,16 @@ export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
   }
 }
 
+export function resetAccountState(state: AppState, now = new Date()): AppState {
+  const next = freshState(now, state.settings)
+  next.lastRanked = state.lastRanked
+  next.lastSource = state.lastSource
+  next.lastQuoteAt = state.lastQuoteAt
+  next.lastStale = state.lastStale
+  next.lastWarning = null
+  return next
+}
+
 export function markedEquity(state: AppState): number {
   const open = state.positions.reduce((sum, position) => sum + position.qty * position.lastPrice, 0)
   return state.cash + open

@@ -4,7 +4,9 @@ Paper-trading desk for a simple rule: at the start of the day, buy the large-cap
 
 **Paper trading: no real money.**
 
-## Run it
+Each browser keeps its own paper account in `localStorage` (balance, positions, trades, equity, settings). Ranking, buys, and take-profit / stop-loss checks run in the page. The server only publishes prices.
+
+## Run it locally
 
 Requires Node.js 22 or newer. From this directory:
 
@@ -14,43 +16,73 @@ npm start
 
 Open http://localhost:3000
 
-The first start fetches live prices, ranks the watchlist, and — because the automatic daily run is on and the day's start has already passed — simulates today's buys immediately. State is stored in `data/state.json` and survives a restart.
+`npm start` builds the browser bundle, then serves the dashboard and `GET /api/market`. The first load fetches live prices, ranks the watchlist, and — because the automatic daily run is on and the day's start has already passed — simulates today's buys. Nothing is written to disk. Refresh the page and the same browser picks up the book it saved.
 
 ```bash
 npm test
 ```
 
-## Environment
-
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP port. The server binds `0.0.0.0`. |
-| `DATA_PATH` | `data/state.json` | Where the paper account is saved. |
+
+## Deploy on Vercel (Hobby)
+
+No environment variables and no paid services. The production URL (`https://<project>.vercel.app`) stays put for the life of the project.
+
+`vercel.json` already sets the build:
+
+| Dashboard setting | Value |
+| --- | --- |
+| Framework preset | **Other** |
+| Build command | `node scripts/bundle-browser.mjs` |
+| Output directory | `public` |
+| Install command | `npm install` (there are no dependencies) |
+| Node.js version | 22 or newer |
+
+Leave the dashboard override off if it is already blank, so `vercel.json` is used. If an override is on, copy the values above. Do not add a root directory unless this repo is not the project root.
+
+1. Push the repo to GitHub.
+2. In Vercel, **Add New → Project** and import it.
+3. Confirm the framework preset is **Other**, the output directory is **`public`**, and the build command is **`node scripts/bundle-browser.mjs`**.
+4. Deploy. The site is static files plus one serverless function, `GET /api/market`.
+
+CoinGecko is the price source. If it fails, the function tries CoinPaprika. Successful responses send `Cache-Control: public, s-maxage=60, stale-while-revalidate=120` (and the matching Vercel CDN headers), so the CDN holds one shared snapshot for about a minute. The route always asks for the same page of coins, which keeps that cache to a single entry. Failures are `no-store`.
+
+There is no long-running process and no project database. A visitor who never opens the desk does not trade. Opening it after the configured day start (00:00 UTC by default) runs that trading day once if it has not run yet. Take-profit and stop-loss are checked against the latest prices on that open, on each price refresh while the tab is visible (about every 20 seconds), and again the next time the page is opened. A day you skip is not backfilled; the next open trades the current day and marks whatever is still open.
+
+**Reset paper account** (in Settings) clears positions, trades, and cash back to the starting balance in this browser. If the automatic daily run is on, the next price check buys today's picks again. Starting balance applies on reset; it does not move cash on its own.
 
 ## Default strategy
 
-- **Account:** $10,000 of paper cash.
-- **When:** once per trading day, at **00:00 UTC**. On startup, if that time has already passed and today has not run, it runs then. A later price check repeats every 20 seconds; the free price feed is cached for 60 seconds.
+- **Account:** $10,000 of paper cash, stored in this browser.
+- **When:** once per trading day, at **00:00 UTC**, when the desk is open. A price check repeats about every 20 seconds while the tab is visible. The price route is cached for about 60 seconds.
 - **Universe:** the top **30** coins by market cap, after removing stablecoins, $1 pegs, and tokenized cash funds.
 - **Cheapness:** `0.7 × (% below the 7-day average) + 0.3 × (24h drop)`. A 24h gain does not add to the score. The 7-day average is the mean of CoinGecko's 7-day sparkline. If that feed is down, CoinPaprika is used and the average is the midpoint of today's price and the price implied by the 7-day change.
 - **Buys:** the top **5**, splitting **$1,000** equally (or whatever cash is left, if that's smaller). One run per trading day.
 - **Exits:** take profit at **+8%** from the fill, stop loss at **−4%**, judged on the latest price. End-of-day sell is **off**, so a position stays open until one of those levels. Turn it on to sell leftovers at the next day start.
-- **Marks:** cash plus open positions at the latest price. The equity chart records that total.
+- **Marks:** cash plus open positions at the latest price. The equity chart records that total. At the moment of a fill, open P&L is flat because the mark is the fill price; it moves on the next different quote.
 
-Change any of those from the settings panel. Starting balance applies the next time you reset the account.
+Change any of those from the settings panel.
 
 ## How it's put together
 
 ```
-public/            dashboard
-src/server.ts      HTTP API and the daily loop
-src/rank.ts        watchlist and cheapness score
-src/paper.ts       simulated buys, exits, equity
-src/exchange/      market-data sources and the order seam
+public/                 dashboard (account lives in localStorage)
+public/lib/             generated browser bundle (npm run build)
+api/market.ts           Vercel serverless function: GET /api/market
+src/marketRoute.ts      CoinGecko, then CoinPaprika, with cache headers
+src/clientAccount.ts    browser session: load, tick, reset
+src/server.ts           local static server and the same /api/market route
+src/rank.ts             watchlist and cheapness score
+src/paper.ts            simulated buys, exits, equity
+src/exchange/           market-data sources and the order seam
 ```
+
+`npm run build` strips the shared TypeScript into `public/lib/` so the page and the Node tests run the same trading code. Vercel runs that build, uploads `public/`, and deploys `api/market.ts`.
 
 `OrderRouter` is the exchange seam. `PaperOrderRouter` fills at the quoted price and is the only router wired up. A live adapter (Coinbase Advanced Trade or Kraken) would implement the same interface and perform the venue request inside `quoteBuy` / `quoteSell`. `LiveOrderRequest` describes that future order. This app does not place live orders.
 
-`MarketDataSource` is the price seam. CoinGecko is first; CoinPaprika is the fallback. Both are public and need no API key. Responses are cached, and a rate limit or outage serves the last good snapshot instead of hammering the feed.
+`MarketDataSource` is the price seam. CoinGecko is first; CoinPaprika is the fallback. Both are public and need no API key.
 
-The dashboard reads `GET /api/state`. `POST /api/run` forces today's simulated buys. `POST /api/refresh` pulls prices. `PUT /api/settings` saves the book. `POST /api/reset` clears positions back to the starting balance.
+`src/engine.ts` is the older disk-backed loop (`data/state.json` plus an in-process timer). The dashboard does not start it. Vercel has nowhere to keep that process or that file.
