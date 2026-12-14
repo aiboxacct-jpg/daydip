@@ -38,6 +38,18 @@ discipline as Kalshi.
   not just smaller ones — size alone doesn't add samples while the caps
   bind (corrected math, his pick of the revised options). Max daily
   new-listing exposure drops $200 → $100 while daily samples double.
+- **$20/day target set 2026-12-14 at Matt's word ("make $20 a day to
+  start"); resized again the same day (book version 6): $10 per coin,
+  20/day, 4/hour, fresh floor back UP to $5,000.** Basis: the official
+  record at the time was 22 closed · 9–13 · −$5.51 (≈ breakeven) — the
+  money lane was the old $20 auto-buys at +$41.66 over 13 trades
+  (+$3.20/trade, pre-guard gap winners included, so the forward rate
+  is likely lower); daily picks went 0–5 that day (−$43.56) and stay
+  at $1,000. At the observed rate $10 × 20 projects ~+$32/day,
+  guard-haircut ~+$16–20. The $1K fresh floor was raised because the
+  thinnest pools produced the gap-through losses (CI −69%,
+  TRENCHERS −37% at $1K–$2.7K liquidity). JUDGE AFTER 3 DAYS of
+  official record at this config before resizing again.
 - Auto-buy only runs while the page is open and visible (known limit;
   a server-side watcher was offered 2026-12-14, not yet taken up).
 
