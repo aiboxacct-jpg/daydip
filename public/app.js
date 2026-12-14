@@ -1,0 +1,435 @@
+const $ = (id) => document.getElementById(id)
+
+const REASONS = {
+  take_profit: "Take profit",
+  stop_loss: "Stop loss",
+  end_of_day: "End of day",
+}
+
+let settingsDirty = false
+let lastState = null
+let busy = false
+
+function money(value) {
+  const abs = Math.abs(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return `${value < 0 ? "-" : ""}$${abs}`
+}
+
+function signedMoney(value) {
+  const body = money(Math.abs(value))
+  if (value > 0.004) return `+${body}`
+  if (value < -0.004) return `-${body.slice(1)}`
+  return money(0)
+}
+
+function pct(value) {
+  const sign = value > 0.004 ? "+" : ""
+  return `${sign}${value.toFixed(2)}%`
+}
+
+function px(value) {
+  if (value >= 1) return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  if (value >= 0.01) return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+  return value.toLocaleString("en-US", { maximumFractionDigits: 6 })
+}
+
+function qty(value) {
+  const digits = value >= 100 ? 2 : value >= 1 ? 4 : 6
+  return value.toLocaleString("en-US", { maximumFractionDigits: digits })
+}
+
+function tone(value) {
+  if (value > 0.004) return "up"
+  if (value < -0.004) return "down"
+  return "flat"
+}
+
+function when(iso) {
+  if (!iso) return "—"
+  return `${new Intl.DateTimeFormat("en-GB", {
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    hourCycle: "h23",
+  }).format(new Date(iso))} UTC`
+}
+
+function ago(iso) {
+  if (!iso) return "not yet"
+  const seconds = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000))
+  if (seconds < 5) return "just now"
+  if (seconds < 60) return `${seconds}s ago`
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 90) return `${minutes}m ago`
+  return when(iso)
+}
+
+function cell(text, className) {
+  const td = document.createElement("td")
+  if (className) td.className = className
+  td.textContent = text
+  return td
+}
+
+function setMessage(text, bad = false) {
+  const el = $("message")
+  el.textContent = text || ""
+  el.classList.toggle("bad", bad && Boolean(text))
+}
+
+function fillSettings(settings) {
+  if (settingsDirty) return
+  const form = $("settings")
+  form.watchlistSize.value = settings.watchlistSize
+  form.pickCount.value = settings.pickCount
+  form.dollarsPerDay.value = settings.dollarsPerDay
+  form.takeProfitPct.value = settings.takeProfitPct
+  form.stopLossPct.value = settings.stopLossPct
+  form.dayStart.value = `${String(settings.dayStartHourUtc).padStart(2, "0")}:${String(settings.dayStartMinuteUtc).padStart(2, "0")}`
+  form.autoRun.checked = settings.autoRun
+  form.endOfDaySell.checked = settings.endOfDaySell
+  form.startingBalance.value = settings.startingBalance
+}
+
+function renderWatch(state) {
+  const body = $("watch-body")
+  body.replaceChildren()
+  const rows = state.watchlist || []
+  if (!rows.length) {
+    const tr = document.createElement("tr")
+    tr.append(cell(state.warning || "No coins ranked yet.", "empty"))
+    tr.firstChild.colSpan = 7
+    body.append(tr)
+    return
+  }
+  const maxScore = Math.max(0.01, ...rows.map((coin) => coin.cheapnessScore))
+  const held = new Set((state.positions || []).map((position) => position.coinId))
+  for (const coin of rows) {
+    const tr = document.createElement("tr")
+    if (coin.rank <= state.settings.pickCount) tr.className = "pick"
+    const coinCell = document.createElement("td")
+    coinCell.className = "coin"
+    const symbol = document.createElement("span")
+    symbol.className = "symbol"
+    symbol.textContent = coin.symbol
+    coinCell.append(symbol)
+    const heldNow = held.has(coin.coinId)
+    const wouldBuy = !state.ranToday && coin.rank <= state.settings.pickCount
+    if (heldNow || wouldBuy) {
+      const badge = document.createElement("span")
+      badge.className = "badge"
+      badge.textContent = heldNow ? "HELD" : "BUY"
+      coinCell.append(badge)
+    }
+    const name = document.createElement("span")
+    name.className = "name"
+    name.textContent = coin.name
+    coinCell.append(name)
+
+    const score = document.createElement("td")
+    score.className = "num"
+    const wrap = document.createElement("div")
+    wrap.className = "score"
+    const label = document.createElement("span")
+    label.textContent = coin.cheapnessScore.toFixed(2)
+    const bar = document.createElement("span")
+    bar.className = "bar"
+    const fill = document.createElement("span")
+    fill.style.width = `${Math.max(0, coin.cheapnessScore) / maxScore * 100}%`
+    bar.append(fill)
+    wrap.append(label, bar)
+    score.append(wrap)
+
+    tr.append(
+      cell(String(coin.rank)),
+      coinCell,
+      cell(px(coin.price), "num"),
+      cell(px(coin.avg7d), "num"),
+      cell(pct(coin.pctBelowAvg), `num ${coin.pctBelowAvg > 0.05 ? "cheap" : coin.pctBelowAvg < -0.05 ? "down" : "flat"}`),
+      cell(pct(coin.change24hPct), `num ${tone(coin.change24hPct)}`),
+      score,
+    )
+    body.append(tr)
+  }
+}
+
+function renderPositions(state) {
+  const body = $("pos-body")
+  body.replaceChildren()
+  const rows = state.positions || []
+  $("pos-meta").textContent = rows.length ? `${rows.length} open · marked to the latest price` : "Marked to the latest price."
+  if (!rows.length) {
+    const tr = document.createElement("tr")
+    tr.append(cell("No open positions. Run today's picks to simulate the buys.", "empty"))
+    tr.firstChild.colSpan = 8
+    body.append(tr)
+    return
+  }
+  for (const position of rows) {
+    const tr = document.createElement("tr")
+    const coin = document.createElement("td")
+    coin.className = "coin"
+    const symbol = document.createElement("span")
+    symbol.className = "symbol"
+    symbol.textContent = position.symbol
+    const name = document.createElement("span")
+    name.className = "name"
+    name.textContent = position.name
+    coin.append(symbol, name)
+    const pnl = document.createElement("td")
+    pnl.className = `num ${tone(position.unrealizedPnl)}`
+    pnl.textContent = `${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`
+    tr.append(
+      coin,
+      cell(qty(position.qty), "num"),
+      cell(px(position.entryPrice), "num"),
+      cell(px(position.lastPrice), "num"),
+      cell(money(position.valueUsd), "num"),
+      pnl,
+      cell(px(position.stopLossPrice), "num"),
+      cell(px(position.takeProfitPrice), "num"),
+    )
+    body.append(tr)
+  }
+}
+
+function renderTrades(state) {
+  const body = $("trade-body")
+  body.replaceChildren()
+  const rows = state.trades || []
+  if (!rows.length) {
+    const tr = document.createElement("tr")
+    tr.append(cell("No closed trades yet. Take-profit, stop-loss, and end-of-day sells land here.", "empty"))
+    tr.firstChild.colSpan = 6
+    body.append(tr)
+    return
+  }
+  for (const trade of rows) {
+    const tr = document.createElement("tr")
+    const coin = document.createElement("td")
+    coin.textContent = trade.symbol
+    tr.append(
+      cell(when(trade.closedAt)),
+      coin,
+      cell(REASONS[trade.reason] || trade.reason),
+      cell(px(trade.entryPrice), "num"),
+      cell(px(trade.exitPrice), "num"),
+      cell(`${signedMoney(trade.pnlUsd)} (${pct(trade.pnlPct)})`, `num ${tone(trade.pnlUsd)}`),
+    )
+    body.append(tr)
+  }
+}
+
+function drawChart(state) {
+  const svg = $("chart")
+  const points = state.equityCurve || []
+  const width = Math.max(320, Math.round(svg.clientWidth || 720))
+  const height = 168
+  const ns = "http://www.w3.org/2000/svg"
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`)
+  svg.replaceChildren()
+  const times = $("chart-times")
+  if (points.length === 0) {
+    times.textContent = ""
+    return
+  }
+  const values = points.map((point) => point.equity)
+  let min = Math.min(...values, state.baseline)
+  let max = Math.max(...values, state.baseline)
+  if (max - min < 1) {
+    min -= 25
+    max += 25
+  } else {
+    const pad = (max - min) * 0.18
+    min -= pad
+    max += pad
+  }
+  const left = 8
+  const right = 8
+  const top = 12
+  const bottom = 16
+  const innerW = width - left - right
+  const innerH = height - top - bottom
+  const x = (index) => left + (points.length === 1 ? innerW / 2 : (index / (points.length - 1)) * innerW)
+  const y = (value) => top + (1 - (value - min) / (max - min)) * innerH
+  const color = points[points.length - 1].equity >= points[0].equity - 0.009 ? "#d6f25c" : "#ff8d7d"
+
+  const el = (name, attrs) => {
+    const node = document.createElementNS(ns, name)
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value))
+    return node
+  }
+  const defs = el("defs", {})
+  const gradient = el("linearGradient", { id: "equity-fill", x1: "0", y1: "0", x2: "0", y2: "1" })
+  gradient.append(el("stop", { offset: "0%", "stop-color": color, "stop-opacity": "0.38" }))
+  gradient.append(el("stop", { offset: "100%", "stop-color": color, "stop-opacity": "0" }))
+  defs.append(gradient)
+  svg.append(defs)
+
+  const coords = points.map((point, index) => [x(index), y(point.equity)])
+  const line = coords.map((pair, index) => `${index ? "L" : "M"}${pair[0].toFixed(1)},${pair[1].toFixed(1)}`).join(" ")
+  const area = `${line} L${coords[coords.length - 1][0].toFixed(1)},${(top + innerH).toFixed(1)} L${coords[0][0].toFixed(1)},${(top + innerH).toFixed(1)} Z`
+  svg.append(el("path", { d: area, fill: "url(#equity-fill)" }))
+  const baseY = y(state.baseline)
+  svg.append(el("line", {
+    x1: left, x2: width - right, y1: baseY, y2: baseY,
+    stroke: "#93a396", "stroke-dasharray": "3 5", "stroke-width": "1",
+  }))
+  svg.append(el("path", { d: line, fill: "none", stroke: color, "stroke-width": "2.4", "stroke-linejoin": "round", "stroke-linecap": "round" }))
+  const last = coords[coords.length - 1]
+  svg.append(el("circle", { cx: last[0], cy: last[1], r: "3.5", fill: color }))
+  times.textContent = `${when(points[0].t)}  →  ${when(points[points.length - 1].t)}`
+  $("chart-meta").textContent = `Paper equity ${money(points[points.length - 1].equity)} · started at ${money(points[0].equity)}`
+}
+
+function render(state) {
+  lastState = state
+  $("strategy").textContent = state.strategy || ""
+  $("cash").textContent = money(state.cash)
+  $("equity").textContent = money(state.equity)
+  const pnl = $("pnl")
+  pnl.textContent = signedMoney(state.totalPnl)
+  pnl.className = `stat ${tone(state.totalPnl)}`
+  $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
+  $("trading-day").textContent = state.tradingDay || "—"
+  $("run-meta").textContent = state.ranToday
+    ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
+    : `Not run yet · next ${when(state.nextDayStart)}`
+  $("day-meta").textContent = state.ranToday ? "Today's buys are in the book." : "Waiting for today's run."
+  const source = state.source || "Price feed"
+  $("quote-meta").textContent = `${source}${state.stale ? " · cached" : ""} · ${ago(state.quotedAt)}`
+  const warning = $("warning")
+  warning.hidden = !state.warning
+  warning.textContent = state.warning || ""
+  const run = $("run")
+  run.disabled = busy || state.ranToday
+  run.textContent = state.ranToday ? "Today's picks are in" : "Run today's picks"
+  fillSettings(state.settings)
+  renderWatch(state)
+  renderPositions(state)
+  renderTrades(state)
+  drawChart(state)
+}
+
+async function readJson(response) {
+  const data = await response.json()
+  if (data.message) setMessage(data.message, data.ok === false || !response.ok)
+  if (data.state) render(data.state)
+  return data
+}
+
+async function load() {
+  try {
+    const response = await fetch("/api/state", { cache: "no-store" })
+    if (!response.ok) throw new Error("State request failed")
+    if ($("message").textContent === "Couldn't reach the paper-trading server.") setMessage("")
+    render(await response.json())
+  } catch {
+    setMessage("Couldn't reach the paper-trading server.", true)
+  }
+}
+
+function tickClock() {
+  $("clock").textContent = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZone: "UTC",
+    hourCycle: "h23",
+  }).format(new Date())
+}
+
+$("settings").addEventListener("input", () => {
+  settingsDirty = true
+})
+
+$("settings").addEventListener("submit", async (event) => {
+  event.preventDefault()
+  const form = event.currentTarget
+  const clock = /^(\d{1,2}):(\d{2})$/.exec(form.dayStart.value.trim())
+  const hour = clock ? Number(clock[1]) : NaN
+  const minute = clock ? Number(clock[2]) : NaN
+  if (!clock || hour > 23 || minute > 59) {
+    setMessage("Day start must be HH:MM in UTC, like 00:00.", true)
+    return
+  }
+  busy = true
+  try {
+    const response = await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        watchlistSize: Number(form.watchlistSize.value),
+        pickCount: Number(form.pickCount.value),
+        dollarsPerDay: Number(form.dollarsPerDay.value),
+        takeProfitPct: Number(form.takeProfitPct.value),
+        stopLossPct: Number(form.stopLossPct.value),
+        dayStartHourUtc: hour,
+        dayStartMinuteUtc: minute,
+        autoRun: form.autoRun.checked,
+        endOfDaySell: form.endOfDaySell.checked,
+        startingBalance: Number(form.startingBalance.value),
+      }),
+    })
+    const data = await readJson(response)
+    if (response.ok) settingsDirty = false
+    if (data.state && response.ok) fillSettings(data.state.settings)
+  } catch {
+    setMessage("Couldn't save settings.", true)
+  } finally {
+    busy = false
+    if (lastState) render(lastState)
+  }
+})
+
+$("run").addEventListener("click", async () => {
+  busy = true
+  if (lastState) render(lastState)
+  try {
+    await readJson(await fetch("/api/run", { method: "POST" }))
+  } catch {
+    setMessage("Couldn't run today's picks.", true)
+  } finally {
+    busy = false
+    if (lastState) render(lastState)
+  }
+})
+
+$("refresh").addEventListener("click", async () => {
+  busy = true
+  $("refresh").disabled = true
+  try {
+    await readJson(await fetch("/api/refresh", { method: "POST" }))
+  } catch {
+    setMessage("Couldn't refresh prices.", true)
+  } finally {
+    busy = false
+    $("refresh").disabled = false
+    if (lastState) render(lastState)
+  }
+})
+
+$("reset").addEventListener("click", async () => {
+  if (!window.confirm("Reset the paper account? Open positions and trade history will be cleared.")) return
+  busy = true
+  try {
+    settingsDirty = false
+    await readJson(await fetch("/api/reset", { method: "POST" }))
+  } catch {
+    setMessage("Couldn't reset the paper account.", true)
+  } finally {
+    busy = false
+    if (lastState) render(lastState)
+  }
+})
+
+window.addEventListener("resize", () => {
+  if (lastState) drawChart(lastState)
+})
+
+tickClock()
+setInterval(tickClock, 1000)
+load()
+setInterval(load, 8000)

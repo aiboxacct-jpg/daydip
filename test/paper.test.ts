@@ -1,0 +1,213 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import { DEFAULT_SETTINGS } from "../src/defaults.ts"
+import { PaperOrderRouter, type OrderRouter } from "../src/exchange/router.ts"
+import { roundMoney, splitBudget } from "../src/money.ts"
+import { applyRiskExits, buyDaily, freshState, markedEquity, runTradingTick } from "../src/paper.ts"
+import { rankWatchlist } from "../src/rank.ts"
+import { updateSettings } from "../src/settings.ts"
+import { tradingDayKey } from "../src/tradingDay.ts"
+import type { AppState, MarketCoin, MarketSnapshot, Settings } from "../src/types.ts"
+
+function ids() {
+  let n = 0
+  return () => `id-${++n}`
+}
+
+function coin(partial: Partial<MarketCoin> & Pick<MarketCoin, "coinId" | "symbol" | "price" | "marketCap">): MarketCoin {
+  return {
+    name: partial.name ?? partial.symbol,
+    avg7d: partial.avg7d ?? partial.price,
+    change24hPct: partial.change24hPct ?? 0,
+    historyPoints: 8,
+    ...partial,
+  }
+}
+
+function settings(partial: Partial<Settings> = {}): Settings {
+  return { ...DEFAULT_SETTINGS, ...partial }
+}
+
+function book(now: Date, partial: Partial<Settings> = {}, cash?: number): AppState {
+  const state = freshState(now, settings(partial))
+  return cash == null ? state : { ...state, cash }
+}
+
+function snapshot(now: Date, coins: MarketCoin[]): MarketSnapshot {
+  return { source: "test", fetchedAt: now.toISOString(), coins, stale: false }
+}
+
+describe("trading day", () => {
+  it("uses UTC midnight by default and a custom day start when set", () => {
+    assert.equal(tradingDayKey(new Date("2026-12-14T00:00:00Z"), 0, 0), "2026-12-14")
+    assert.equal(tradingDayKey(new Date("2026-12-14T23:59:00Z"), 0, 0), "2026-12-14")
+    assert.equal(tradingDayKey(new Date("2026-12-14T08:59:00Z"), 9, 0), "2026-12-13")
+    assert.equal(tradingDayKey(new Date("2026-12-14T09:00:00Z"), 9, 0), "2026-12-14")
+  })
+})
+
+describe("budget split", () => {
+  it("splits the daily dollars equally and gives the remainder to the last pick", () => {
+    assert.deepEqual(splitBudget(1000, 5), [200, 200, 200, 200, 200])
+    assert.deepEqual(splitBudget(100, 3), [33.33, 33.33, 33.34])
+  })
+})
+
+describe("paper buys", () => {
+  const now = new Date("2026-12-14T12:00:00Z")
+  const router = new PaperOrderRouter()
+
+  function ranked() {
+    return rankWatchlist([
+      coin({ coinId: "a", symbol: "AAA", price: 100, marketCap: 50, avg7d: 200 }),
+      coin({ coinId: "b", symbol: "BBB", price: 50, marketCap: 40, avg7d: 80 }),
+      coin({ coinId: "c", symbol: "CCC", price: 25, marketCap: 30, avg7d: 36 }),
+      coin({ coinId: "d", symbol: "DDD", price: 10, marketCap: 20, avg7d: 13 }),
+      coin({ coinId: "e", symbol: "EEE", price: 5, marketCap: 10, avg7d: 6 }),
+    ], 30)
+  }
+
+  it("buys the top picks with an equal split and leaves equity unchanged at the fill", () => {
+    const start = book(now, { pickCount: 5, dollarsPerDay: 1000 })
+    const bought = buyDaily(start, ranked(), now, ids(), router)
+    assert.equal(bought.result.ok, true)
+    assert.equal(bought.result.bought.length, 5)
+    assert.equal(bought.state.cash, 9000)
+    assert.deepEqual(bought.state.positions.map((position) => position.qty), [2, 4, 8, 20, 40])
+    assert.equal(roundMoney(bought.result.bought.reduce((sum, lot) => sum + lot.quoteUsd, 0)), 1000)
+    assert.equal(markedEquity(bought.state), 10000)
+    assert.equal(start.cash, 10000)
+    assert.equal(start.positions.length, 0)
+  })
+
+  it("spends only the cash on hand", () => {
+    const start = book(now, { pickCount: 4, dollarsPerDay: 1000 }, 100)
+    const bought = buyDaily(start, ranked(), now, ids(), router)
+    assert.equal(bought.state.cash, 0)
+    assert.equal(roundMoney(bought.state.positions.reduce((sum, position) => sum + position.costUsd, 0)), 100)
+    assert.equal(bought.state.positions.length, 4)
+  })
+
+  it("runs once per trading day", () => {
+    const start = book(now, { pickCount: 1, dollarsPerDay: 200 })
+    const first = buyDaily(start, ranked(), now, ids(), router)
+    const second = buyDaily(first.state, ranked(), new Date("2026-12-14T18:00:00Z"), ids(), router)
+    assert.equal(second.result.reason, "already_ran")
+    assert.equal(second.state.positions.length, 1)
+    assert.equal(second.state.cash, first.state.cash)
+  })
+
+  it("does not stamp the day when there is no cash", () => {
+    const start = book(now, { pickCount: 1 }, 0)
+    const bought = buyDaily(start, ranked(), now, ids(), router)
+    assert.equal(bought.result.reason, "no_cash")
+    assert.equal(bought.state.lastRunTradingDay, null)
+  })
+
+  it("uses the order router for the simulated fill", () => {
+    const custom: OrderRouter = {
+      mode: "paper",
+      quoteBuy: (request) => ({ qty: 7, price: request.price, quoteUsd: request.quoteUsd }),
+      quoteSell: (request) => ({ proceedsUsd: request.qty * request.price, price: request.price }),
+    }
+    const start = book(now, { pickCount: 1, dollarsPerDay: 200 })
+    const bought = buyDaily(start, ranked(), now, ids(), custom)
+    assert.equal(bought.state.positions[0].qty, 7)
+    assert.equal(bought.state.positions[0].entryPrice, 100)
+    assert.equal(router.mode, "paper")
+  })
+})
+
+describe("exits and the daily tick", () => {
+  const now = new Date("2026-12-14T12:00:00Z")
+  const router = new PaperOrderRouter()
+  const coins = [
+    coin({ coinId: "near", symbol: "NEAR", name: "NEAR", price: 100, marketCap: 10, avg7d: 110 }),
+  ]
+
+  function opened() {
+    const start = book(now, { pickCount: 1, dollarsPerDay: 200, takeProfitPct: 8, stopLossPct: 4, autoRun: true })
+    return buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
+  }
+
+  it("closes at take profit and stop loss from the latest price", () => {
+    const winner = applyRiskExits(opened(), new Map([["near", 120]]), new Date("2026-12-14T15:00:00Z"), ids(), router)
+    assert.equal(winner.positions.length, 0)
+    assert.equal(winner.trades[0].reason, "take_profit")
+    assert.equal(winner.trades[0].pnlUsd, 40)
+    assert.equal(winner.cash, 10040)
+
+    const loser = applyRiskExits(opened(), new Map([["near", 90]]), new Date("2026-12-14T15:00:00Z"), ids(), router)
+    assert.equal(loser.trades[0].reason, "stop_loss")
+    assert.equal(loser.trades[0].pnlUsd, -20)
+    assert.equal(loser.cash, 9980)
+  })
+
+  it("prefers the stop when price is through the stop", () => {
+    const state = opened()
+    const stop = state.positions[0].stopLossPrice
+    const closed = applyRiskExits(state, new Map([["near", stop]]), now, ids(), router)
+    assert.equal(closed.trades[0].reason, "stop_loss")
+  })
+
+  it("marks open P&L as the price moves and does not buy twice the same day", () => {
+    const first = runTradingTick(book(now, { pickCount: 1, dollarsPerDay: 200 }), snapshot(now, coins), now, router, { forceRun: true, id: ids() })
+    assert.equal(first.run?.reason, "filled")
+    assert.equal(first.state.positions.length, 1)
+    const later = new Date("2026-12-14T13:00:00Z")
+    const moved = snapshot(later, [{ ...coins[0], price: 101 }])
+    const second = runTradingTick(first.state, moved, later, router, { forceRun: false, id: ids() })
+    assert.equal(second.run?.reason, "already_ran")
+    assert.equal(second.state.positions.length, 1)
+    assert.equal(second.state.positions[0].lastPrice, 101)
+    assert.equal(markedEquity(second.state), 10002)
+    assert.ok(second.state.equity.at(-1)!.equity === 10002)
+  })
+
+  it("sells the previous day's leftovers at the next day start when that option is on", () => {
+    const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: true, autoRun: false })
+    const held = buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
+    const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-14T20:00:00Z"), ids(), router)
+    assert.equal(sameDay.positions.length, 1)
+    const nextMorning = new Date("2026-12-15T00:05:00Z")
+    const rolled = runTradingTick(
+      { ...held, settings: { ...held.settings, endOfDaySell: true, autoRun: true } },
+      snapshot(nextMorning, coins),
+      nextMorning,
+      router,
+      { id: ids() },
+    )
+    assert.equal(rolled.state.trades[0].reason, "end_of_day")
+    assert.equal(rolled.state.positions.length, 1)
+    assert.equal(rolled.state.positions[0].tradingDay, "2026-12-15")
+    assert.equal(rolled.state.trades[0].pnlUsd, 0)
+  })
+
+  it("keeps a position open overnight when end-of-day sell is off", () => {
+    const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: false, autoRun: false })
+    const held = buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
+    const nextMorning = new Date("2026-12-15T00:05:00Z")
+    const kept = applyRiskExits(held, new Map([["near", 100]]), nextMorning, ids(), router)
+    assert.equal(kept.positions.length, 1)
+    assert.equal(kept.trades.length, 0)
+  })
+
+  it("does not buy on the automatic tick when auto-run is off", () => {
+    const start = book(now, { autoRun: false, pickCount: 1, dollarsPerDay: 200 })
+    const ticked = runTradingTick(start, snapshot(now, coins), now, router, { id: ids() })
+    assert.equal(ticked.run, null)
+    assert.equal(ticked.state.positions.length, 0)
+    assert.equal(ticked.state.lastRanked[0].symbol, "NEAR")
+  })
+})
+
+describe("settings", () => {
+  it("rejects a pick count larger than the watchlist", () => {
+    const bad = updateSettings(DEFAULT_SETTINGS, { pickCount: 15, watchlistSize: 10 })
+    assert.match(bad.error ?? "", /watchlist/i)
+    const good = updateSettings(DEFAULT_SETTINGS, { pickCount: 3, dollarsPerDay: 250, dayStartHourUtc: 9, dayStartMinuteUtc: 30 })
+    assert.equal(good.settings?.pickCount, 3)
+    assert.equal(good.settings?.dollarsPerDay, 250)
+    assert.equal(good.settings?.dayStartHourUtc, 9)
+  })
+})

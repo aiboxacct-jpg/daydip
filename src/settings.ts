@@ -1,0 +1,93 @@
+import { DEFAULT_SETTINGS } from "./defaults.ts"
+import type { Settings } from "./types.ts"
+
+function integer(value: unknown): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN
+  if (!Number.isFinite(n) || Math.round(n) !== n) return null
+  return n
+}
+
+function decimal(value: unknown): number | null {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN
+  return Number.isFinite(n) ? n : null
+}
+
+function boolean(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value
+  return null
+}
+
+export function updateSettings(current: Settings, patch: unknown): { settings?: Settings; error?: string } {
+  if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
+    return { error: "Settings must be an object." }
+  }
+  const body = patch as Record<string, unknown>
+  const next: Settings = { ...current }
+
+  if ("watchlistSize" in body) {
+    const n = integer(body.watchlistSize)
+    if (n == null || n < 5 || n > 100) return { error: "Watchlist size must be a whole number from 5 to 100." }
+    next.watchlistSize = n
+  }
+  if ("pickCount" in body) {
+    const n = integer(body.pickCount)
+    if (n == null || n < 1 || n > 20) return { error: "Number of picks must be a whole number from 1 to 20." }
+    next.pickCount = n
+  }
+  if ("dollarsPerDay" in body) {
+    const n = decimal(body.dollarsPerDay)
+    if (n == null || n < 1 || n > 1_000_000) return { error: "Dollars per day must be between 1 and 1,000,000." }
+    next.dollarsPerDay = Math.round(n * 100) / 100
+  }
+  if ("takeProfitPct" in body) {
+    const n = decimal(body.takeProfitPct)
+    if (n == null || n < 0.1 || n > 500) return { error: "Take profit must be between 0.1% and 500%." }
+    next.takeProfitPct = n
+  }
+  if ("stopLossPct" in body) {
+    const n = decimal(body.stopLossPct)
+    if (n == null || n < 0.1 || n > 95) return { error: "Stop loss must be between 0.1% and 95%." }
+    next.stopLossPct = n
+  }
+  if ("dayStartHourUtc" in body) {
+    const n = integer(body.dayStartHourUtc)
+    if (n == null || n < 0 || n > 23) return { error: "Day-start hour must be from 0 to 23 UTC." }
+    next.dayStartHourUtc = n
+  }
+  if ("dayStartMinuteUtc" in body) {
+    const n = integer(body.dayStartMinuteUtc)
+    if (n == null || n < 0 || n > 59) return { error: "Day-start minute must be from 0 to 59." }
+    next.dayStartMinuteUtc = n
+  }
+  if ("endOfDaySell" in body) {
+    const n = boolean(body.endOfDaySell)
+    if (n == null) return { error: "End-of-day sell must be true or false." }
+    next.endOfDaySell = n
+  }
+  if ("autoRun" in body) {
+    const n = boolean(body.autoRun)
+    if (n == null) return { error: "Automatic daily run must be true or false." }
+    next.autoRun = n
+  }
+  if ("startingBalance" in body) {
+    const n = decimal(body.startingBalance)
+    if (n == null || n < 100 || n > 100_000_000) return { error: "Starting balance must be between 100 and 100,000,000." }
+    next.startingBalance = Math.round(n * 100) / 100
+  }
+  if (next.pickCount > next.watchlistSize) {
+    return { error: "Number of picks cannot be larger than the watchlist." }
+  }
+  return { settings: next }
+}
+
+export function settingsFromDisk(value: unknown): Settings {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return { ...DEFAULT_SETTINGS }
+  const whole = updateSettings(DEFAULT_SETTINGS, value)
+  if (whole.settings) return whole.settings
+  let current: Settings = { ...DEFAULT_SETTINGS }
+  for (const [key, field] of Object.entries(value)) {
+    const one = updateSettings(current, { [key]: field })
+    if (one.settings) current = one.settings
+  }
+  return current
+}

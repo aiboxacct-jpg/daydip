@@ -1,0 +1,14 @@
+{
+  "name": "day-dip",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Paper-trade the large caps that look cheapest at the start of the day.",
+  "scripts": {
+    "start": "node --experimental-strip-types src/server.ts",
+    "test": "node --experimental-strip-types --test test/rank.test.ts test/paper.test.ts test/market.test.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

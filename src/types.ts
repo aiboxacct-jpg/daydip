@@ -1,0 +1,110 @@
+export interface Settings {
+  watchlistSize: number
+  pickCount: number
+  dollarsPerDay: number
+  takeProfitPct: number
+  stopLossPct: number
+  dayStartHourUtc: number
+  dayStartMinuteUtc: number
+  endOfDaySell: boolean
+  autoRun: boolean
+  startingBalance: number
+}
+
+export interface MarketCoin {
+  coinId: string
+  symbol: string
+  name: string
+  price: number
+  marketCap: number
+  change24hPct: number
+  avg7d: number
+  historyPoints: number
+}
+
+export interface RankedCoin extends MarketCoin {
+  pctBelowAvg: number
+  cheapnessScore: number
+  rank: number
+}
+
+export interface MarketSnapshot {
+  source: string
+  fetchedAt: string
+  coins: MarketCoin[]
+  stale: boolean
+  warning?: string
+}
+
+export interface Position {
+  id: string
+  coinId: string
+  symbol: string
+  name: string
+  qty: number
+  entryPrice: number
+  costUsd: number
+  openedAt: string
+  tradingDay: string
+  takeProfitPrice: number
+  stopLossPrice: number
+  lastPrice: number
+}
+
+export type ExitReason = "take_profit" | "stop_loss" | "end_of_day"
+
+export interface ClosedTrade {
+  id: string
+  coinId: string
+  symbol: string
+  name: string
+  qty: number
+  entryPrice: number
+  exitPrice: number
+  costUsd: number
+  proceedsUsd: number
+  pnlUsd: number
+  pnlPct: number
+  openedAt: string
+  closedAt: string
+  reason: ExitReason
+}
+
+export interface EquityPoint {
+  t: string
+  equity: number
+  cash: number
+}
+
+export interface AppState {
+  version: 1
+  settings: Settings
+  cash: number
+  baseline: number
+  positions: Position[]
+  trades: ClosedTrade[]
+  equity: EquityPoint[]
+  lastRunTradingDay: string | null
+  lastRunAt: string | null
+  createdAt: string
+  lastRanked: RankedCoin[]
+  lastSource: string | null
+  lastQuoteAt: string | null
+  lastStale: boolean
+  lastWarning: string | null
+}
+
+export interface BoughtLot {
+  symbol: string
+  coinId: string
+  qty: number
+  price: number
+  quoteUsd: number
+}
+
+export interface RunResult {
+  ok: boolean
+  reason: "filled" | "already_ran" | "no_cash" | "no_picks" | "no_fills"
+  bought: BoughtLot[]
+  tradingDay: string
+}

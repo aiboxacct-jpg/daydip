@@ -1,0 +1,245 @@
+import { DEFAULT_SETTINGS } from "./defaults.ts"
+import type { OrderRouter } from "./exchange/router.ts"
+import { roundMoney, splitBudget } from "./money.ts"
+import { rankWatchlist } from "./rank.ts"
+import { tradingDayKey } from "./tradingDay.ts"
+import type { AppState, ClosedTrade, ExitReason, MarketSnapshot, Position, RankedCoin, RunResult } from "./types.ts"
+
+export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
+  const cash = settings.startingBalance
+  return {
+    version: 1,
+    settings: { ...settings },
+    cash,
+    baseline: cash,
+    positions: [],
+    trades: [],
+    equity: [{ t: now.toISOString(), equity: roundMoney(cash), cash: roundMoney(cash) }],
+    lastRunTradingDay: null,
+    lastRunAt: null,
+    createdAt: now.toISOString(),
+    lastRanked: [],
+    lastSource: null,
+    lastQuoteAt: null,
+    lastStale: false,
+    lastWarning: null,
+  }
+}
+
+export function markedEquity(state: AppState): number {
+  const open = state.positions.reduce((sum, position) => sum + position.qty * position.lastPrice, 0)
+  return state.cash + open
+}
+
+export function buyDaily(
+  state: AppState,
+  ranked: RankedCoin[],
+  now: Date,
+  id: () => string,
+  router: OrderRouter,
+): { state: AppState; result: RunResult } {
+  const day = tradingDayKey(now, state.settings.dayStartHourUtc, state.settings.dayStartMinuteUtc)
+  if (state.lastRunTradingDay === day) {
+    return { state, result: { ok: false, reason: "already_ran", bought: [], tradingDay: day } }
+  }
+  const picks = ranked.slice(0, state.settings.pickCount).filter((coin) => coin.price > 0)
+  if (picks.length === 0) {
+    return { state, result: { ok: false, reason: "no_picks", bought: [], tradingDay: day } }
+  }
+  const budget = Math.min(state.settings.dollarsPerDay, state.cash)
+  if (!(budget >= 0.01)) {
+    return { state, result: { ok: false, reason: "no_cash", bought: [], tradingDay: day } }
+  }
+
+  const spends = splitBudget(budget, picks.length)
+  const bought: RunResult["bought"] = []
+  const positions: Position[] = []
+  let cash = state.cash
+  for (let i = 0; i < picks.length; i++) {
+    const pick = picks[i]
+    const quoteUsd = spends[i] ?? 0
+    if (quoteUsd < 0.01 || quoteUsd > cash + 0.001) continue
+    let fill
+    try {
+      fill = router.quoteBuy({ coinId: pick.coinId, symbol: pick.symbol, quoteUsd, price: pick.price })
+    } catch {
+      continue
+    }
+    const spend = roundMoney(Math.min(fill.quoteUsd, cash))
+    if (!(spend >= 0.01) || !(fill.quoteUsd > 0) || !(fill.qty > 0) || !(fill.price > 0)) continue
+    const qty = fill.qty * (spend / fill.quoteUsd)
+    cash = roundMoney(cash - spend)
+    positions.push({
+      id: id(),
+      coinId: pick.coinId,
+      symbol: pick.symbol,
+      name: pick.name,
+      qty,
+      entryPrice: fill.price,
+      costUsd: spend,
+      openedAt: now.toISOString(),
+      tradingDay: day,
+      takeProfitPrice: fill.price * (1 + state.settings.takeProfitPct / 100),
+      stopLossPrice: fill.price * (1 - state.settings.stopLossPct / 100),
+      lastPrice: fill.price,
+    })
+    bought.push({ symbol: pick.symbol, coinId: pick.coinId, qty, price: fill.price, quoteUsd: spend })
+  }
+
+  if (bought.length === 0) {
+    return { state, result: { ok: false, reason: "no_fills", bought: [], tradingDay: day } }
+  }
+  return {
+    state: {
+      ...state,
+      cash,
+      positions: [...state.positions, ...positions],
+      lastRunTradingDay: day,
+      lastRunAt: now.toISOString(),
+    },
+    result: { ok: true, reason: "filled", bought, tradingDay: day },
+  }
+}
+
+function closePosition(
+  state: AppState,
+  position: Position,
+  exitPrice: number,
+  reason: ExitReason,
+  now: Date,
+  id: () => string,
+  router: OrderRouter,
+): AppState {
+  const sold = router.quoteSell({
+    coinId: position.coinId,
+    symbol: position.symbol,
+    qty: position.qty,
+    price: exitPrice,
+  })
+  const proceeds = roundMoney(sold.proceedsUsd)
+  const pnl = roundMoney(proceeds - position.costUsd)
+  const trade: ClosedTrade = {
+    id: id(),
+    coinId: position.coinId,
+    symbol: position.symbol,
+    name: position.name,
+    qty: position.qty,
+    entryPrice: position.entryPrice,
+    exitPrice: sold.price,
+    costUsd: position.costUsd,
+    proceedsUsd: proceeds,
+    pnlUsd: pnl,
+    pnlPct: position.costUsd ? (pnl / position.costUsd) * 100 : 0,
+    openedAt: position.openedAt,
+    closedAt: now.toISOString(),
+    reason,
+  }
+  return {
+    ...state,
+    cash: roundMoney(state.cash + proceeds),
+    positions: state.positions.filter((item) => item.id !== position.id),
+    trades: [trade, ...state.trades].slice(0, 500),
+  }
+}
+
+export function applyRiskExits(
+  state: AppState,
+  prices: Map<string, number>,
+  now: Date,
+  id: () => string,
+  router: OrderRouter,
+): AppState {
+  let next = state
+  for (const position of state.positions) {
+    const price = prices.get(position.coinId)
+    if (!(price && price > 0)) continue
+    const current = next.positions.find((item) => item.id === position.id)
+    if (!current) continue
+    if (price <= current.stopLossPrice) {
+      next = closePosition(next, current, price, "stop_loss", now, id, router)
+    } else if (price >= current.takeProfitPrice) {
+      next = closePosition(next, current, price, "take_profit", now, id, router)
+    }
+  }
+
+  if (next.settings.endOfDaySell) {
+    const day = tradingDayKey(now, next.settings.dayStartHourUtc, next.settings.dayStartMinuteUtc)
+    for (const position of [...next.positions]) {
+      if (position.tradingDay === day) continue
+      const price = prices.get(position.coinId) ?? position.lastPrice
+      if (!(price > 0)) continue
+      try {
+        next = closePosition(next, position, price, "end_of_day", now, id, router)
+      } catch {
+        continue
+      }
+    }
+  }
+
+  return {
+    ...next,
+    positions: next.positions.map((position) => {
+      const price = prices.get(position.coinId)
+      return price && price > 0 ? { ...position, lastPrice: price } : position
+    }),
+  }
+}
+
+export function withEquity(state: AppState, now: Date): AppState {
+  const equity = roundMoney(markedEquity(state))
+  const cash = roundMoney(state.cash)
+  const point = { t: now.toISOString(), equity, cash }
+  const prev = state.equity[state.equity.length - 1]
+  if (prev && Math.abs(prev.equity - equity) < 0.009 && Math.abs(prev.cash - cash) < 0.009) {
+    const age = now.getTime() - Date.parse(prev.t)
+    if (age < 60_000) return state
+  }
+  const equityCurve = [...state.equity, point]
+  const trimmed = equityCurve.length <= 1500 ? equityCurve : [equityCurve[0], ...equityCurve.slice(-1499)]
+  return { ...state, equity: trimmed }
+}
+
+export interface TickInput {
+  forceRun?: boolean
+  id: () => string
+}
+
+export function runTradingTick(
+  state: AppState,
+  snapshot: MarketSnapshot,
+  now: Date,
+  router: OrderRouter,
+  input: TickInput,
+): { state: AppState; run: RunResult | null } {
+  const prices = new Map(snapshot.coins.map((coin) => [coin.coinId, coin.price]))
+  let next = applyRiskExits(state, prices, now, input.id, router)
+  const ranked = rankWatchlist(snapshot.coins, next.settings.watchlistSize)
+  let run: RunResult | null = null
+  if (input.forceRun || next.settings.autoRun) {
+    const bought = buyDaily(next, ranked, now, input.id, router)
+    next = bought.state
+    run = bought.result
+  }
+  next = {
+    ...next,
+    lastRanked: ranked,
+    lastSource: snapshot.source,
+    lastQuoteAt: snapshot.fetchedAt,
+    lastStale: snapshot.stale,
+    lastWarning: snapshot.warning ?? null,
+  }
+  next = withEquity(next, now)
+  return { state: next, run }
+}
+
+export function describeRun(result: RunResult): string {
+  if (result.reason === "filled") {
+    const spent = roundMoney(result.bought.reduce((sum, lot) => sum + lot.quoteUsd, 0))
+    const names = result.bought.map((lot) => lot.symbol).join(", ")
+    return `Bought ${result.bought.length} for $${spent.toFixed(2)}: ${names}.`
+  }
+  if (result.reason === "already_ran") return `Today's picks already ran for ${result.tradingDay}.`
+  if (result.reason === "no_cash") return "No cash left for today's picks."
+  if (result.reason === "no_picks") return "No ranked coins to buy yet."
+  return "The paper broker did not fill any orders."
+}
