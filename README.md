@@ -45,7 +45,7 @@ Leave the dashboard override off if it is already blank, so `vercel.json` is use
 1. Push the repo to GitHub.
 2. In Vercel, **Add New → Project** and import it.
 3. Confirm the framework preset is **Other**, the output directory is **`public`**, and the build command is **`node scripts/bundle-browser.mjs`**.
-4. Deploy. The site is static files plus one serverless function, `GET /api/market`.
+4. Deploy. The site is static files plus two serverless functions, `GET /api/market` and `GET /api/new`.
 
 CoinGecko is the price source. If it fails, the function tries CoinPaprika. Successful responses send `Cache-Control: public, s-maxage=60, stale-while-revalidate=120` (and the matching Vercel CDN headers), so the CDN holds one shared snapshot for about a minute. The route always asks for the same page of coins, which keeps that cache to a single entry. Failures are `no-store`.
 
@@ -65,21 +65,36 @@ There is no long-running process and no project database. A visitor who never op
 
 Change any of those from the settings panel.
 
+## New listings
+
+A separate card lists pools that were just created. CoinGecko's recently-added endpoint is paid (`401` on the free API), so it is not used.
+
+- **Main source:** [GeckoTerminal](https://api.geckoterminal.com/api/v2/networks/new_pools) new pools, plus trending pools that are still inside the age cap, including the base token and DEX. No API key. The newest pools are often minutes old and too thin for the default liquidity floor; trending pools from the last week are what usually clear it.
+- **Fallback:** [DexScreener](https://api.dexscreener.com/token-profiles/latest/v1) latest token profiles, then a batch pair quote for price, volume, and liquidity. No API key.
+- **Cache:** `GET /api/new` uses the same `s-maxage=60` CDN header as prices. Pools with no price or no liquidity are dropped before they reach the browser.
+
+Default filters, editable on the card: at least **$50,000** liquidity, **$10,000** of 24h volume, and listed within **7 days**. Each row can be paper-bought for **$100** (also editable) at the quoted price, with the same take-profit and stop-loss as the day book. **Auto-buy passing listings** is off. Turn it on to buy up to 3 new names per Pacific day that clear the filters and are not already held. These buys do not count as the daily dip run.
+
+New listings are often scams or empty pools. The card says so. Nothing is sent to an exchange.
+
 ## How it's put together
 
 ```
 public/                 dashboard (account lives in localStorage)
 public/lib/             generated browser bundle (npm run build)
-api/market.js           Vercel function, plain JavaScript, no local imports
+api/market.js           price function, plain JavaScript, no local imports
+api/new.js              new-listings function, same plain-JavaScript shape
 src/marketRoute.ts      CoinGecko, then CoinPaprika, with cache headers
+src/listings.ts         parse and filter new pools
+src/listingsRoute.ts    GeckoTerminal, then DexScreener
 src/clientAccount.ts    browser session: load, tick, reset
-src/server.ts           local static server and the same /api/market route
+src/server.ts           local static server, /api/market, and /api/new
 src/rank.ts             watchlist and cheapness score
-src/paper.ts            simulated buys, exits, equity
+src/paper.ts            simulated dip buys, listing buys, exits, equity
 src/exchange/           market-data sources and the order seam
 ```
 
-`npm run build` strips the shared TypeScript into `public/lib/` so the page and the Node tests run the same trading code. The same build writes `api/market.js`, a single plain-JavaScript file with the price sources inlined. Vercel uploads `public/` and deploys that function as-is.
+`npm run build` strips the shared TypeScript into `public/lib/` so the page and the Node tests run the same trading code. The same build writes `api/market.js` and `api/new.js`, each a single plain-JavaScript file with its sources inlined. Vercel uploads `public/` and deploys those functions as-is.
 
 Vercel's function compiler turns a `.ts` entry into `.js` but leaves `.ts` import specifiers unchanged (`TS5097`). The Node runtime then fails with `ERR_MODULE_NOT_FOUND` for `src/marketRoute.ts`. The inlined file has no local imports, so that path is gone. `npm start` and the tests still run the TypeScript sources with Node's type stripper.
 

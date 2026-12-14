@@ -24,6 +24,8 @@ export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
     lastQuoteAt: null,
     lastStale: false,
     lastWarning: null,
+    newListingDay: null,
+    newListingBoughtIds: [],
   }
 }
 
@@ -109,6 +111,99 @@ export function buyDaily(
       lastRunAt: now.toISOString(),
     },
     result: { ok: true, reason: "filled", bought, tradingDay: day },
+  }
+}
+
+export interface ListingBuy {
+  coinId: string
+  symbol: string
+  name: string
+  price: number
+}
+
+export function buyNewListing(
+  state: AppState,
+  coin: ListingBuy,
+  quoteUsd: number,
+  now: Date,
+  id: () => string,
+  router: OrderRouter,
+): { state: AppState; bought: boolean; message: string } {
+  if (!(coin.price > 0)) return { state, bought: false, message: `No price for ${coin.symbol}.` }
+  if (state.positions.some((position) => position.coinId === coin.coinId)) {
+    return { state, bought: false, message: `${coin.symbol} is already in the paper book.` }
+  }
+  const budget = roundMoney(Math.min(quoteUsd, state.cash))
+  if (!(budget >= 0.01)) return { state, bought: false, message: "No cash left for a paper buy." }
+  let fill
+  try {
+    fill = router.quoteBuy({ coinId: coin.coinId, symbol: coin.symbol, quoteUsd: budget, price: coin.price })
+  } catch {
+    return { state, bought: false, message: "The paper broker did not fill that buy." }
+  }
+  const spend = roundMoney(Math.min(fill.quoteUsd, state.cash))
+  if (!(spend >= 0.01) || !(fill.qty > 0) || !(fill.price > 0)) {
+    return { state, bought: false, message: "The paper broker did not fill that buy." }
+  }
+  const qty = fill.qty * (spend / fill.quoteUsd)
+  const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
+  const position: Position = {
+    id: id(),
+    coinId: coin.coinId,
+    symbol: coin.symbol,
+    name: coin.name,
+    qty,
+    entryPrice: fill.price,
+    costUsd: spend,
+    openedAt: now.toISOString(),
+    tradingDay: day,
+    takeProfitPrice: fill.price * (1 + state.settings.takeProfitPct / 100),
+    stopLossPrice: fill.price * (1 - state.settings.stopLossPct / 100),
+    lastPrice: fill.price,
+  }
+  return {
+    state: {
+      ...state,
+      cash: roundMoney(state.cash - spend),
+      positions: [...state.positions, position],
+    },
+    bought: true,
+    message: `Paper bought ${coin.symbol} for $${spend.toFixed(2)}.`,
+  }
+}
+
+export function autoBuyNewListings(
+  state: AppState,
+  listings: ListingBuy[],
+  now: Date,
+  id: () => string,
+  router: OrderRouter,
+): { state: AppState; bought: string[] } {
+  if (!state.settings.newListingAutoBuy) return { state, bought: [] }
+  const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
+  const already = state.newListingDay === day ? state.newListingBoughtIds : []
+  const room = state.settings.newListingAutoCount - already.length
+  if (room <= 0) return { state: { ...state, newListingDay: day, newListingBoughtIds: already }, bought: [] }
+  let next = state
+  const bought: string[] = []
+  const added: string[] = []
+  const seen = new Set(already)
+  for (const coin of listings) {
+    if (bought.length >= room) break
+    if (seen.has(coin.coinId)) continue
+    const result = buyNewListing(next, coin, next.settings.newListingBuyUsd, now, id, router)
+    if (!result.bought) {
+      if (result.message.startsWith("No cash")) break
+      continue
+    }
+    next = result.state
+    seen.add(coin.coinId)
+    added.push(coin.coinId)
+    bought.push(coin.symbol)
+  }
+  return {
+    state: { ...next, newListingDay: day, newListingBoughtIds: [...already, ...added] },
+    bought,
   }
 }
 

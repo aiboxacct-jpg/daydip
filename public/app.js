@@ -1,6 +1,9 @@
 import { present } from "/lib/view.js"
 import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
+import { coinsFromListings, filterListings } from "/lib/listings.js"
+import { autoBuyNewListings, buyNewListing } from "/lib/paper.js"
+import { PaperOrderRouter } from "/lib/exchange/router.js"
 import {
   STORAGE_KEY,
   accountFromStorage,
@@ -20,8 +23,13 @@ const REASONS = {
 }
 
 let settingsDirty = false
+let listingDirty = false
 let lastState = null
+let lastListings = []
+let listingNote = "Waiting for newly listed pools."
 let busy = false
+const paperRouter = new PaperOrderRouter()
+const newId = () => crypto.randomUUID()
 let account = loadAccount()
 let chain = Promise.resolve()
 
@@ -345,6 +353,7 @@ function render(state) {
   renderTrades(state)
   drawChart(state)
   paintNextBuy()
+  renderListings()
 }
 
 let scheduledFor = ""
@@ -373,10 +382,133 @@ function showAccount() {
   render(present(account))
 }
 
+function listingFilters(settings) {
+  return {
+    minLiquidityUsd: settings.newListingMinLiquidityUsd,
+    minVolume24hUsd: settings.newListingMinVolume24hUsd,
+    maxAgeDays: settings.newListingMaxAgeDays,
+  }
+}
+
+function asBuys(listings) {
+  return listings.map((listing) => ({
+    coinId: listing.id,
+    symbol: listing.symbol,
+    name: listing.name,
+    price: listing.price,
+  }))
+}
+
+function listedAge(iso) {
+  const ms = Date.now() - Date.parse(iso)
+  if (!Number.isFinite(ms) || ms < 0) return "just listed"
+  const minutes = Math.round(ms / 60000)
+  if (minutes < 60) return `${Math.max(1, minutes)}m ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 48) return `${hours}h ago`
+  return `${Math.round(hours / 24)}d ago`
+}
+
+function compactUsd(value) {
+  if (value >= 1_000_000_000) return `$${(value / 1_000_000_000).toFixed(1)}B`
+  if (value >= 1_000_000) return `$${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1_000) return `$${(value / 1_000).toFixed(1)}K`
+  return money(value)
+}
+
+function fillListingSettings(settings) {
+  if (listingDirty) return
+  $("listing-liquidity").value = settings.newListingMinLiquidityUsd
+  $("listing-volume").value = settings.newListingMinVolume24hUsd
+  $("listing-age").value = settings.newListingMaxAgeDays
+  $("listing-buy").value = settings.newListingBuyUsd
+  $("listing-auto").checked = settings.newListingAutoBuy
+  $("listing-count").value = settings.newListingAutoCount
+}
+
+function renderListings() {
+  const body = $("listing-body")
+  const meta = $("listing-meta")
+  if (!body || !meta || !account) return
+  fillListingSettings(account.settings)
+  const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
+  meta.textContent = rows.length
+    ? `${listingNote} · ${rows.length} pass the filters`
+    : `${listingNote} · none pass the filters`
+  body.replaceChildren()
+  if (!rows.length) {
+    const tr = document.createElement("tr")
+    tr.append(cell("No new listings clear the liquidity, volume, and age filters.", "empty"))
+    tr.firstChild.colSpan = 8
+    body.append(tr)
+    return
+  }
+  const held = new Set(account.positions.map((position) => position.coinId))
+  for (const listing of rows) {
+    const tr = document.createElement("tr")
+    const coin = document.createElement("td")
+    coin.className = "coin"
+    const symbol = document.createElement("a")
+    symbol.className = "symbol"
+    symbol.textContent = listing.symbol
+    symbol.href = listing.url
+    symbol.target = "_blank"
+    symbol.rel = "noreferrer"
+    const name = document.createElement("span")
+    name.className = "name"
+    name.textContent = listing.name
+    coin.append(symbol, name)
+    const where = document.createElement("td")
+    where.textContent = `${listing.chain} · ${listing.exchange}`
+    const whenListed = document.createElement("td")
+    whenListed.textContent = `${listedAge(listing.listedAt)} · ${when(listing.listedAt)}`
+    const buy = document.createElement("td")
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "ghost"
+    button.dataset.buy = listing.id
+    const owned = held.has(listing.id)
+    button.disabled = owned || account.cash < 1
+    button.textContent = owned ? "Held" : "Paper buy"
+    buy.append(button)
+    tr.append(
+      coin,
+      where,
+      whenListed,
+      cell(px(listing.price), "num"),
+      cell(pct(listing.change24hPct), `num ${tone(listing.change24hPct)}`),
+      cell(compactUsd(listing.liquidityUsd), "num"),
+      cell(compactUsd(listing.volume24hUsd), "num"),
+      buy,
+    )
+    body.append(tr)
+  }
+}
+
+async function fetchListings() {
+  try {
+    const response = await fetch("/api/new", { headers: { accept: "application/json" } })
+    let payload = null
+    try {
+      payload = await response.json()
+    } catch {
+      payload = null
+    }
+    if (!response.ok) throw new Error(payload && typeof payload.error === "string" ? payload.error : "Couldn't load new listings.")
+    lastListings = Array.isArray(payload.listings) ? payload.listings : []
+    const source = payload.source || "New listings"
+    listingNote = `${source}${payload.stale ? " · cached" : ""} · ${ago(payload.fetchedAt)}`
+    if (payload.warning) listingNote = `${payload.warning} ${listingNote}`
+  } catch (error) {
+    listingNote = error instanceof Error ? error.message : "Couldn't load new listings."
+  }
+}
+
 async function tick(options = {}) {
   const announce = options.announce === true
   const before = account
   try {
+    await fetchListings()
     const response = await fetch("/api/market", { headers: { accept: "application/json" } })
     let payload = null
     try {
@@ -388,12 +520,23 @@ async function tick(options = {}) {
       const message = payload && typeof payload.error === "string" ? payload.error : "Couldn't reach the price feed."
       throw new Error(message)
     }
-    const outcome = applySnapshot(before, snapshotFromPayload(payload), new Date(), {
+    const snapshot = snapshotFromPayload(payload)
+    const extras = coinsFromListings(lastListings)
+    if (extras.length) snapshot.coins = [...snapshot.coins, ...extras]
+    let outcome = applySnapshot(before, snapshot, new Date(), {
       forceRun: options.forceRun === true,
     })
+    const filtered = filterListings(lastListings, listingFilters(outcome.state.settings), new Date())
+    const auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter)
+    outcome = { state: auto.state, run: outcome.run }
     saveAccount(outcome.state)
+    const autoText = auto.bought.length
+      ? `Paper bought ${auto.bought.length} new listing${auto.bought.length === 1 ? "" : "s"}: ${auto.bought.join(", ")}.`
+      : ""
     const text = describeTick(before, outcome, { announceRun: announce })
-    if (text) setMessage(text, outcome.run?.ok === false)
+    if (autoText && text) setMessage(`${autoText} ${text}`, outcome.run?.ok === false)
+    else if (autoText) setMessage(autoText)
+    else if (text) setMessage(text, outcome.run?.ok === false)
     else if (announce && outcome.state.lastWarning) setMessage(outcome.state.lastWarning, true)
     else if (announce) setMessage("")
     else if (!outcome.state.lastWarning && $("message").classList.contains("bad")) setMessage("")
@@ -488,6 +631,7 @@ $("reset").addEventListener("click", () => {
   enqueue(async () => {
     busy = true
     settingsDirty = false
+    listingDirty = false
     saveAccount(resetStoredAccount(account, new Date()))
     setMessage("Paper account reset.")
     showAccount()
@@ -500,10 +644,53 @@ $("reset").addEventListener("click", () => {
   })
 })
 
+function commitListingSettings() {
+  const updated = updateSettings(account.settings, {
+    newListingMinLiquidityUsd: Number($("listing-liquidity").value),
+    newListingMinVolume24hUsd: Number($("listing-volume").value),
+    newListingMaxAgeDays: Number($("listing-age").value),
+    newListingBuyUsd: Number($("listing-buy").value),
+    newListingAutoBuy: $("listing-auto").checked,
+    newListingAutoCount: Number($("listing-count").value),
+  })
+  if (!updated.settings) {
+    setMessage(updated.error || "Invalid new-listing settings.", true)
+    return
+  }
+  listingDirty = false
+  saveAccount({ ...account, settings: updated.settings })
+  showAccount()
+}
+
+for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing-buy", "listing-count"]) {
+  $(id).addEventListener("input", () => {
+    listingDirty = true
+  })
+  $(id).addEventListener("change", () => commitListingSettings())
+}
+$("listing-auto").addEventListener("change", () => commitListingSettings())
+
+$("listing-body").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-buy]")
+  if (!button || button.disabled) return
+  const listing = lastListings.find((row) => row.id === button.dataset.buy)
+  if (!listing) return
+  const result = buyNewListing(account, {
+    coinId: listing.id,
+    symbol: listing.symbol,
+    name: listing.name,
+    price: listing.price,
+  }, account.settings.newListingBuyUsd, new Date(), newId, paperRouter)
+  if (result.bought) saveAccount(result.state)
+  setMessage(result.message, !result.bought)
+  showAccount()
+})
+
 window.addEventListener("storage", (event) => {
   if (event.key !== STORAGE_KEY) return
   account = accountFromStorage(event.newValue)
   settingsDirty = false
+  listingDirty = false
   showAccount()
 })
 

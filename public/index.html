@@ -134,6 +134,56 @@
     <article class="card">
       <div class="card-head">
         <div>
+          <h2>New listings</h2>
+          <p id="listing-meta" class="meta">Waiting for newly listed pools.</p>
+          <p class="risk">Paper only. New listings are often illiquid or fraudulent. Buys use this browser's cash and the same take-profit and stop-loss as the day book.</p>
+        </div>
+      </div>
+      <div class="listing-filters">
+        <label>Min liquidity $
+          <input id="listing-liquidity" type="number" min="0" step="any" />
+        </label>
+        <label>Min 24h volume $
+          <input id="listing-volume" type="number" min="0" step="any" />
+        </label>
+        <label>Max age days
+          <input id="listing-age" type="number" min="1" max="30" step="1" />
+        </label>
+        <label>Paper buy $
+          <input id="listing-buy" type="number" min="1" step="any" />
+        </label>
+        <label class="check">
+          <input id="listing-auto" type="checkbox" />
+          Auto-buy passing listings
+        </label>
+        <label>Per day
+          <input id="listing-count" type="number" min="1" max="20" step="1" />
+        </label>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Coin</th>
+              <th>Chain</th>
+              <th>Listed</th>
+              <th class="num">Price</th>
+              <th class="num">24h</th>
+              <th class="num">Liquidity</th>
+              <th class="num">Volume</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="listing-body">
+            <tr><td colspan="8" class="empty">Loading new listings…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <div>
           <h2>Equity</h2>
           <p id="chart-meta" class="meta">Paper equity, marked from the latest prices.</p>
         </div>

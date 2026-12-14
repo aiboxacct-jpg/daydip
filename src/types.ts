@@ -9,6 +9,12 @@ export interface Settings {
   endOfDaySell: boolean
   autoRun: boolean
   startingBalance: number
+  newListingBuyUsd: number
+  newListingMinLiquidityUsd: number
+  newListingMinVolume24hUsd: number
+  newListingMaxAgeDays: number
+  newListingAutoBuy: boolean
+  newListingAutoCount: number
 }
 
 export interface MarketCoin {
@@ -94,6 +100,8 @@ export interface AppState {
   lastQuoteAt: string | null
   lastStale: boolean
   lastWarning: string | null
+  newListingDay: string | null
+  newListingBoughtIds: string[]
 }
 
 export interface BoughtLot {

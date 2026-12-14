@@ -78,5 +78,9 @@ export function normalizeState(raw: unknown): AppState {
     lastQuoteAt: typeof raw.lastQuoteAt === "string" ? raw.lastQuoteAt : null,
     lastStale: raw.lastStale === true,
     lastWarning: typeof raw.lastWarning === "string" ? raw.lastWarning : null,
+    newListingDay: typeof raw.newListingDay === "string" ? raw.newListingDay : null,
+    newListingBoughtIds: Array.isArray(raw.newListingBoughtIds)
+      ? raw.newListingBoughtIds.filter((id): id is string => typeof id === "string").slice(0, 100)
+      : [],
   }
 }
