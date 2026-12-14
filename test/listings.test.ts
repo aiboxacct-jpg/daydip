@@ -261,17 +261,17 @@ describe("paper buys of new listings", () => {
       name: `Paced ${i}`,
       price: 1,
     }))
-    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoCount: 10 })
-    assert.equal(start.settings.newListingMaxPerHour, 2)
+    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoCount: 20 })
+    assert.equal(start.settings.newListingMaxPerHour, 4)
     const first = autoBuyNewListings(start, coins, now, ids(), router)
-    assert.equal(first.bought.length, 2)
+    assert.equal(first.bought.length, 4)
     // The hour is full: nothing more buys right away, even with daily room left.
     const blocked = autoBuyNewListings(first.state, coins, now, ids(), router)
     assert.deepEqual(blocked.bought, [])
-    // 61 minutes later the window has rolled: two more can buy.
+    // 61 minutes later the window has rolled: the remaining coin can buy.
     const later = new Date(now.getTime() + 61 * 60_000)
     const second = autoBuyNewListings(blocked.state, coins, later, ids(), router)
-    assert.equal(second.bought.length, 2)
-    assert.equal(second.state.positions.length, 4)
+    assert.equal(second.bought.length, 1)
+    assert.equal(second.state.positions.length, 5)
   })
 })

@@ -33,6 +33,11 @@ discipline as Kalshi.
 - $20 per coin, max 10 per day, max 2 per rolling hour — the daily cap
   spreads across the day instead of burning on the first tick.
 - Same +8% / −4% exits as everything else.
+- **Resized 2026-12-14 at Matt's word (book version 5): $5 per coin,
+  max 20 per day, max 4 per rolling hour.** Matt's goal was more coins,
+  not just smaller ones — size alone doesn't add samples while the caps
+  bind (corrected math, his pick of the revised options). Max daily
+  new-listing exposure drops $200 → $100 while daily samples double.
 - Auto-buy only runs while the page is open and visible (known limit;
   a server-side watcher was offered 2026-12-14, not yet taken up).
 

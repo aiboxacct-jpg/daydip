@@ -120,10 +120,10 @@ describe("my picks sells and marks", () => {
 })
 
 describe("new listing auto-buy defaults", () => {
-  it("turns auto-buy on at $20 up to 10 a day, once, for books saved before that", () => {
+  it("turns auto-buy on at $5 up to 20 a day, once, for books saved before that", () => {
     assert.equal(DEFAULT_SETTINGS.newListingAutoBuy, true)
-    assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 20)
-    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 10)
+    assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 5)
+    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 20)
     const migrated = normalizeState({
       settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 100, newListingAutoCount: 3, newListingFreshMinLiquidityUsd: 5000, newListingMaxPerHour: 9, pickCount: 4 },
       positions: [{
@@ -159,10 +159,10 @@ describe("new listing auto-buy defaults", () => {
     })
     assert.equal(migrated.bookVersion, BOOK_VERSION)
     assert.equal(migrated.settings.newListingAutoBuy, true)
-    assert.equal(migrated.settings.newListingBuyUsd, 20)
-    assert.equal(migrated.settings.newListingAutoCount, 10)
+    assert.equal(migrated.settings.newListingBuyUsd, 5)
+    assert.equal(migrated.settings.newListingAutoCount, 20)
     assert.equal(migrated.settings.newListingFreshMinLiquidityUsd, 1000)
-    assert.equal(migrated.settings.newListingMaxPerHour, 2)
+    assert.equal(migrated.settings.newListingMaxPerHour, 4)
     assert.equal(migrated.settings.pickCount, 4)
     assert.ok(migrated.seenListingIds.includes("eth:0xmeh"))
     assert.ok(migrated.seenListingIds.includes("solana:SOLD"))
@@ -183,16 +183,16 @@ describe("new listing auto-buy defaults", () => {
     const coin = { coinId: "solana:TOKEN", symbol: "NEW", name: "New Coin", price: 2 }
     const once = autoBuyNewListings(freshState(now), [coin], now, ids(), router)
     assert.deepEqual(once.bought, ["NEW"])
-    assert.equal(once.state.cash, 9980)
+    assert.equal(once.state.cash, 9995)
     const sold = sellPosition(once.state, once.state.positions[0].id, now, ids(), router)
     const again = autoBuyNewListings(sold.state, [coin], now, ids(), router)
     assert.deepEqual(again.bought, [])
     assert.equal(again.state.positions.length, 0)
     const poor = freshState(now)
-    poor.cash = 15
+    poor.cash = 4
     const skipped = autoBuyNewListings(poor, [coin], now, ids(), router)
     assert.deepEqual(skipped.bought, [])
-    assert.equal(skipped.state.cash, 15)
+    assert.equal(skipped.state.cash, 4)
   })
 })
 
