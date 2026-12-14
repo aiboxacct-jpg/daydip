@@ -4,8 +4,8 @@ export interface Settings {
   dollarsPerDay: number
   takeProfitPct: number
   stopLossPct: number
-  dayStartHourUtc: number
-  dayStartMinuteUtc: number
+  dayStartHour: number
+  dayStartMinute: number
   endOfDaySell: boolean
   autoRun: boolean
   startingBalance: number
@@ -78,6 +78,8 @@ export interface EquityPoint {
 
 export interface AppState {
   version: 1
+  /** Present on accounts whose day clock is Pacific. Missing means the saved book still uses UTC. */
+  zone?: "America/Los_Angeles"
   settings: Settings
   cash: number
   baseline: number

@@ -1,5 +1,6 @@
 import { present } from "/lib/view.js"
 import { updateSettings } from "/lib/settings.js"
+import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import {
   STORAGE_KEY,
   accountFromStorage,
@@ -83,14 +84,9 @@ function tone(value) {
 
 function when(iso) {
   if (!iso) return "—"
-  return `${new Intl.DateTimeFormat("en-GB", {
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-    hourCycle: "h23",
-  }).format(new Date(iso))} UTC`
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return "—"
+  return formatPacificStamp(date)
 }
 
 function ago(iso) {
@@ -124,7 +120,7 @@ function fillSettings(settings) {
   form.dollarsPerDay.value = settings.dollarsPerDay
   form.takeProfitPct.value = settings.takeProfitPct
   form.stopLossPct.value = settings.stopLossPct
-  form.dayStart.value = `${String(settings.dayStartHourUtc).padStart(2, "0")}:${String(settings.dayStartMinuteUtc).padStart(2, "0")}`
+  form.dayStart.value = `${String(settings.dayStartHour).padStart(2, "0")}:${String(settings.dayStartMinute).padStart(2, "0")}`
   form.autoRun.checked = settings.autoRun
   form.endOfDaySell.checked = settings.endOfDaySell
   form.startingBalance.value = settings.startingBalance
@@ -348,6 +344,29 @@ function render(state) {
   renderPositions(state)
   renderTrades(state)
   drawChart(state)
+  paintNextBuy()
+}
+
+let scheduledFor = ""
+let nextBuyTimer = 0
+function paintNextBuy() {
+  const el = $("next-buy")
+  if (!el) return
+  if (!lastState?.nextDayStart) {
+    el.textContent = "Next daily buy: —"
+    return
+  }
+  const next = new Date(lastState.nextDayStart)
+  el.textContent = nextBuyLine(new Date(), next)
+  if (lastState.nextDayStart === scheduledFor) return
+  scheduledFor = lastState.nextDayStart
+  window.clearTimeout(nextBuyTimer)
+  const delay = next.getTime() - Date.now()
+  if (delay > 0 && delay < 48 * 60 * 60 * 1000) {
+    nextBuyTimer = window.setTimeout(() => {
+      enqueue(() => tick({ announce: true }))
+    }, delay + 500)
+  }
 }
 
 function showAccount() {
@@ -388,13 +407,8 @@ async function tick(options = {}) {
 }
 
 function tickClock() {
-  $("clock").textContent = new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    timeZone: "UTC",
-    hourCycle: "h23",
-  }).format(new Date())
+  $("clock").textContent = formatPacificClock(new Date())
+  paintNextBuy()
 }
 
 $("settings").addEventListener("input", () => {
@@ -408,7 +422,7 @@ $("settings").addEventListener("submit", (event) => {
   const hour = clock ? Number(clock[1]) : NaN
   const minute = clock ? Number(clock[2]) : NaN
   if (!clock || hour > 23 || minute > 59) {
-    setMessage("Day start must be HH:MM in UTC, like 00:00.", true)
+    setMessage("Day start must be HH:MM in Pacific time, like 00:00.", true)
     return
   }
   const updated = updateSettings(account.settings, {
@@ -417,8 +431,8 @@ $("settings").addEventListener("submit", (event) => {
     dollarsPerDay: Number(form.dollarsPerDay.value),
     takeProfitPct: Number(form.takeProfitPct.value),
     stopLossPct: Number(form.stopLossPct.value),
-    dayStartHourUtc: hour,
-    dayStartMinuteUtc: minute,
+    dayStartHour: hour,
+    dayStartMinute: minute,
     autoRun: form.autoRun.checked,
     endOfDaySell: form.endOfDaySell.checked,
     startingBalance: Number(form.startingBalance.value),

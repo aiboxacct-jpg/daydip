@@ -20,13 +20,15 @@
         <h1>Day Dip</h1>
       </div>
       <div class="clock-block">
-        <p class="kicker">UTC now</p>
+        <p class="kicker">Pacific now</p>
         <p id="clock" class="clock">—</p>
         <p id="day-meta" class="meta">Loading the book…</p>
       </div>
     </header>
 
     <p id="strategy" class="strategy">Fetching live prices and ranking the watchlist.</p>
+    <p id="next-buy" class="next-buy">Next daily buy: —</p>
+    <p class="meta exit-note">Exits are checked about every 20 seconds while this page is open.</p>
     <p id="message" class="message" role="status"></p>
 
     <section class="stats" aria-label="Account">
@@ -105,9 +107,9 @@
           <label>Stop loss %
             <input name="stopLossPct" type="number" min="0.1" max="95" step="any" required />
           </label>
-          <label>Day start UTC
+          <label>Day start PT
             <input name="dayStart" type="text" inputmode="numeric" placeholder="00:00" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" required />
-            <span class="hint">24-hour clock, UTC. 00:00 is midnight.</span>
+            <span class="hint">24-hour clock, Pacific time. 00:00 is midnight. PST in winter, PDT in summer.</span>
           </label>
           <label class="check">
             <input name="autoRun" type="checkbox" />

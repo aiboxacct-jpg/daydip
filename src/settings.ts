@@ -49,15 +49,15 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 0.1 || n > 95) return { error: "Stop loss must be between 0.1% and 95%." }
     next.stopLossPct = n
   }
-  if ("dayStartHourUtc" in body) {
-    const n = integer(body.dayStartHourUtc)
-    if (n == null || n < 0 || n > 23) return { error: "Day-start hour must be from 0 to 23 UTC." }
-    next.dayStartHourUtc = n
+  if ("dayStartHour" in body || "dayStartHourUtc" in body) {
+    const n = integer("dayStartHour" in body ? body.dayStartHour : body.dayStartHourUtc)
+    if (n == null || n < 0 || n > 23) return { error: "Day-start hour must be from 0 to 23 Pacific." }
+    next.dayStartHour = n
   }
-  if ("dayStartMinuteUtc" in body) {
-    const n = integer(body.dayStartMinuteUtc)
+  if ("dayStartMinute" in body || "dayStartMinuteUtc" in body) {
+    const n = integer("dayStartMinute" in body ? body.dayStartMinute : body.dayStartMinuteUtc)
     if (n == null || n < 0 || n > 59) return { error: "Day-start minute must be from 0 to 59." }
-    next.dayStartMinuteUtc = n
+    next.dayStartMinute = n
   }
   if ("endOfDaySell" in body) {
     const n = boolean(body.endOfDaySell)

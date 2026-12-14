@@ -9,6 +9,7 @@ export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
   const cash = settings.startingBalance
   return {
     version: 1,
+    zone: "America/Los_Angeles",
     settings: { ...settings },
     cash,
     baseline: cash,
@@ -48,7 +49,7 @@ export function buyDaily(
   id: () => string,
   router: OrderRouter,
 ): { state: AppState; result: RunResult } {
-  const day = tradingDayKey(now, state.settings.dayStartHourUtc, state.settings.dayStartMinuteUtc)
+  const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
   if (state.lastRunTradingDay === day) {
     return { state, result: { ok: false, reason: "already_ran", bought: [], tradingDay: day } }
   }
@@ -173,7 +174,7 @@ export function applyRiskExits(
   }
 
   if (next.settings.endOfDaySell) {
-    const day = tradingDayKey(now, next.settings.dayStartHourUtc, next.settings.dayStartMinuteUtc)
+    const day = tradingDayKey(now, next.settings.dayStartHour, next.settings.dayStartMinute)
     for (const position of [...next.positions]) {
       if (position.tradingDay === day) continue
       const price = prices.get(position.coinId) ?? position.lastPrice

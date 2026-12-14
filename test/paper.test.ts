@@ -6,7 +6,7 @@ import { roundMoney, splitBudget } from "../src/money.ts"
 import { applyRiskExits, buyDaily, freshState, markedEquity, runTradingTick } from "../src/paper.ts"
 import { rankWatchlist } from "../src/rank.ts"
 import { updateSettings } from "../src/settings.ts"
-import { tradingDayKey } from "../src/tradingDay.ts"
+import { countdown, nextBuyLine, nextDayStart, tradingDayKey } from "../src/tradingDay.ts"
 import type { AppState, MarketCoin, MarketSnapshot, Settings } from "../src/types.ts"
 
 function ids() {
@@ -38,11 +38,39 @@ function snapshot(now: Date, coins: MarketCoin[]): MarketSnapshot {
 }
 
 describe("trading day", () => {
-  it("uses UTC midnight by default and a custom day start when set", () => {
-    assert.equal(tradingDayKey(new Date("2026-12-14T00:00:00Z"), 0, 0), "2026-12-14")
-    assert.equal(tradingDayKey(new Date("2026-12-14T23:59:00Z"), 0, 0), "2026-12-14")
-    assert.equal(tradingDayKey(new Date("2026-12-14T08:59:00Z"), 9, 0), "2026-12-13")
-    assert.equal(tradingDayKey(new Date("2026-12-14T09:00:00Z"), 9, 0), "2026-12-14")
+  it("starts the day at Pacific midnight, an hour earlier during PDT", () => {
+    assert.equal(tradingDayKey(new Date("2026-12-14T07:59:00Z"), 0, 0), "2026-12-13")
+    assert.equal(tradingDayKey(new Date("2026-12-14T08:00:00Z"), 0, 0), "2026-12-14")
+    assert.equal(tradingDayKey(new Date("2026-07-14T06:59:00Z"), 0, 0), "2026-07-13")
+    assert.equal(tradingDayKey(new Date("2026-07-14T07:00:00Z"), 0, 0), "2026-07-14")
+    assert.equal(nextDayStart(new Date("2026-12-14T07:59:00Z"), 0, 0).toISOString(), "2026-12-14T08:00:00.000Z")
+    assert.equal(nextDayStart(new Date("2026-12-14T08:00:00Z"), 0, 0).toISOString(), "2026-12-15T08:00:00.000Z")
+    assert.equal(nextDayStart(new Date("2026-07-14T06:59:00Z"), 0, 0).toISOString(), "2026-07-14T07:00:00.000Z")
+    assert.equal(nextDayStart(new Date("2026-07-14T07:00:00Z"), 0, 0).toISOString(), "2026-07-15T07:00:00.000Z")
+  })
+
+  it("keeps a custom Pacific start and crosses the DST boundaries", () => {
+    assert.equal(tradingDayKey(new Date("2026-12-14T16:59:00Z"), 9, 0), "2026-12-13")
+    assert.equal(tradingDayKey(new Date("2026-12-14T17:00:00Z"), 9, 0), "2026-12-14")
+    assert.equal(tradingDayKey(new Date("2026-07-14T15:59:00Z"), 9, 0), "2026-07-13")
+    assert.equal(tradingDayKey(new Date("2026-07-14T16:00:00Z"), 9, 0), "2026-07-14")
+    assert.equal(tradingDayKey(new Date("2026-03-08T07:59:00Z"), 0, 0), "2026-03-07")
+    assert.equal(tradingDayKey(new Date("2026-03-08T08:00:00Z"), 0, 0), "2026-03-08")
+    assert.equal(tradingDayKey(new Date("2026-03-09T06:59:00Z"), 0, 0), "2026-03-08")
+    assert.equal(tradingDayKey(new Date("2026-03-09T07:00:00Z"), 0, 0), "2026-03-09")
+    assert.equal(tradingDayKey(new Date("2026-11-01T06:59:00Z"), 0, 0), "2026-10-31")
+    assert.equal(tradingDayKey(new Date("2026-11-01T07:00:00Z"), 0, 0), "2026-11-01")
+    assert.equal(tradingDayKey(new Date("2026-11-02T07:59:00Z"), 0, 0), "2026-11-01")
+    assert.equal(tradingDayKey(new Date("2026-11-02T08:00:00Z"), 0, 0), "2026-11-02")
+    assert.equal(nextDayStart(new Date("2026-03-08T08:00:00Z"), 0, 0).toISOString(), "2026-03-09T07:00:00.000Z")
+    assert.equal(nextDayStart(new Date("2026-11-01T07:00:00Z"), 0, 0).toISOString(), "2026-11-02T08:00:00.000Z")
+  })
+
+  it("labels the next buy in Pacific time", () => {
+    const now = new Date("2026-12-14T10:00:00Z")
+    const next = nextDayStart(now, 0, 0)
+    assert.equal(nextBuyLine(now, next), "Next daily buy: 12:00 AM PT (in 22h 0m)")
+    assert.equal(countdown(now, new Date(now.getTime() + 90 * 60_000)), "in 1h 30m")
   })
 })
 
@@ -169,7 +197,7 @@ describe("exits and the daily tick", () => {
     const held = buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
     const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-14T20:00:00Z"), ids(), router)
     assert.equal(sameDay.positions.length, 1)
-    const nextMorning = new Date("2026-12-15T00:05:00Z")
+    const nextMorning = new Date("2026-12-15T08:05:00Z")
     const rolled = runTradingTick(
       { ...held, settings: { ...held.settings, endOfDaySell: true, autoRun: true } },
       snapshot(nextMorning, coins),
@@ -186,7 +214,7 @@ describe("exits and the daily tick", () => {
   it("keeps a position open overnight when end-of-day sell is off", () => {
     const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: false, autoRun: false })
     const held = buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
-    const nextMorning = new Date("2026-12-15T00:05:00Z")
+    const nextMorning = new Date("2026-12-15T08:05:00Z")
     const kept = applyRiskExits(held, new Map([["near", 100]]), nextMorning, ids(), router)
     assert.equal(kept.positions.length, 1)
     assert.equal(kept.trades.length, 0)
@@ -205,9 +233,9 @@ describe("settings", () => {
   it("rejects a pick count larger than the watchlist", () => {
     const bad = updateSettings(DEFAULT_SETTINGS, { pickCount: 15, watchlistSize: 10 })
     assert.match(bad.error ?? "", /watchlist/i)
-    const good = updateSettings(DEFAULT_SETTINGS, { pickCount: 3, dollarsPerDay: 250, dayStartHourUtc: 9, dayStartMinuteUtc: 30 })
+    const good = updateSettings(DEFAULT_SETTINGS, { pickCount: 3, dollarsPerDay: 250, dayStartHour: 9, dayStartMinute: 30 })
     assert.equal(good.settings?.pickCount, 3)
     assert.equal(good.settings?.dollarsPerDay, 250)
-    assert.equal(good.settings?.dayStartHourUtc, 9)
+    assert.equal(good.settings?.dayStartHour, 9)
   })
 })

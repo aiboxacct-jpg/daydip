@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { accountFromStorage, applySnapshot, describeTick, resetStoredAccount, snapshotFromPayload } from "../src/clientAccount.ts"
+import { accountFromStorage, applySnapshot, describeTick, migrateFromUtc, resetStoredAccount, snapshotFromPayload } from "../src/clientAccount.ts"
 import { DEFAULT_SETTINGS } from "../src/defaults.ts"
 import { freshState, markedEquity } from "../src/paper.ts"
+import { normalizeState } from "../src/normalize.ts"
+import { tradingDayKey } from "../src/tradingDay.ts"
 import { present } from "../src/view.ts"
 import type { MarketCoin, MarketSnapshot, Settings } from "../src/types.ts"
 
@@ -41,7 +43,7 @@ describe("browser paper account", () => {
   })
 
   it("buys today's picks when the desk opens after the day start", () => {
-    const open = new Date("2026-12-14T00:05:00Z")
+    const open = new Date("2026-12-14T08:05:00Z")
     const state = accountFromStorage(null, open)
     const coins = ["AAA", "BBB", "CCC", "DDD", "EEE"].map((symbol, index) => coin({
       coinId: symbol.toLowerCase(),
@@ -65,7 +67,7 @@ describe("browser paper account", () => {
   it("checks take-profit on the next open, then buys the new day", () => {
     const opened = applySnapshot(book({ autoRun: true, endOfDaySell: false }), snap(now, [near]), now, { id: ids() })
     assert.equal(opened.state.positions.length, 1)
-    const nextMorning = new Date("2026-12-15T00:10:00Z")
+    const nextMorning = new Date("2026-12-15T08:10:00Z")
     const rolled = applySnapshot(opened.state, snap(nextMorning, [{ ...near, price: 120 }]), nextMorning, { id: ids() })
     assert.equal(rolled.state.trades[0].reason, "take_profit")
     assert.equal(rolled.state.trades[0].pnlUsd, 40)
@@ -96,6 +98,45 @@ describe("browser paper account", () => {
     assert.equal(quiet.run, null)
     assert.equal(quiet.state.positions.length, 0)
     assert.equal(quiet.state.lastRanked[0].symbol, "NEAR")
+  })
+
+  it("moves a UTC midnight book to Pacific midnight without buying that UTC day again", () => {
+    const ranAt = new Date("2026-12-14T06:25:00Z")
+    const saved = freshState(ranAt)
+    saved.zone = undefined
+    saved.cash = 9000
+    saved.lastRunAt = ranAt.toISOString()
+    saved.lastRunTradingDay = "2026-12-14"
+    const raw = JSON.parse(JSON.stringify(saved)) as Record<string, unknown>
+    delete raw.zone
+    const settings = raw.settings as Record<string, unknown>
+    delete settings.dayStartHour
+    delete settings.dayStartMinute
+    settings.dayStartHourUtc = 0
+    settings.dayStartMinuteUtc = 0
+    const loaded = accountFromStorage(JSON.stringify(raw), ranAt)
+    assert.equal(loaded.zone, "America/Los_Angeles")
+    assert.equal(loaded.settings.dayStartHour, 0)
+    assert.equal(loaded.settings.dayStartMinute, 0)
+    assert.equal(loaded.lastRunTradingDay, "2026-12-13")
+    assert.equal(tradingDayKey(ranAt, 0, 0), loaded.lastRunTradingDay)
+    const again = migrateFromUtc(normalizeState(loaded), { ...raw, zone: "America/Los_Angeles", lastRunTradingDay: loaded.lastRunTradingDay }, ranAt)
+    assert.equal(again.lastRunTradingDay, "2026-12-13")
+  })
+
+  it("keeps a UTC buy that fell on the previous Pacific day eligible for the new day", () => {
+    const ranAt = new Date("2026-12-13T02:00:00Z")
+    const now = new Date("2026-12-14T06:00:00Z")
+    const saved = freshState(ranAt)
+    saved.zone = undefined
+    saved.lastRunAt = ranAt.toISOString()
+    saved.lastRunTradingDay = "2026-12-13"
+    const raw = JSON.parse(JSON.stringify(saved)) as Record<string, unknown>
+    delete raw.zone
+    const loaded = migrateFromUtc(normalizeState(raw), raw, now)
+    assert.equal(loaded.lastRunTradingDay, "2026-12-12")
+    assert.equal(tradingDayKey(now, 0, 0), "2026-12-13")
+    assert.notEqual(loaded.lastRunTradingDay, tradingDayKey(now, 0, 0))
   })
 
   it("resets cash and positions and keeps the last ranking", () => {
