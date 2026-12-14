@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 import { describe, it } from "node:test"
 import { pathToFileURL } from "node:url"
-import { GET } from "../api/market.ts"
 
 describe("browser bundle", () => {
   it("runs the same buy as the TypeScript engine and stays free of Node APIs", async () => {
@@ -31,6 +30,5 @@ describe("browser bundle", () => {
     assert.equal(bought.run?.reason, "filled")
     assert.equal(bought.state.positions.length, 5)
     assert.equal(bought.state.cash, 9000)
-    assert.equal(typeof GET, "function")
   })
 })

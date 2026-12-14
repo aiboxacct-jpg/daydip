@@ -70,7 +70,7 @@ Change any of those from the settings panel.
 ```
 public/                 dashboard (account lives in localStorage)
 public/lib/             generated browser bundle (npm run build)
-api/market.ts           Vercel serverless function: GET /api/market
+api/market.js           Vercel function, plain JavaScript, no local imports
 src/marketRoute.ts      CoinGecko, then CoinPaprika, with cache headers
 src/clientAccount.ts    browser session: load, tick, reset
 src/server.ts           local static server and the same /api/market route
@@ -79,7 +79,9 @@ src/paper.ts            simulated buys, exits, equity
 src/exchange/           market-data sources and the order seam
 ```
 
-`npm run build` strips the shared TypeScript into `public/lib/` so the page and the Node tests run the same trading code. Vercel runs that build, uploads `public/`, and deploys `api/market.ts`.
+`npm run build` strips the shared TypeScript into `public/lib/` so the page and the Node tests run the same trading code. The same build writes `api/market.js`, a single plain-JavaScript file with the price sources inlined. Vercel uploads `public/` and deploys that function as-is.
+
+Vercel's function compiler turns a `.ts` entry into `.js` but leaves `.ts` import specifiers unchanged (`TS5097`). The Node runtime then fails with `ERR_MODULE_NOT_FOUND` for `src/marketRoute.ts`. The inlined file has no local imports, so that path is gone. `npm start` and the tests still run the TypeScript sources with Node's type stripper.
 
 `OrderRouter` is the exchange seam. `PaperOrderRouter` fills at the quoted price and is the only router wired up. A live adapter (Coinbase Advanced Trade or Kraken) would implement the same interface and perform the venue request inside `quoteBuy` / `quoteSell`. `LiveOrderRequest` describes that future order. This app does not place live orders.
 
