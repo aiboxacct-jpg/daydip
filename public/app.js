@@ -201,58 +201,22 @@ function isPick(position) {
   return position.source === "manual" || position.source === "new-listing-auto"
 }
 
-function renderPositions(state) {
-  const body = $("pos-body")
-  body.replaceChildren()
-  const rows = (state.positions || []).filter((position) => !isPick(position))
-  $("pos-meta").textContent = rows.length
-    ? `${rows.length} open · daily rule · marked to the latest price`
-    : "Daily rule only. Marked to the latest price."
-  if (!rows.length) {
-    const tr = document.createElement("tr")
-    tr.append(cell("No open positions. Run today's picks to simulate the buys.", "empty"))
-    tr.firstChild.colSpan = 8
-    body.append(tr)
-    return
-  }
-  for (const position of rows) {
-    const tr = document.createElement("tr")
-    const coin = document.createElement("td")
-    coin.className = "coin"
-    const symbol = document.createElement("span")
-    symbol.className = "symbol"
-    symbol.textContent = position.symbol
-    const name = document.createElement("span")
-    name.className = "name"
-    name.textContent = position.name
-    coin.append(symbol, name)
-    const pnl = document.createElement("td")
-    pnl.className = `num ${tone(position.unrealizedPnl)}`
-    pnl.textContent = `${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`
-    tr.append(
-      coin,
-      cell(qty(position.qty), "num"),
-      cell(px(position.entryPrice), "num"),
-      cell(px(position.lastPrice), "num"),
-      cell(money(position.valueUsd), "num"),
-      pnl,
-      cell(px(position.stopLossPrice), "num"),
-      cell(px(position.takeProfitPrice), "num"),
-    )
-    body.append(tr)
-  }
+function holdingBadge(source) {
+  if (source === "new-listing-auto") return "Auto · New"
+  if (source === "manual") return "Mine"
+  return "Auto"
 }
 
 function renderPicks(state) {
   const body = $("picks-body")
   if (!body) return
   body.replaceChildren()
-  const rows = (state.positions || []).filter(isPick)
+  const rows = state.positions || []
   const meta = $("picks-meta")
   if (meta) {
     meta.textContent = rows.length
-      ? `${rows.length} paper pick${rows.length === 1 ? "" : "s"} from New listings`
-      : "Paper buys from New listings. Not the daily rule."
+      ? `${rows.length} open · cash, equity, and P&L include all of them`
+      : "Every open paper position."
   }
   const empty = $("picks-empty")
   const table = $("picks-table")
@@ -273,14 +237,10 @@ function renderPicks(state) {
     const name = document.createElement("span")
     name.className = "name"
     name.textContent = position.name
-    if (position.source === "new-listing-auto") {
-      const badge = document.createElement("span")
-      badge.className = "badge"
-      badge.textContent = "AUTO"
-      coin.append(symbol, badge, name)
-    } else {
-      coin.append(symbol, name)
-    }
+    const badge = document.createElement("span")
+    badge.className = "badge"
+    badge.textContent = holdingBadge(position.source)
+    coin.append(symbol, badge, name)
     const where = [position.chain, position.exchange].filter(Boolean).join(" · ") || "—"
     const last = document.createElement("td")
     last.className = "num"
@@ -424,7 +384,6 @@ function render(state) {
   run.textContent = state.ranToday ? "Today's picks are in" : "Run today's picks"
   fillSettings(state.settings)
   renderWatch(state)
-  renderPositions(state)
   renderPicks(state)
   renderTrades(state)
   drawChart(state)
@@ -521,6 +480,14 @@ function renderListings() {
   const meta = $("listing-meta")
   if (!body || !meta || !account) return
   fillListingSettings(account.settings)
+  const autoNote = $("listing-auto-note")
+  if (autoNote) {
+    const settings = account.settings
+    const amount = Number.isInteger(settings.newListingBuyUsd) ? String(settings.newListingBuyUsd) : settings.newListingBuyUsd.toFixed(2)
+    autoNote.textContent = settings.newListingAutoBuy
+      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, while this page is open.`
+      : "Auto-buy is off. Paper buy still works on each row while this page is open."
+  }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
   meta.textContent = rows.length
     ? `${listingNote} · ${rows.length} pass the filters`
@@ -598,7 +565,7 @@ async function tick(options = {}) {
   const announce = options.announce === true
   const before = account
   try {
-    await fetchListings()
+    if (options.listings !== false) await fetchListings()
     const response = await fetch("/api/market", { headers: { accept: "application/json" } })
     let payload = null
     try {
@@ -636,9 +603,12 @@ async function tick(options = {}) {
       forceRun: options.forceRun === true,
     })
     outcome = { ...outcome, state: noteListingMarks(outcome.state, freshIds) }
-    const filtered = filterListings(lastListings, listingFilters(outcome.state.settings), new Date())
-    const auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter)
-    outcome = { state: auto.state, run: outcome.run }
+    let auto = { bought: [] }
+    if (options.listings !== false) {
+      const filtered = filterListings(lastListings, listingFilters(outcome.state.settings), new Date())
+      auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter)
+      outcome = { state: auto.state, run: outcome.run }
+    }
     saveAccount(outcome.state)
     const autoText = auto.bought.length
       ? `Paper bought ${auto.bought.length} new listing${auto.bought.length === 1 ? "" : "s"}: ${auto.bought.join(", ")}.`
@@ -821,7 +791,7 @@ window.addEventListener("resize", () => {
 })
 
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false }))
+  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false, listings: true }))
 })
 
 window.addEventListener("pageshow", (event) => {
@@ -831,7 +801,10 @@ window.addEventListener("pageshow", (event) => {
 tickClock()
 setInterval(tickClock, 1000)
 if (account.lastQuoteAt || account.positions.length || account.trades.length) showAccount()
-enqueue(() => tick({ announce: true }))
+enqueue(() => tick({ announce: true, listings: true }))
 setInterval(() => {
-  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false }))
+  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false, listings: false }))
 }, 20_000)
+setInterval(() => {
+  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false, listings: true }))
+}, 60_000)

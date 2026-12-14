@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { normalizeState } from "../src/normalize.ts"
+import { BOOK_VERSION, normalizeState } from "../src/normalize.ts"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { inferPositionSource, isListingCoinId } from "../src/positionSource.ts"
-import { applyRiskExits, buyNewListing, freshState, noteListingMarks, sellPosition } from "../src/paper.ts"
+import { applyRiskExits, autoBuyNewListings, buyNewListing, freshState, noteListingMarks, sellPosition } from "../src/paper.ts"
 import { quoteFromDexScreener, quoteFromGeckoTerminalToken } from "../src/quotes.ts"
 import { quoteIdsFromUrl } from "../src/quotesRoute.ts"
 import type { Settings } from "../src/types.ts"
@@ -114,6 +114,79 @@ describe("my picks sells and marks", () => {
     assert.equal(stale.positions[0].lastPrice, 2)
     const fresh = noteListingMarks(stale, new Set(["solana:TOKEN"]))
     assert.equal(fresh.positions[0].priceStale, false)
+  })
+})
+
+describe("new listing auto-buy defaults", () => {
+  it("turns auto-buy on at $20 up to 10 a day, once, for books saved before that", () => {
+    assert.equal(DEFAULT_SETTINGS.newListingAutoBuy, true)
+    assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 20)
+    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 10)
+    const migrated = normalizeState({
+      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 100, newListingAutoCount: 3, pickCount: 4 },
+      positions: [{
+        id: "meh",
+        coinId: "eth:0xmeh",
+        symbol: "MEH",
+        name: "Meh",
+        qty: 1,
+        entryPrice: 1,
+        costUsd: 100,
+        openedAt: now.toISOString(),
+        tradingDay: "2026-12-13",
+        takeProfitPrice: 1.08,
+        stopLossPrice: 0.96,
+        lastPrice: 1,
+      }],
+      trades: [{
+        id: "old",
+        coinId: "solana:SOLD",
+        symbol: "SOLD",
+        name: "Sold",
+        qty: 1,
+        entryPrice: 1,
+        exitPrice: 1,
+        costUsd: 20,
+        proceedsUsd: 20,
+        pnlUsd: 0,
+        pnlPct: 0,
+        openedAt: now.toISOString(),
+        closedAt: now.toISOString(),
+        reason: "stop_loss",
+      }],
+    })
+    assert.equal(migrated.bookVersion, BOOK_VERSION)
+    assert.equal(migrated.settings.newListingAutoBuy, true)
+    assert.equal(migrated.settings.newListingBuyUsd, 20)
+    assert.equal(migrated.settings.newListingAutoCount, 10)
+    assert.equal(migrated.settings.pickCount, 4)
+    assert.ok(migrated.seenListingIds.includes("eth:0xmeh"))
+    assert.ok(migrated.seenListingIds.includes("solana:SOLD"))
+    const kept = normalizeState({
+      bookVersion: BOOK_VERSION,
+      settings: { ...DEFAULT_SETTINGS, newListingAutoBuy: false, newListingBuyUsd: 50, newListingAutoCount: 2 },
+      seenListingIds: ["solana:KEEP"],
+    })
+    assert.equal(kept.settings.newListingAutoBuy, false)
+    assert.equal(kept.settings.newListingBuyUsd, 50)
+    assert.equal(kept.settings.newListingAutoCount, 2)
+    assert.deepEqual(kept.seenListingIds, ["solana:KEEP"])
+  })
+
+  it("does not auto-buy a coin that was already bought, or when cash is under the buy size", () => {
+    const coin = { coinId: "solana:TOKEN", symbol: "NEW", name: "New Coin", price: 2 }
+    const once = autoBuyNewListings(freshState(now), [coin], now, ids(), router)
+    assert.deepEqual(once.bought, ["NEW"])
+    assert.equal(once.state.cash, 9980)
+    const sold = sellPosition(once.state, once.state.positions[0].id, now, ids(), router)
+    const again = autoBuyNewListings(sold.state, [coin], now, ids(), router)
+    assert.deepEqual(again.bought, [])
+    assert.equal(again.state.positions.length, 0)
+    const poor = freshState(now)
+    poor.cash = 15
+    const skipped = autoBuyNewListings(poor, [coin], now, ids(), router)
+    assert.deepEqual(skipped.bought, [])
+    assert.equal(skipped.state.cash, 15)
   })
 })
 

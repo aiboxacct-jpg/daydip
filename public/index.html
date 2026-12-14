@@ -55,11 +55,11 @@
     <article class="card picks">
       <div class="card-head">
         <div>
-          <h2>My picks</h2>
-          <p id="picks-meta" class="meta">Paper buys from New listings. Not the daily rule.</p>
+          <h2>My holdings</h2>
+          <p id="picks-meta" class="meta">Every open paper position.</p>
         </div>
       </div>
-      <p id="picks-empty" class="empty-note">No picks yet. Use Paper buy under New listings.</p>
+      <p id="picks-empty" class="empty-note">No holdings yet.</p>
       <div id="picks-table" class="table-wrap short" hidden>
         <table>
           <thead>
@@ -77,7 +77,7 @@
             </tr>
           </thead>
           <tbody id="picks-body">
-            <tr><td colspan="10" class="empty">No picks yet. Use Paper buy under New listings.</td></tr>
+            <tr><td colspan="10" class="empty">No holdings yet.</td></tr>
           </tbody>
         </table>
       </div>
@@ -168,6 +168,7 @@
           <h2>New listings</h2>
           <p id="listing-meta" class="meta">Waiting for newly listed pools.</p>
           <p class="risk">Paper only. New listings are often illiquid or fraudulent. Buys use this browser's cash and the same take-profit and stop-loss as the day book.</p>
+          <p id="listing-auto-note" class="meta">Auto-buy on: $20 per new coin, up to 10 a day, while this page is open.</p>
         </div>
       </div>
       <div class="listing-filters">
@@ -224,33 +225,6 @@
     </article>
 
     <section class="grid bottom">
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h2>Open positions</h2>
-            <p id="pos-meta" class="meta">Daily rule only. Marked to the latest price.</p>
-          </div>
-        </div>
-        <div class="table-wrap short">
-          <table>
-            <thead>
-              <tr>
-                <th>Coin</th>
-                <th class="num">Qty</th>
-                <th class="num">Entry</th>
-                <th class="num">Last</th>
-                <th class="num">Value</th>
-                <th class="num">Open P&amp;L</th>
-                <th class="num">Stop</th>
-                <th class="num">Target</th>
-              </tr>
-            </thead>
-            <tbody id="pos-body">
-              <tr><td colspan="8" class="empty">No open positions yet.</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </article>
       <article class="card">
         <div class="card-head">
           <div>

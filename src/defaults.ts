@@ -11,12 +11,12 @@ export const DEFAULT_SETTINGS: Settings = {
   endOfDaySell: false,
   autoRun: true,
   startingBalance: 10_000,
-  newListingBuyUsd: 100,
+  newListingBuyUsd: 20,
   newListingMinLiquidityUsd: 50_000,
   newListingMinVolume24hUsd: 10_000,
   newListingMaxAgeDays: 7,
-  newListingAutoBuy: false,
-  newListingAutoCount: 3,
+  newListingAutoBuy: true,
+  newListingAutoCount: 10,
 }
 
 export const BELOW_AVG_WEIGHT = 0.7
