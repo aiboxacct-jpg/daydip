@@ -84,6 +84,8 @@ export interface ClosedTrade {
   openedAt: string
   closedAt: string
   reason: ExitReason
+  /** Where the position came from. Missing on trades closed before this was recorded. */
+  source?: PositionSource
 }
 
 export interface EquityPoint {

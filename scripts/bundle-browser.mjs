@@ -22,6 +22,7 @@ const files = [
   "src/normalize.ts",
   "src/clientAccount.ts",
   "src/listings.ts",
+  "src/scorecard.ts",
 ]
 
 const emitWarning = process.emitWarning.bind(process)

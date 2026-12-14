@@ -305,6 +305,24 @@ tr.pick td { background: rgba(214, 242, 92, 0.05); }
 .flat { color: var(--muted); }
 
 .score { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.score-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.score-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card-2);
+  padding: 12px 14px 10px;
+}
+.score-card.win { border-color: rgba(142, 224, 176, 0.45); }
+.score-card.loss { border-color: rgba(255, 141, 125, 0.45); }
+.score-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.score-pct { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 6px 0 2px; }
+.score-line { font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.score-card .meta { margin: 6px 0 0; }
 .bar {
   width: 72px;
   height: 4px;

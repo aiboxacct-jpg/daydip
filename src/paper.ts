@@ -264,6 +264,7 @@ function closePosition(
     openedAt: position.openedAt,
     closedAt: now.toISOString(),
     reason,
+    source: position.source,
   }
   return {
     ...state,

@@ -3,6 +3,7 @@ import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { coinsFromListings, filterListings, passesFreshLane } from "/lib/listings.js"
 import { autoBuyNewListings, buyNewListing, noteListingMarks, sellPosition } from "/lib/paper.js"
+import { summarizeTrades, tradeLane } from "/lib/scorecard.js"
 import { PaperOrderRouter } from "/lib/exchange/router.js"
 import {
   STORAGE_KEY,
@@ -334,6 +335,68 @@ function renderTrades(state) {
   }
 }
 
+function renderScorecard(state) {
+  const wrap = $("score-cards")
+  const summary = $("score-summary")
+  const more = $("score-more")
+  if (!wrap || !summary || !more) return
+  const trades = state.trades || []
+  wrap.replaceChildren()
+  if (!trades.length) {
+    summary.textContent = "Every closed trade as a card: what was bought, what it sold for, and the % up or down."
+    const empty = document.createElement("p")
+    empty.className = "empty"
+    empty.textContent = "No closed trades yet — your first scorecard lands with the first sell."
+    wrap.append(empty)
+    more.textContent = ""
+    return
+  }
+  const stats = summarizeTrades(trades)
+  const parts = [
+    `${stats.count} closed`,
+    `${stats.wins}–${stats.losses}`,
+    `win rate ${stats.winRatePct == null ? "—" : `${stats.winRatePct.toFixed(1)}%`}`,
+    `realized ${signedMoney(stats.totalPnlUsd)}`,
+  ]
+  if (stats.avgWinPct != null) parts.push(`avg win ${pct(stats.avgWinPct)}`)
+  if (stats.avgLossPct != null) parts.push(`avg loss ${pct(stats.avgLossPct)}`)
+  if (stats.best) parts.push(`best ${stats.best.symbol} ${pct(stats.best.pnlPct)}`)
+  if (stats.worst && stats.worst !== stats.best) parts.push(`worst ${stats.worst.symbol} ${pct(stats.worst.pnlPct)}`)
+  summary.textContent = parts.join(" · ")
+  const autoIds = new Set(state.seenListingIds || [])
+  const shown = trades.slice(0, 24)
+  for (const trade of shown) {
+    const card = document.createElement("article")
+    card.className = `score-card ${trade.pnlUsd > 0 ? "win" : trade.pnlUsd < 0 ? "loss" : ""}`
+    const top = document.createElement("div")
+    top.className = "score-top"
+    const symbol = document.createElement("span")
+    symbol.className = "symbol"
+    symbol.textContent = trade.symbol
+    const lane = document.createElement("span")
+    lane.className = "badge"
+    lane.textContent = tradeLane(trade, autoIds)
+    top.append(symbol, lane)
+    const big = document.createElement("div")
+    big.className = `score-pct ${tone(trade.pnlUsd)}`
+    big.textContent = pct(trade.pnlPct)
+    const prices = document.createElement("div")
+    prices.className = "score-line"
+    prices.textContent = `In $${px(trade.entryPrice)} → Out $${px(trade.exitPrice)}`
+    const amounts = document.createElement("div")
+    amounts.className = "score-line"
+    amounts.textContent = `Bought ${money(trade.costUsd)} → Sold ${money(trade.proceedsUsd)} · ${signedMoney(trade.pnlUsd)}`
+    const meta = document.createElement("p")
+    meta.className = "meta"
+    meta.textContent = `${REASONS[trade.reason] || trade.reason} · Bought ${when(trade.openedAt)} · Sold ${when(trade.closedAt)}`
+    card.append(top, big, prices, amounts, meta)
+    wrap.append(card)
+  }
+  more.textContent = trades.length > shown.length
+    ? `Showing the latest ${shown.length} of ${trades.length} closed trades — the full ledger is in Closed trades below.`
+    : ""
+}
+
 function drawChart(state) {
   const svg = $("chart")
   const points = state.equityCurve || []
@@ -423,6 +486,7 @@ function render(state) {
   renderWatch(state)
   renderPicks(state)
   renderTrades(state)
+  renderScorecard(state)
   drawChart(state)
   paintNextBuy()
   renderListings()
