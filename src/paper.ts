@@ -192,6 +192,11 @@ export function autoBuyNewListings(
   now: Date,
   id: () => string,
   router: OrderRouter,
+  // Entry guard: when the caller tracks feed reads, only coins confirmed
+  // with a real (nonzero) price on 2 consecutive reads may be bought, so a
+  // one-print phantom pool never gets an entry. Callers that pass nothing
+  // keep the old behavior.
+  confirmedIds?: ReadonlySet<string>,
 ): { state: AppState; bought: string[] } {
   if (!state.settings.newListingAutoBuy) return { state, bought: [] }
   const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
@@ -215,6 +220,7 @@ export function autoBuyNewListings(
   for (const coin of listings) {
     if (bought.length >= room) break
     if (next.cash < next.settings.newListingBuyUsd) break
+    if (confirmedIds && !confirmedIds.has(coin.coinId)) continue
     if (seen.has(coin.coinId)) continue
     const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, next.settings.newListingBuyUsd, now, id, router)
     if (!result.bought) {
@@ -316,11 +322,16 @@ export function applyRiskExits(
   // 2 consecutive ticks. One-tick prints from thin pools (a momentary
   // +100,000% spike, or a gap to $0) no longer book fantasy fills in
   // either direction; real moves survive two ticks easily.
-  const counters = new Map<string, { tp: number; sl: number }>()
+  const counters = new Map<string, { tp: number; sl: number; eod: number }>()
+  const baseCounter = (position: Position) => ({
+    tp: position.tpTicks ?? 0,
+    sl: position.slTicks ?? 0,
+    eod: position.eodTicks ?? 0,
+  })
   for (const position of state.positions) {
     const price = prices.get(position.coinId)
     if (!(price && price > 0)) {
-      counters.set(position.id, { tp: position.tpTicks ?? 0, sl: position.slTicks ?? 0 })
+      counters.set(position.id, baseCounter(position))
       continue
     }
     const current = next.positions.find((item) => item.id === position.id)
@@ -330,17 +341,17 @@ export function applyRiskExits(
       if (sl >= 2) {
         next = closePosition(next, current, price, "stop_loss", now, id, router)
       } else {
-        counters.set(current.id, { tp: 0, sl })
+        counters.set(current.id, { ...baseCounter(current), tp: 0, sl })
       }
     } else if (price >= current.takeProfitPrice) {
       const tp = (current.tpTicks ?? 0) + 1
       if (tp >= 2) {
         next = closePosition(next, current, price, "take_profit", now, id, router)
       } else {
-        counters.set(current.id, { tp, sl: 0 })
+        counters.set(current.id, { ...baseCounter(current), tp, sl: 0 })
       }
     } else {
-      counters.set(current.id, { tp: 0, sl: 0 })
+      counters.set(current.id, { ...baseCounter(current), tp: 0, sl: 0 })
     }
   }
 
@@ -351,6 +362,14 @@ export function applyRiskExits(
       if (position.tradingDay === day) continue
       const price = prices.get(position.coinId) ?? position.lastPrice
       if (!(price > 0)) continue
+      // Same spike guard as the other exits: the rollover sell needs the
+      // position to still be a leftover on 2 consecutive ticks, so a
+      // one-tick print at the day boundary can't set the fill price.
+      const counter = counters.get(position.id) ?? baseCounter(position)
+      if (counter.eod < 1) {
+        counters.set(position.id, { ...counter, eod: counter.eod + 1 })
+        continue
+      }
       try {
         next = closePosition(next, position, price, "end_of_day", now, id, router)
       } catch {
@@ -364,7 +383,9 @@ export function applyRiskExits(
     positions: next.positions.map((position) => {
       const price = prices.get(position.coinId)
       const counter = counters.get(position.id)
-      const withCounter = counter ? { ...position, tpTicks: counter.tp, slTicks: counter.sl } : position
+      const withCounter = counter
+        ? { ...position, tpTicks: counter.tp, slTicks: counter.sl, eodTicks: counter.eod }
+        : position
       return price && price > 0 ? { ...withCounter, lastPrice: price } : withCounter
     }),
   }

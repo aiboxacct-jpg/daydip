@@ -215,17 +215,27 @@ describe("exits and the daily tick", () => {
   })
 
   it("sells the previous day's leftovers at the next day start when that option is on", () => {
+    // One shared id generator for the whole scenario: with the spike guard
+    // the leftover and the new day's position coexist for a tick, and
+    // close-by-id must not confuse them.
+    const sharedIds = ids()
     const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: true, autoRun: false })
-    const held = buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
-    const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-14T20:00:00Z"), ids(), router)
+    const held = buyDaily(start, rankWatchlist(coins, 30), now, sharedIds, router).state
+    const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-14T20:00:00Z"), sharedIds, router)
     assert.equal(sameDay.positions.length, 1)
     const nextMorning = new Date("2026-12-15T08:05:00Z")
+    const armedState = { ...held, settings: { ...held.settings, endOfDaySell: true, autoRun: true } }
+    // Spike guard: the first rollover tick only arms the end-of-day sell
+    // (the new day's picks still buy); the leftover closes on the next tick.
+    const armed = runTradingTick(armedState, snapshot(nextMorning, coins), nextMorning, router, { id: sharedIds })
+    assert.equal(armed.state.trades.length, 0)
+    assert.equal(armed.state.positions.length, 2)
     const rolled = runTradingTick(
-      { ...held, settings: { ...held.settings, endOfDaySell: true, autoRun: true } },
-      snapshot(nextMorning, coins),
-      nextMorning,
+      armed.state,
+      snapshot(new Date("2026-12-15T08:06:00Z"), coins),
+      new Date("2026-12-15T08:06:00Z"),
       router,
-      { id: ids() },
+      { id: sharedIds },
     )
     assert.equal(rolled.state.trades[0].reason, "end_of_day")
     assert.equal(rolled.state.positions.length, 1)

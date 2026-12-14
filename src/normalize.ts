@@ -39,6 +39,7 @@ function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[]
       priceStale: row.priceStale === true,
       tpTicks: finite(row.tpTicks, 0),
       slTicks: finite(row.slTicks, 0),
+      eodTicks: finite(row.eodTicks, 0),
     })
   }
   return positions

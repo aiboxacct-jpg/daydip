@@ -67,6 +67,8 @@ export interface Position {
   tpTicks?: number
   /** Consecutive ticks at/past the stop-loss line (spike guard: exits need 2). */
   slTicks?: number
+  /** Consecutive ticks where an end-of-day sell applied (spike guard: sells need 2). */
+  eodTicks?: number
 }
 
 export type PositionSource = "daily" | "manual" | "new-listing-auto"
