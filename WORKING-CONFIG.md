@@ -25,6 +25,15 @@ discipline as Kalshi.
   ≈ $2–$6/day) — the $20/day dollar target waits for the scale-up
   ladder. All proof clocks (3-day review, 100-trade gate) restart from
   the reset.
+- Final pre-reset state of Matt's own book (his 10-picks / $1,000-a-day
+  settings), from his screenshot Mon 2026-12-14 4:02 PM PT, logged at
+  his word: Cash $9,975.22 · Equity $10,074.83 · Total P&L +$74.83
+  (realized +$75.22, open −$0.39) — the audited finish for that book,
+  up from +$22.44 at 3:09 PM after 2 more closes. Raw totals incl.
+  prints: cash $40,927.20 · equity $41,026.81 · P&L +$31,026.81, with
+  +$30,951.98 quarantined from 3 flagged trades. The book had not yet
+  reloaded at screenshot time, so it was still running the old build;
+  the reset applies on its next reload.
 
 ## Daily dip picks
 - $1,000/day split equally across the 5 cheapest of the top-30 watchlist
