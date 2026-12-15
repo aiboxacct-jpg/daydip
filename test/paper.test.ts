@@ -237,7 +237,7 @@ describe("exits and the daily tick", () => {
     // the leftover and the new day's position coexist for a tick, and
     // close-by-id must not confuse them.
     const sharedIds = ids()
-    const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: true, autoRun: false })
+    const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: true, autoRun: false, startingBalance: 10_000 })
     const held = buyDaily(start, rankWatchlist(coins, 30), now, sharedIds, router).state
     const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-14T20:00:00Z"), sharedIds, router)
     assert.equal(sameDay.positions.length, 1)

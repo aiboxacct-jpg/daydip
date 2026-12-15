@@ -215,7 +215,7 @@ describe("paper buys of new listings", () => {
     const start = freshState(now)
     const bought = buyNewListing(start, coin, 100, now, ids(), router)
     assert.equal(bought.bought, true)
-    assert.equal(bought.state.cash, 900)
+    assert.equal(bought.state.cash, 0)
     assert.equal(bought.state.lastRunTradingDay, null)
     assert.equal(bought.state.positions.length, 1)
     assert.equal(bought.state.positions[0].entryPrice, 1.25)

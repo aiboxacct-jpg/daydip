@@ -70,7 +70,7 @@ function loadRanked(value: unknown): RankedCoin[] {
   })
 }
 
-export const BOOK_VERSION = 7
+export const BOOK_VERSION = 8
 
 function rememberListingIds(state: AppState): string[] {
   const ids = new Set<string>(state.seenListingIds ?? [])

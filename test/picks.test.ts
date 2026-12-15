@@ -83,7 +83,7 @@ describe("my picks sells and marks", () => {
     assert.equal(sold.sold, true)
     assert.equal(sold.state.positions.length, 0)
     assert.equal(sold.state.trades[0].reason, "manual")
-    assert.equal(sold.state.cash, 1000)
+    assert.equal(sold.state.cash, 100)
   })
 
   it("does not end-of-day sell a manual pick, and does take profit when a fresh price is supplied", () => {
@@ -122,11 +122,11 @@ describe("my picks sells and marks", () => {
 })
 
 describe("new listing auto-buy defaults", () => {
-  it("resets any older book to a clean $1,000 book at the new defaults, and keeps current books", () => {
-    assert.equal(DEFAULT_SETTINGS.startingBalance, 1000)
-    assert.equal(DEFAULT_SETTINGS.dollarsPerDay, 100)
+  it("resets any older book to a clean $100 book at the new defaults, and keeps current books", () => {
+    assert.equal(DEFAULT_SETTINGS.startingBalance, 100)
+    assert.equal(DEFAULT_SETTINGS.dollarsPerDay, 50)
     assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 10)
-    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 10)
+    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 5)
     const loaded = normalizeState({
       bookVersion: 6,
       settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 100 },
@@ -148,11 +148,11 @@ describe("new listing auto-buy defaults", () => {
       trades: [],
     })
     assert.equal(loaded.bookVersion, BOOK_VERSION)
-    assert.equal(loaded.cash, 1000)
+    assert.equal(loaded.cash, 100)
     assert.equal(loaded.positions.length, 0)
     assert.equal(loaded.trades.length, 0)
     assert.equal(loaded.settings.newListingBuyUsd, 10)
-    assert.equal(loaded.settings.newListingAutoCount, 10)
+    assert.equal(loaded.settings.newListingAutoCount, 5)
     const kept = normalizeState({
       bookVersion: BOOK_VERSION,
       settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 50 },
@@ -168,7 +168,7 @@ describe("new listing auto-buy defaults", () => {
     const coin = { coinId: "solana:TOKEN", symbol: "NEW", name: "New Coin", price: 2 }
     const once = autoBuyNewListings(freshState(now), [coin], now, ids(), router)
     assert.deepEqual(once.bought, ["NEW"])
-    assert.equal(once.state.cash, 990)
+    assert.equal(once.state.cash, 90)
     const sold = sellPosition(once.state, once.state.positions[0].id, now, ids(), router)
     const again = autoBuyNewListings(sold.state, [coin], now, ids(), router)
     assert.deepEqual(again.bought, [])

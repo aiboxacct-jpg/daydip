@@ -25,6 +25,13 @@ discipline as Kalshi.
   ≈ $2–$6/day) — the $20/day dollar target waits for the scale-up
   ladder. All proof clocks (3-day review, 100-trade gate) restart from
   the reset.
+- **Taken further the same day at Matt's word (book version 8,
+  supersedes the v7 numbers): a $100 book.** Starting balance $100;
+  daily picks $50/day (5 × $10); new listings $10/coin, max 5/day
+  ($50 max) — both lanes fit inside the $100 book, worst case $100/day
+  deployed. Books reset once more on next load (the v7 books were
+  minutes old with no closed trades, so nothing was lost). The rate
+  yardstick stands: +2–4% on deployed money is a good day (≈ $1–$4).
 - Final pre-reset state of Matt's own book (his 10-picks / $1,000-a-day
   settings), from his screenshot Mon 2026-12-14 4:02 PM PT, logged at
   his word: Cash $9,975.22 · Equity $10,074.83 · Total P&L +$74.83
@@ -39,7 +46,8 @@ discipline as Kalshi.
 - $1,000/day split equally across the 5 cheapest of the top-30 watchlist
   (non-stablecoins), bought at the day start (00:00 PT).
 - Take-profit +8%, stop-loss −4%.
-- **From the 2026-12-14 fresh start: $100/day (5 picks × $20).**
+- **From the 2026-12-14 fresh start: $100/day (5 picks × $20) — then
+  $50/day (5 × $10) under the $100 book (version 8, same day).**
 
 ## New listings — standard lane
 - Liquidity ≥ $50,000, 24h volume ≥ $10,000, age ≤ 7 days.
@@ -78,6 +86,9 @@ discipline as Kalshi.
   trades are net positive with green days ahead of red; then one notch
   at a time ($10 → $15 → $20/coin), each held several days; daily
   picks scale separately after their own green streak.
+- **$100-book sizing (version 8, same day): $10 per coin, max 5/day,
+  4/hour, fresh floor $5,000** — listings max exposure $50/day, sized
+  to share the $100 book with the $50/day picks.
 - Auto-buy only runs while the page is open and visible (known limit;
   a server-side watcher was offered 2026-12-14, not yet taken up).
 
