@@ -173,39 +173,55 @@
       </div>
     </article>
 
-    <section class="grid">
-      <article class="card">
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h2>Scorecard</h2>
+          <p id="score-summary" class="meta">Every closed trade as a card: what was bought, what it sold for, and the % up or down.</p>
+        </div>
+      </div>
+      <div id="score-cards" class="score-grid"></div>
+      <p id="score-more" class="meta"></p>
+    </article>
+
+    <article class="card">
         <div class="card-head">
           <div>
-            <h2>Today's cheap picks</h2>
-            <p id="quote-meta" class="meta">Waiting for the price feed.</p>
-          </div>
-          <div class="actions">
-            <button id="refresh" type="button" class="ghost">Refresh prices</button>
-            <button id="run" type="button" class="primary">Run today's picks</button>
+            <h2>Closed trades</h2>
+            <p class="meta">Take-profit, stop-loss, and end-of-day sells. Spike guard: an exit fills only after the price holds past its line for 2 straight ticks, so one-tick price prints can't book a fill. Auto-buys need a confirmed price (2 feed reads, sticky for the session); fresh-lane coins can buy on first sighting. Suspect prints are flagged on the Scorecard.</p>
           </div>
         </div>
-        <div class="table-wrap">
+        <div class="table-wrap short">
           <table>
             <thead>
               <tr>
-                <th>#</th>
+                <th>Closed</th>
                 <th>Coin</th>
-                <th class="num">Price</th>
-                <th class="num">7d avg</th>
-                <th class="num">Below avg</th>
-                <th class="num">24h</th>
-                <th class="num">Score</th>
+                <th>Why</th>
+                <th class="num">Entry</th>
+                <th class="num">Exit</th>
+                <th class="num">P&amp;L</th>
               </tr>
             </thead>
-            <tbody id="watch-body">
-              <tr><td colspan="7" class="empty">Loading live prices…</td></tr>
+            <tbody id="trade-body">
+              <tr><td colspan="6" class="empty">No closed trades yet.</td></tr>
             </tbody>
           </table>
         </div>
       </article>
 
-      <article class="card">
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h2>Equity</h2>
+          <p id="chart-meta" class="meta">Paper equity, marked from the latest prices.</p>
+        </div>
+      </div>
+      <svg id="chart" role="img" aria-label="Equity over time"></svg>
+      <div id="chart-times" class="chart-times"></div>
+    </article>
+
+    <article class="card">
         <div class="card-head">
           <div>
             <h2>Settings</h2>
@@ -250,57 +266,40 @@
           </div>
         </form>
       </article>
-    </section>
 
     <article class="card">
-      <div class="card-head">
-        <div>
-          <h2>Equity</h2>
-          <p id="chart-meta" class="meta">Paper equity, marked from the latest prices.</p>
-        </div>
-      </div>
-      <svg id="chart" role="img" aria-label="Equity over time"></svg>
-      <div id="chart-times" class="chart-times"></div>
-    </article>
-
-    <article class="card">
-      <div class="card-head">
-        <div>
-          <h2>Scorecard</h2>
-          <p id="score-summary" class="meta">Every closed trade as a card: what was bought, what it sold for, and the % up or down.</p>
-        </div>
-      </div>
-      <div id="score-cards" class="score-grid"></div>
-      <p id="score-more" class="meta"></p>
-    </article>
-
-    <section class="grid bottom">
-      <article class="card">
         <div class="card-head">
           <div>
-            <h2>Closed trades</h2>
-            <p class="meta">Take-profit, stop-loss, and end-of-day sells. Spike guard: an exit fills only after the price holds past its line for 2 straight ticks, so one-tick price prints can't book a fill. Auto-buys need a confirmed price on 2 straight feed reads, and suspect prints are flagged on the Scorecard.</p>
+            <h2>Today's cheap picks</h2>
+            <p id="quote-meta" class="meta">Waiting for the price feed.</p>
           </div>
+          <button id="picks-toggle" type="button" class="ghost" aria-expanded="false">Manual buys — show picks</button>
         </div>
-        <div class="table-wrap short">
+      <div id="picks-panel" hidden>
+        <div class="actions panel-actions">
+          <button id="refresh" type="button" class="ghost">Refresh prices</button>
+          <button id="run" type="button" class="primary">Run today's picks</button>
+        </div>
+        <div class="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Closed</th>
+                <th>#</th>
                 <th>Coin</th>
-                <th>Why</th>
-                <th class="num">Entry</th>
-                <th class="num">Exit</th>
-                <th class="num">P&amp;L</th>
+                <th class="num">Price</th>
+                <th class="num">7d avg</th>
+                <th class="num">Below avg</th>
+                <th class="num">24h</th>
+                <th class="num">Score</th>
               </tr>
             </thead>
-            <tbody id="trade-body">
-              <tr><td colspan="6" class="empty">No closed trades yet.</td></tr>
+            <tbody id="watch-body">
+              <tr><td colspan="7" class="empty">Loading live prices…</td></tr>
             </tbody>
           </table>
         </div>
+      </div>
       </article>
-    </section>
   </main>
   <script type="module" src="/app.js"></script>
 </body>

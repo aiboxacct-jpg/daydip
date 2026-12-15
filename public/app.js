@@ -1084,6 +1084,26 @@ $("holdings-newest").addEventListener("click", () => {
   if (lastState) renderPicks(lastState)
 })
 
+// Today's cheap picks live behind a toggle — manual buys of regular coins
+// are an occasional tool, not part of the main flow. Collapsed by default;
+// the choice persists per browser.
+const picksToggle = $("picks-toggle")
+const picksPanel = $("picks-panel")
+function paintPicksToggle() {
+  const open = !picksPanel.hidden
+  picksToggle.textContent = open ? "Hide picks" : "Manual buys — show picks"
+  picksToggle.setAttribute("aria-expanded", open ? "true" : "false")
+}
+try {
+  if (localStorage.getItem("daydip-picks-open") === "1") picksPanel.hidden = false
+} catch (e) {}
+paintPicksToggle()
+picksToggle.addEventListener("click", () => {
+  picksPanel.hidden = !picksPanel.hidden
+  try { localStorage.setItem("daydip-picks-open", picksPanel.hidden ? "0" : "1") } catch (e) {}
+  paintPicksToggle()
+})
+
 const themeToggle = $("theme-toggle")
 function paintThemeButton() {
   themeToggle.textContent = document.documentElement.dataset.theme === "light" ? "🌙 Dark" : "☀️ Light"

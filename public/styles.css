@@ -436,3 +436,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   #listing-updated { white-space: normal; }
   .card.picks { margin-bottom: 12px; }
 }
+
+/* Manual-buys collapsible (Today's cheap picks) */
+.panel-actions { justify-content: flex-start; margin: 2px 0 10px; }
