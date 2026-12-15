@@ -725,7 +725,7 @@ function renderListings() {
   }
 }
 
-let prevListingIds = new Set()
+let listingReadCounts = new Map()
 let confirmedListingIds = new Set()
 
 async function fetchListings() {
@@ -739,12 +739,16 @@ async function fetchListings() {
     }
     if (!response.ok) throw new Error(payload && typeof payload.error === "string" ? payload.error : "Couldn't load new listings.")
     lastListings = Array.isArray(payload.listings) ? payload.listings : []
-    // Entry guard: a coin is confirmed once it shows a real (nonzero)
-    // price on 2 consecutive feed reads. Auto-buy only takes confirmed
-    // coins, so a one-print phantom pool never gets an entry.
+    // Entry guard: a coin is confirmed once it has shown a real
+    // (nonzero) price on 2 feed reads. Confirmation is sticky for the
+    // session — the listings window churns, and a coin that blips out
+    // for one read must not lose its confirmation and start over.
     const currentIds = new Set(lastListings.filter((listing) => listing.price > 0).map((listing) => listing.id))
-    confirmedListingIds = new Set([...currentIds].filter((id) => prevListingIds.has(id)))
-    prevListingIds = currentIds
+    for (const id of currentIds) {
+      const reads = (listingReadCounts.get(id) ?? 0) + 1
+      listingReadCounts.set(id, reads)
+      if (reads >= 2) confirmedListingIds.add(id)
+    }
     const source = payload.source || "New listings"
     listingNote = `${source}${payload.stale ? " · cached" : ""} · ${ago(payload.fetchedAt)}`
     if (payload.warning) listingNote = `${payload.warning} ${listingNote}`
@@ -837,8 +841,16 @@ async function tick(options = {}) {
     outcome = { ...outcome, state: noteListingMarks(outcome.state, freshIds) }
     let auto = { bought: [] }
     if (refreshListings) {
-      const filtered = filterListings(lastListings, listingFilters(outcome.state.settings), new Date())
-      auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter, confirmedListingIds)
+      const filters = listingFilters(outcome.state.settings)
+      const filtered = filterListings(lastListings, filters, new Date())
+      // Fresh-lane fast-track: a just-listed coin passing the fresh lane
+      // already shows a real price and real liquidity, so it may be
+      // bought on first sighting instead of waiting out the guard.
+      const eligibleIds = new Set(confirmedListingIds)
+      for (const listing of filtered) {
+        if (listing.price > 0 && passesFreshLane(listing, filters, new Date())) eligibleIds.add(listing.id)
+      }
+      auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter, eligibleIds)
       outcome = { state: auto.state, run: outcome.run }
     }
     saveAccount(outcome.state)

@@ -194,10 +194,12 @@ export function autoBuyNewListings(
   now: Date,
   id: () => string,
   router: OrderRouter,
-  // Entry guard: when the caller tracks feed reads, only coins confirmed
-  // with a real (nonzero) price on 2 consecutive reads may be bought, so a
-  // one-print phantom pool never gets an entry. Callers that pass nothing
-  // keep the old behavior.
+  // Entry guard: when the caller supplies an eligibility set, only coins
+  // in it may be bought. The app builds that set from coins confirmed
+  // with a real (nonzero) price on 2 feed reads (sticky for the session)
+  // plus fresh-lane coins fast-tracked on first sighting, so a one-print
+  // phantom pool never gets an entry. Callers that pass nothing keep the
+  // old behavior.
   confirmedIds?: ReadonlySet<string>,
 ): { state: AppState; bought: string[] } {
   if (!state.settings.newListingAutoBuy) return { state, bought: [] }

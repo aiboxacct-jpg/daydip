@@ -89,6 +89,14 @@ discipline as Kalshi.
 - **$100-book sizing (version 8, same day): $10 per coin, max 5/day,
   4/hour, fresh floor $5,000** — listings max exposure $50/day, sized
   to share the $100 book with the $50/day picks.
+- **Entry-guard fix 2026-12-15 at Matt's word (WT500 miss):** the
+  2-consecutive-reads confirmation reset whenever a coin blipped out
+  of the churning 80-coin feed window, so the freshest coins could
+  starve unconfirmed. Now: confirmation is STICKY for the session
+  (2 reads total, not necessarily consecutive), and fresh-lane coins
+  fast-track — buyable on first sighting when the price is nonzero
+  (the $5K liquidity floor remains the real protection). Standard
+  lane keeps the 2-read rule.
 - Auto-buy only runs while the page is open and visible (known limit;
   a server-side watcher was offered 2026-12-14, not yet taken up).
 
