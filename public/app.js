@@ -535,10 +535,15 @@ function render(state) {
     rawLine.textContent = ""
   }
   $("trading-day").textContent = state.tradingDay || "—"
-  $("run-meta").textContent = state.ranToday
-    ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
-    : `Not run yet · next ${when(state.nextDayStart)}`
-  $("day-meta").textContent = state.ranToday ? "Today's buys are in the book." : "Waiting for today's run."
+  const picksOff = state.settings && state.settings.autoRun === false
+  $("run-meta").textContent = picksOff
+    ? `Listings only · next day ${when(state.nextDayStart)}`
+    : state.ranToday
+      ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
+      : `Not run yet · next ${when(state.nextDayStart)}`
+  $("day-meta").textContent = picksOff
+    ? "New listings buy themselves while this page is open — no daily run."
+    : state.ranToday ? "Today's buys are in the book." : "Waiting for today's run."
   const source = state.source || "Price feed"
   $("quote-meta").textContent = `${source}${state.stale ? " · cached" : ""} · ${ago(state.quotedAt)}`
   const warning = $("warning")

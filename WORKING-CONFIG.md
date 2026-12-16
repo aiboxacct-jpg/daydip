@@ -202,3 +202,11 @@ discipline as Kalshi.
   explicitly now that it defaults off).
 - Yardstick unchanged: judge the RATE on deployed money; the Dec 18
   review now judges a listings-only book.
+- Follow-up the same evening (Matt flagged the Trading Day card still
+  reading "Ran Dec 15, 9:23 AM PT · next Dec 16, 12:00 AM PT" on his
+  book): when autoRun is off, run-meta now reads "Listings only · next
+  day …" and day-meta "New listings buy themselves while this page is
+  open — no daily run." Client-only (public/app.js). His book's numbers
+  that prompted the question tied out: cash $49.46 + open $68.48 =
+  equity $117.94; realized +$17.95, no quarantine line, so no suspect
+  prints inside the headline.
