@@ -163,3 +163,15 @@ discipline as Kalshi.
   the +8% target and the −4% stop in both directions.
 - What to watch: whether ordinary days (no outlier print) finish green.
   That — not the QRL print — is the real test of "what's working."
+
+## Auto-buy status line (2026-12-15 evening, Matt's word)
+- The New listings auto-buy note now appends the book's live auto-buy
+  state, recomputed on every render: day cap spent ("All N of today's
+  auto-buys are in — it starts again tomorrow"), hourly pacing (with
+  the 4/hour count), waiting on cash (free cash vs the per-coin buy),
+  or watching ("X of N buys used today"). Before this, the listings
+  table showed filter-passers with Paper buy buttons even when the
+  book was full, which read as the engine ignoring good coins
+  (Matt's 8:04 PM PT screenshot: POPCAT/DMR/LIZ/GEN unpurchased —
+  his phone book had spent all 5 listing buys at 4:26 PM).
+  Client-only change (public/app.js); no engine/settings change.

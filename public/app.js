@@ -661,8 +661,26 @@ function renderListings() {
     const freshNote = settings.newListingFreshCatch
       ? ` Fresh catch on: coins listed within ${settings.newListingFreshMaxAgeHours}h with at least $${Number(settings.newListingFreshMinLiquidityUsd).toLocaleString("en-US")} liquidity need no volume floor.`
       : ""
+    let statusNote = ""
+    if (settings.newListingAutoBuy) {
+      const ptFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" })
+      const todayKey = ptFormat.format(new Date())
+      const autoBuys = [...account.positions, ...account.trades].filter((entry) => entry.source === "new-listing-auto")
+      const boughtToday = autoBuys.filter((entry) => ptFormat.format(new Date(entry.openedAt)) === todayKey)
+      const hourAgo = Date.now() - 3_600_000
+      const boughtLastHour = autoBuys.filter((entry) => new Date(entry.openedAt).getTime() > hourAgo)
+      if (boughtToday.length >= settings.newListingAutoCount) {
+        statusNote = ` All ${settings.newListingAutoCount} of today's auto-buys are in — it starts again tomorrow.`
+      } else if (boughtLastHour.length >= settings.newListingMaxPerHour) {
+        statusNote = ` Pacing: ${boughtLastHour.length} buys in the last hour (max ${settings.newListingMaxPerHour} per hour) — the next slot opens as the oldest of those passes the one-hour mark.`
+      } else if (account.cash < settings.newListingBuyUsd) {
+        statusNote = ` Waiting on cash: ${money(account.cash)} free, and each buy needs $${amount}. A sell frees up room.`
+      } else {
+        statusNote = ` ${boughtToday.length} of ${settings.newListingAutoCount} buys used today — watching for the next coin that passes the filters.`
+      }
+    }
     autoNote.textContent = settings.newListingAutoBuy
-      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, max ${settings.newListingMaxPerHour} per hour, while this page is open.${freshNote}`
+      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, max ${settings.newListingMaxPerHour} per hour, while this page is open.${freshNote}${statusNote}`
       : "Auto-buy is off. Paper buy still works on each row while this page is open."
   }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
