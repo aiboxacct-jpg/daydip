@@ -440,13 +440,13 @@ function renderScorecard(state) {
     }
     const big = document.createElement("div")
     big.className = `score-pct ${tone(trade.pnlUsd)}`
-    big.textContent = pct(trade.pnlPct)
+    big.textContent = `${pct(trade.pnlPct)} · ${signedMoney(trade.pnlUsd)}`
     const prices = document.createElement("div")
     prices.className = "score-line"
     prices.textContent = `In $${px(trade.entryPrice)} → Out $${px(trade.exitPrice)}`
     const amounts = document.createElement("div")
     amounts.className = "score-line"
-    amounts.textContent = `Bought ${money(trade.costUsd)} → Sold ${money(trade.proceedsUsd)} · ${signedMoney(trade.pnlUsd)}`
+    amounts.textContent = `Bought ${money(trade.costUsd)} → Sold ${money(trade.proceedsUsd)}`
     const meta = document.createElement("p")
     meta.className = "meta"
     meta.textContent = `${REASONS[trade.reason] || trade.reason} · Bought ${when(trade.openedAt)} · Sold ${when(trade.closedAt)}`
