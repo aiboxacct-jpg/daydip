@@ -89,6 +89,20 @@ discipline as Kalshi.
 - **$100-book sizing (version 8, same day): $10 per coin, max 5/day,
   4/hour, fresh floor $5,000** — listings max exposure $50/day, sized
   to share the $100 book with the $50/day picks.
+- **Day-cap refill (2026-12-16, Matt's word: "we need to refill if we
+  sell them"):** the daily auto-buy cap counts NET slots in use —
+  used = gross auto-buys today − those already closed — so a same-day
+  sell frees its slot back up. `newListingBoughtIds` still records
+  gross buys. Rolling-hour pacing is unchanged: a bought-then-sold
+  coin still counts against the 4/hour pace.
+- **Filter controls removed from the page (2026-12-16, Matt's word:
+  "remove the filter area we don't need that"):** the New listings
+  card no longer shows the filter/settings fields (liquidity, volume,
+  age, buy size, per-day, per-hour, fresh-catch knobs) or the fresh
+  catch explainer paragraph. Display only — the book keeps running on
+  the server-side settings ($50K liquidity / $10K volume / 7d, $10 per
+  buy, 10/day, 4/hour, fresh catch 2h / $5K); the status note, meta
+  line, Refresh button, and table are unchanged.
 - **Entry-guard fix 2026-12-15 at Matt's word (WT500 miss):** the
   2-consecutive-reads confirmation reset whenever a coin blipped out
   of the churning 80-coin feed window, so the freshest coins could

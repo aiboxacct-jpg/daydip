@@ -205,6 +205,13 @@ export function autoBuyNewListings(
   if (!state.settings.newListingAutoBuy) return { state, bought: [] }
   const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
   const already = state.newListingDay === day ? state.newListingBoughtIds : []
+  // Day-cap usage is NET (Matt, 2026-12-16: "we need to refill if we sell
+  // them"): a same-day auto-buy that has already closed frees its slot.
+  // newListingBoughtIds keeps recording gross buys; a listing can only
+  // ever be bought once (seenListingIds), so a trade whose coinId is in
+  // today's bought ids is that position's close.
+  const alreadyIds = new Set(already)
+  const closedToday = state.trades.filter((t) => alreadyIds.has(t.coinId)).length
   // Pacing: at most newListingMaxPerHour auto-buys in any rolling 60 minutes,
   // so the daily cap spreads across the day instead of burning on the first
   // tick. Recent buys are counted from open auto positions plus listing
@@ -215,7 +222,7 @@ export function autoBuyNewListings(
     state.positions.filter((p) => p.source === "new-listing-auto" && Date.parse(p.openedAt) > hourAgo).length +
     state.trades.filter((t) => seenIds.has(t.coinId) && Date.parse(t.openedAt) > hourAgo).length
   const hourRoom = state.settings.newListingMaxPerHour - recentBuys
-  const room = Math.min(state.settings.newListingAutoCount - already.length, hourRoom)
+  const room = Math.min(state.settings.newListingAutoCount - (already.length - closedToday), hourRoom)
   if (room <= 0) return { state: { ...state, newListingDay: day, newListingBoughtIds: already }, bought: [] }
   let next = state
   const bought: string[] = []

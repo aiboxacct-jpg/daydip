@@ -13,7 +13,6 @@ const REASONS = {
 }
 
 let settingsDirty = false
-let listingDirty = false
 let lastState = null
 let lastListings = []
 let listingNote = "Waiting for newly listed pools."
@@ -638,25 +637,10 @@ function compactUsd(value) {
   return money(value)
 }
 
-function fillListingSettings(settings) {
-  if (listingDirty) return
-  $("listing-liquidity").value = settings.newListingMinLiquidityUsd
-  $("listing-volume").value = settings.newListingMinVolume24hUsd
-  $("listing-age").value = settings.newListingMaxAgeDays
-  $("listing-buy").value = settings.newListingBuyUsd
-  $("listing-auto").checked = settings.newListingAutoBuy
-  $("listing-count").value = settings.newListingAutoCount
-  if ($("listing-per-hour")) $("listing-per-hour").value = settings.newListingMaxPerHour
-  if ($("listing-fresh")) $("listing-fresh").checked = settings.newListingFreshCatch
-  if ($("listing-fresh-age")) $("listing-fresh-age").value = settings.newListingFreshMaxAgeHours
-  if ($("listing-fresh-liquidity")) $("listing-fresh-liquidity").value = settings.newListingFreshMinLiquidityUsd
-}
-
 function renderListings() {
   const body = $("listing-body")
   const meta = $("listing-meta")
   if (!body || !meta || !account) return
-  fillListingSettings(account.settings)
   const autoNote = $("listing-auto-note")
   if (autoNote) {
     const settings = account.settings
@@ -670,16 +654,18 @@ function renderListings() {
       const todayKey = ptFormat.format(new Date())
       const autoBuys = [...account.positions, ...account.trades].filter((entry) => entry.source === "new-listing-auto")
       const boughtToday = autoBuys.filter((entry) => ptFormat.format(new Date(entry.openedAt)) === todayKey)
+      const closedToday = account.trades.filter((entry) => entry.source === "new-listing-auto" && ptFormat.format(new Date(entry.openedAt)) === todayKey)
+      const usedToday = boughtToday.length - closedToday.length
       const hourAgo = Date.now() - 3_600_000
       const boughtLastHour = autoBuys.filter((entry) => new Date(entry.openedAt).getTime() > hourAgo)
-      if (boughtToday.length >= settings.newListingAutoCount) {
-        statusNote = ` All ${settings.newListingAutoCount} of today's auto-buys are in — it starts again tomorrow.`
+      if (usedToday >= settings.newListingAutoCount) {
+        statusNote = ` All ${settings.newListingAutoCount} of today's slots are in use — each sell frees one back up.`
       } else if (boughtLastHour.length >= settings.newListingMaxPerHour) {
         statusNote = ` Pacing: ${boughtLastHour.length} buys in the last hour (max ${settings.newListingMaxPerHour} per hour) — the next slot opens as the oldest of those passes the one-hour mark.`
       } else if (account.cash < settings.newListingBuyUsd) {
         statusNote = ` Waiting on cash: ${money(account.cash)} free, and each buy needs $${amount}. A sell frees up room.`
       } else {
-        statusNote = ` ${boughtToday.length} of ${settings.newListingAutoCount} buys used today — watching for the next coin that passes the filters.`
+        statusNote = ` ${usedToday} of ${settings.newListingAutoCount} slots in use today (sells refill them) — watching for the next coin that passes the filters.`
       }
     }
     autoNote.textContent = settings.newListingAutoBuy
@@ -917,7 +903,6 @@ $("reset").addEventListener("click", () => {
     try {
       const payload = await sendIntent({ type: "reset" })
       settingsDirty = false
-      listingDirty = false
       setMessage(payload.message || "Paper account reset.")
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The reset didn't happen.", true)
@@ -927,46 +912,6 @@ $("reset").addEventListener("click", () => {
     }
   })
 })
-
-async function commitListingSettings() {
-  if (!account) return
-  const patch = {
-    newListingMinLiquidityUsd: Number($("listing-liquidity").value),
-    newListingMinVolume24hUsd: Number($("listing-volume").value),
-    newListingMaxAgeDays: Number($("listing-age").value),
-    newListingBuyUsd: Number($("listing-buy").value),
-    newListingAutoBuy: $("listing-auto").checked,
-    newListingAutoCount: Number($("listing-count").value),
-    newListingMaxPerHour: $("listing-per-hour") ? Number($("listing-per-hour").value) : account.settings.newListingMaxPerHour,
-    newListingFreshCatch: $("listing-fresh") ? $("listing-fresh").checked : account.settings.newListingFreshCatch,
-    newListingFreshMaxAgeHours: $("listing-fresh-age") ? Number($("listing-fresh-age").value) : account.settings.newListingFreshMaxAgeHours,
-    newListingFreshMinLiquidityUsd: $("listing-fresh-liquidity") ? Number($("listing-fresh-liquidity").value) : account.settings.newListingFreshMinLiquidityUsd,
-  }
-  const updated = updateSettings(account.settings, patch)
-  if (!updated.settings) {
-    setMessage(updated.error || "Invalid new-listing settings.", true)
-    return
-  }
-  try {
-    await sendIntent({ type: "settings", patch })
-    listingDirty = false
-  } catch (error) {
-    setMessage(error instanceof Error ? error.message : "Listing settings didn't save.", true)
-  } finally {
-    showAccount()
-  }
-}
-
-for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing-buy", "listing-count", "listing-per-hour", "listing-fresh-age", "listing-fresh-liquidity"]) {
-  const el = $(id)
-  if (!el) continue
-  el.addEventListener("input", () => {
-    listingDirty = true
-  })
-  el.addEventListener("change", () => commitListingSettings())
-}
-$("listing-auto").addEventListener("change", () => commitListingSettings())
-if ($("listing-fresh")) $("listing-fresh").addEventListener("change", () => commitListingSettings())
 
 $("picks-body").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sell]")
