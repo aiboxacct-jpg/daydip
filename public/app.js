@@ -1,19 +1,7 @@
-import { present } from "/lib/view.js"
 import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
-import { coinsFromListings, filterListings, passesFreshLane } from "/lib/listings.js"
-import { autoBuyNewListings, buyNewListing, noteListingMarks, sellPosition } from "/lib/paper.js"
+import { filterListings, passesFreshLane } from "/lib/listings.js"
 import { auditTrades, isSuspectPrint, summarizeTrades, tradeLane } from "/lib/scorecard.js"
-import { PaperOrderRouter } from "/lib/exchange/router.js"
-import {
-  STORAGE_KEY,
-  accountFromStorage,
-  applySnapshot,
-  describeTick,
-  noteFeedError,
-  resetStoredAccount,
-  snapshotFromPayload,
-} from "/lib/clientAccount.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -30,26 +18,58 @@ let lastState = null
 let lastListings = []
 let listingNote = "Waiting for newly listed pools."
 let busy = false
-const paperRouter = new PaperOrderRouter()
-const newId = () => crypto.randomUUID()
-let account = loadAccount()
+// The book lives on the DayDip runner now (a Cloudflare Worker that
+// ticks every minute, page open or not). This page is a viewer: it
+// polls the book and sends buy/sell/settings/reset intents, which the
+// runner applies as the book's only writer.
+const RUNNER = "https://daydip-runner.aiboxacct.workers.dev"
+let account = null
+let serverView = null
 let chain = Promise.resolve()
 
-function loadAccount() {
-  try {
-    return accountFromStorage(localStorage.getItem(STORAGE_KEY))
-  } catch {
-    return accountFromStorage(null)
+function applyBookPayload(payload) {
+  if (payload && payload.state && payload.view) {
+    account = payload.state
+    serverView = payload.view
   }
 }
 
-function saveAccount(next) {
-  account = next
+async function fetchBook() {
+  const response = await fetch(`${RUNNER}/book`, { headers: { accept: "application/json" } })
+  if (!response.ok) throw new Error("Couldn't reach the DayDip book.")
+  applyBookPayload(await response.json())
+}
+
+function storedBookKey() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+    return localStorage.getItem("daydip-key") || ""
   } catch {
-    setMessage("This browser blocked saving the paper account.", true)
+    return ""
   }
+}
+
+async function sendIntent(body) {
+  const attempt = (key) =>
+    fetch(`${RUNNER}/intent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-daydip-key": key },
+      body: JSON.stringify(body),
+    })
+  let response = await attempt(storedBookKey())
+  if (response.status === 401) {
+    const entered = window.prompt("Enter the DayDip book key to make changes (Everest posted it in the DayDip chat):")
+    if (!entered) throw new Error("That needs the book key.")
+    try {
+      localStorage.setItem("daydip-key", entered.trim())
+    } catch {
+      // the key just won't persist in this browser
+    }
+    response = await attempt(entered.trim())
+  }
+  const payload = await response.json().catch(() => null)
+  if (!response.ok) throw new Error((payload && payload.error) || "The book didn't take that.")
+  applyBookPayload(payload)
+  return payload
 }
 
 function enqueue(fn) {
@@ -234,9 +254,6 @@ function renderWatch(state) {
   }
 }
 
-function isPick(position) {
-  return position.source === "manual" || position.source === "new-listing-auto"
-}
 
 function holdingBadge(source) {
   if (source === "new-listing-auto") return "Auto · New"
@@ -542,7 +559,7 @@ function render(state) {
       ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
       : `Not run yet · next ${when(state.nextDayStart)}`
   $("day-meta").textContent = picksOff
-    ? "New listings buy themselves while this page is open — no daily run."
+    ? "New listings buy themselves around the clock — no daily run."
     : state.ranToday ? "Today's buys are in the book." : "Waiting for today's run."
   const source = state.source || "Price feed"
   $("quote-meta").textContent = `${source}${state.stale ? " · cached" : ""} · ${ago(state.quotedAt)}`
@@ -582,13 +599,13 @@ function paintNextBuy() {
   const delay = next.getTime() - Date.now()
   if (delay > 0 && delay < 48 * 60 * 60 * 1000) {
     nextBuyTimer = window.setTimeout(() => {
-      enqueue(() => tick({ announce: true }))
+      enqueue(() => refreshBook({ announce: true }))
     }, delay + 500)
   }
 }
 
 function showAccount() {
-  render(present(account))
+  if (serverView) render(serverView)
 }
 
 function listingFilters(settings) {
@@ -602,28 +619,7 @@ function listingFilters(settings) {
   }
 }
 
-function asBuys(listings) {
-  return listings.map((listing) => ({
-    coinId: listing.id,
-    symbol: listing.symbol,
-    name: listing.name,
-    price: listing.price,
-    chain: listing.chain,
-    exchange: listing.exchange,
-  }))
-}
 
-async function fetchHeldQuotes(ids) {
-  if (!ids.length) return []
-  try {
-    const response = await fetch(`/api/quotes?ids=${encodeURIComponent(ids.join(","))}`, { headers: { accept: "application/json" } })
-    const payload = await response.json()
-    if (!response.ok || !Array.isArray(payload.quotes)) return []
-    return payload.quotes.filter((quote) => quote && typeof quote.id === "string" && typeof quote.price === "number" && quote.price > 0)
-  } catch {
-    return []
-  }
-}
 
 function listedAge(iso) {
   const ms = Date.now() - Date.parse(iso)
@@ -687,8 +683,8 @@ function renderListings() {
       }
     }
     autoNote.textContent = settings.newListingAutoBuy
-      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, max ${settings.newListingMaxPerHour} per hour, while this page is open.${freshNote}${statusNote}`
-      : "Auto-buy is off. Paper buy still works on each row while this page is open."
+      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, max ${settings.newListingMaxPerHour} per hour, around the clock.${freshNote}${statusNote}`
+      : "Auto-buy is off. Paper buy still works on each row."
   }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
   meta.textContent = rows.length
@@ -750,9 +746,6 @@ function renderListings() {
   }
 }
 
-let listingReadCounts = new Map()
-let confirmedListingIds = new Set()
-
 async function fetchListings() {
   try {
     const response = await fetch("/api/new", { headers: { accept: "application/json" } })
@@ -764,16 +757,6 @@ async function fetchListings() {
     }
     if (!response.ok) throw new Error(payload && typeof payload.error === "string" ? payload.error : "Couldn't load new listings.")
     lastListings = Array.isArray(payload.listings) ? payload.listings : []
-    // Entry guard: a coin is confirmed once it has shown a real
-    // (nonzero) price on 2 feed reads. Confirmation is sticky for the
-    // session — the listings window churns, and a coin that blips out
-    // for one read must not lose its confirmation and start over.
-    const currentIds = new Set(lastListings.filter((listing) => listing.price > 0).map((listing) => listing.id))
-    for (const id of currentIds) {
-      const reads = (listingReadCounts.get(id) ?? 0) + 1
-      listingReadCounts.set(id, reads)
-      if (reads >= 2) confirmedListingIds.add(id)
-    }
     const source = payload.source || "New listings"
     listingNote = `${source}${payload.stale ? " · cached" : ""} · ${ago(payload.fetchedAt)}`
     if (payload.warning) listingNote = `${payload.warning} ${listingNote}`
@@ -808,10 +791,10 @@ function stampListingsUpdated() {
 function requestListingsRefresh(extra = {}) {
   if (listingsInFlight || listingsQueued) return
   listingsQueued = true
-  enqueue(() => tick({ announce: false, listings: true, ...extra }))
+  enqueue(() => refreshBook({ announce: false, listings: true, ...extra }))
 }
 
-async function tick(options = {}) {
+async function refreshBook(options = {}) {
   const announce = options.announce === true
   const refreshListings = options.listings !== false
   if (refreshListings) {
@@ -823,77 +806,15 @@ async function tick(options = {}) {
     listingsInFlight = true
     setListingRefreshUi(true)
   }
-  const before = account
   let listingsOk = false
   try {
     if (refreshListings) listingsOk = await fetchListings()
-    const response = await fetch("/api/market", { headers: { accept: "application/json" } })
-    let payload = null
-    try {
-      payload = await response.json()
-    } catch {
-      payload = null
-    }
-    if (!response.ok) {
-      const message = payload && typeof payload.error === "string" ? payload.error : "Couldn't reach the price feed."
-      throw new Error(message)
-    }
-    const snapshot = snapshotFromPayload(payload)
-    const heldIds = before.positions.filter(isPick).map((position) => position.coinId)
-    const listedIds = new Set(lastListings.map((listing) => listing.id))
-    const quotes = await fetchHeldQuotes(heldIds.filter((id) => !listedIds.has(id)))
-    const extras = [
-      ...coinsFromListings(lastListings),
-      ...quotes.map((quote) => ({
-        coinId: quote.id,
-        symbol: quote.id,
-        name: quote.id,
-        price: quote.price,
-        marketCap: 0,
-        change24hPct: 0,
-        avg7d: quote.price,
-        historyPoints: 1,
-      })),
-    ]
-    if (extras.length) snapshot.coins = [...snapshot.coins, ...extras]
-    const freshIds = new Set([
-      ...lastListings.filter((listing) => listing.price > 0).map((listing) => listing.id),
-      ...quotes.map((quote) => quote.id),
-    ])
-    let outcome = applySnapshot(before, snapshot, new Date(), {
-      forceRun: options.forceRun === true,
-    })
-    outcome = { ...outcome, state: noteListingMarks(outcome.state, freshIds) }
-    let auto = { bought: [] }
-    if (refreshListings) {
-      const filters = listingFilters(outcome.state.settings)
-      const filtered = filterListings(lastListings, filters, new Date())
-      // Fresh-lane fast-track: a just-listed coin passing the fresh lane
-      // already shows a real price and real liquidity, so it may be
-      // bought on first sighting instead of waiting out the guard.
-      const eligibleIds = new Set(confirmedListingIds)
-      for (const listing of filtered) {
-        if (listing.price > 0 && passesFreshLane(listing, filters, new Date())) eligibleIds.add(listing.id)
-      }
-      auto = autoBuyNewListings(outcome.state, asBuys(filtered), new Date(), newId, paperRouter, eligibleIds)
-      outcome = { state: auto.state, run: outcome.run }
-    }
-    saveAccount(outcome.state)
-    const autoText = auto.bought.length
-      ? `Paper bought ${auto.bought.length} new listing${auto.bought.length === 1 ? "" : "s"}: ${auto.bought.join(", ")}.`
-      : ""
-    const text = describeTick(before, outcome, { announceRun: announce })
-    if (autoText && text) setMessage(`${autoText} ${text}`, outcome.run?.ok === false)
-    else if (autoText) setMessage(autoText)
-    else if (text) setMessage(text, outcome.run?.ok === false)
-    else if (announce && outcome.state.lastWarning) setMessage(outcome.state.lastWarning, true)
-    else if (announce) setMessage("")
-    else if (!outcome.state.lastWarning && $("message").classList.contains("bad")) setMessage("")
+    await fetchBook()
     showAccount()
     if (refreshListings && listingsOk) stampListingsUpdated()
+    if (announce) setMessage("")
   } catch (error) {
-    const warning = error instanceof Error && error.message ? error.message : "Couldn't reach the price feed."
-    saveAccount(noteFeedError(before, warning))
+    const warning = error instanceof Error && error.message ? error.message : "Couldn't reach the DayDip book."
     setMessage(warning, true)
     showAccount()
   } finally {
@@ -923,7 +844,11 @@ $("settings").addEventListener("submit", (event) => {
     setMessage("Day start must be HH:MM in Pacific time, like 00:00.", true)
     return
   }
-  const updated = updateSettings(account.settings, {
+  if (!account) {
+    setMessage("The book is still loading — give it a second and try again.", true)
+    return
+  }
+  const patch = {
     watchlistSize: Number(form.watchlistSize.value),
     pickCount: Number(form.pickCount.value),
     dollarsPerDay: Number(form.dollarsPerDay.value),
@@ -934,19 +859,20 @@ $("settings").addEventListener("submit", (event) => {
     autoRun: form.autoRun.checked,
     endOfDaySell: form.endOfDaySell.checked,
     startingBalance: Number(form.startingBalance.value),
-  })
+  }
+  const updated = updateSettings(account.settings, patch)
   if (!updated.settings) {
     setMessage(updated.error || "Invalid settings.", true)
     return
   }
   enqueue(async () => {
     busy = true
-    settingsDirty = false
-    saveAccount({ ...account, settings: updated.settings })
-    setMessage("Settings saved.")
-    showAccount()
     try {
-      await tick({ announce: true })
+      const payload = await sendIntent({ type: "settings", patch })
+      settingsDirty = false
+      setMessage(payload.message || "Settings saved.")
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Settings didn't save.", true)
     } finally {
       busy = false
       showAccount()
@@ -959,7 +885,10 @@ $("run").addEventListener("click", () => {
     busy = true
     showAccount()
     try {
-      await tick({ forceRun: true, announce: true })
+      const payload = await sendIntent({ type: "run-picks" })
+      setMessage(payload.message || "Daily picks run.")
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The picks run didn't happen.", true)
     } finally {
       busy = false
       showAccount()
@@ -972,7 +901,7 @@ $("refresh").addEventListener("click", () => {
     busy = true
     $("refresh").disabled = true
     try {
-      await tick({ announce: true })
+      await refreshBook({ announce: true })
     } finally {
       busy = false
       $("refresh").disabled = false
@@ -985,13 +914,13 @@ $("reset").addEventListener("click", () => {
   if (!window.confirm("Reset the paper account? Open positions and trade history will be cleared.")) return
   enqueue(async () => {
     busy = true
-    settingsDirty = false
-    listingDirty = false
-    saveAccount(resetStoredAccount(account, new Date()))
-    setMessage("Paper account reset.")
-    showAccount()
     try {
-      await tick({ announce: true })
+      const payload = await sendIntent({ type: "reset" })
+      settingsDirty = false
+      listingDirty = false
+      setMessage(payload.message || "Paper account reset.")
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The reset didn't happen.", true)
     } finally {
       busy = false
       showAccount()
@@ -999,8 +928,9 @@ $("reset").addEventListener("click", () => {
   })
 })
 
-function commitListingSettings() {
-  const updated = updateSettings(account.settings, {
+async function commitListingSettings() {
+  if (!account) return
+  const patch = {
     newListingMinLiquidityUsd: Number($("listing-liquidity").value),
     newListingMinVolume24hUsd: Number($("listing-volume").value),
     newListingMaxAgeDays: Number($("listing-age").value),
@@ -1011,14 +941,20 @@ function commitListingSettings() {
     newListingFreshCatch: $("listing-fresh") ? $("listing-fresh").checked : account.settings.newListingFreshCatch,
     newListingFreshMaxAgeHours: $("listing-fresh-age") ? Number($("listing-fresh-age").value) : account.settings.newListingFreshMaxAgeHours,
     newListingFreshMinLiquidityUsd: $("listing-fresh-liquidity") ? Number($("listing-fresh-liquidity").value) : account.settings.newListingFreshMinLiquidityUsd,
-  })
+  }
+  const updated = updateSettings(account.settings, patch)
   if (!updated.settings) {
     setMessage(updated.error || "Invalid new-listing settings.", true)
     return
   }
-  listingDirty = false
-  saveAccount({ ...account, settings: updated.settings })
-  showAccount()
+  try {
+    await sendIntent({ type: "settings", patch })
+    listingDirty = false
+  } catch (error) {
+    setMessage(error instanceof Error ? error.message : "Listing settings didn't save.", true)
+  } finally {
+    showAccount()
+  }
 }
 
 for (const id of ["listing-liquidity", "listing-volume", "listing-age", "listing-buy", "listing-count", "listing-per-hour", "listing-fresh-age", "listing-fresh-liquidity"]) {
@@ -1035,10 +971,11 @@ if ($("listing-fresh")) $("listing-fresh").addEventListener("change", () => comm
 $("picks-body").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sell]")
   if (!button || button.disabled) return
-  const result = sellPosition(account, button.dataset.sell, new Date(), newId, paperRouter)
-  if (result.sold) saveAccount(result.state)
-  setMessage(result.message, !result.sold)
-  showAccount()
+  button.disabled = true
+  sendIntent({ type: "sell", positionId: button.dataset.sell })
+    .then((payload) => setMessage(payload.message || "Sold."))
+    .catch((error) => setMessage(error instanceof Error ? error.message : "The sale didn't happen.", true))
+    .finally(() => showAccount())
 })
 
 $("listing-body").addEventListener("click", (event) => {
@@ -1046,27 +983,23 @@ $("listing-body").addEventListener("click", (event) => {
   if (!button || button.disabled) return
   const listing = lastListings.find((row) => row.id === button.dataset.buy)
   if (!listing) return
-  const result = buyNewListing(account, {
-    coinId: listing.id,
-    symbol: listing.symbol,
-    name: listing.name,
-    price: listing.price,
-    chain: listing.chain,
-    exchange: listing.exchange,
-    source: "manual",
-  }, account.settings.newListingBuyUsd, new Date(), newId, paperRouter)
-  if (result.bought) saveAccount(result.state)
-  setMessage(result.message, !result.bought)
-  showAccount()
+  button.disabled = true
+  sendIntent({
+    type: "buy",
+    listing: {
+      id: listing.id,
+      symbol: listing.symbol,
+      name: listing.name,
+      price: listing.price,
+      chain: listing.chain,
+      exchange: listing.exchange,
+    },
+  })
+    .then((payload) => setMessage(payload.message || "Bought."))
+    .catch((error) => setMessage(error instanceof Error ? error.message : "The buy didn't happen.", true))
+    .finally(() => showAccount())
 })
 
-window.addEventListener("storage", (event) => {
-  if (event.key !== STORAGE_KEY) return
-  account = accountFromStorage(event.newValue)
-  settingsDirty = false
-  listingDirty = false
-  showAccount()
-})
 
 window.addEventListener("resize", () => {
   if (lastState) drawChart(lastState)
@@ -1082,10 +1015,10 @@ window.addEventListener("pageshow", (event) => {
 
 tickClock()
 setInterval(tickClock, 1000)
-if (account.lastQuoteAt || account.positions.length || account.trades.length) showAccount()
-requestListingsRefresh({ announce: true })
+setMessage("Loading the server book…")
+enqueue(() => refreshBook({ announce: true }))
 setInterval(() => {
-  if (document.visibilityState === "visible") enqueue(() => tick({ announce: false, listings: false }))
+  if (document.visibilityState === "visible") enqueue(() => refreshBook({ announce: false, listings: false }))
 }, 20_000)
 setInterval(() => {
   if (document.visibilityState === "visible") requestListingsRefresh()
