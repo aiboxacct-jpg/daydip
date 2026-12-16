@@ -1,4 +1,5 @@
-import { isSuspectPrint, quarantinedTotal } from "./scorecard.ts"
+import { isSuspectPrint, quarantinedTotal, rideLaneSummary } from "./scorecard.ts"
+import type { RideLaneSummary } from "./scorecard.ts"
 import type { AppState, ClosedTrade, Position, RankedCoin, Settings } from "./types.ts"
 import { describeTradingClock, strategySummary } from "./strategyText.ts"
 
@@ -30,6 +31,8 @@ export interface Dashboard {
   quarantinedUsd: number
   suspectCount: number
   realizedPnl: number
+  /** Ride-lane totals: riders banked vs. what the flat +8% line would have paid. */
+  rideLane: RideLaneSummary
   unrealizedPnl: number
   totalPnl: number
   totalPnlPct: number
@@ -82,6 +85,7 @@ export function present(state: AppState, now = new Date()): Dashboard {
     quarantinedUsd,
     suspectCount,
     realizedPnl,
+    rideLane: rideLaneSummary(state.trades),
     unrealizedPnl,
     totalPnl,
     totalPnlPct: state.baseline ? (totalPnl / state.baseline) * 100 : 0,

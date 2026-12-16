@@ -36,6 +36,36 @@ export function auditTrades(trades: readonly ClosedTrade[]): TradeAudit {
   return { flagged, clean: summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade))) }
 }
 
+export interface RideLaneSummary {
+  /** Closed trades that rode past their take-profit line. */
+  count: number
+  /** What the riders actually banked, summed. */
+  totalPnlUsd: number
+  /** What those same trades would have banked at the flat +8% line (cost × 8%). */
+  flatLineUsd: number
+  /** Highest peak gain over entry among riders; null when there are none. */
+  bestPeakPct: number | null
+}
+
+/** The flat take-profit line, as a fraction of cost. A rider is judged against banking this instead. */
+export const FLAT_TAKE_PROFIT_FRACTION = 0.08
+
+/** Ride-lane totals: did letting winners run beat the flat +8% line? */
+export function rideLaneSummary(trades: readonly ClosedTrade[]): RideLaneSummary {
+  const riders = trades.filter((trade) => trade.ride === true)
+  let bestPeakPct: number | null = null
+  for (const trade of riders) {
+    const peak = trade.peakPct ?? 0
+    if (bestPeakPct === null || peak > bestPeakPct) bestPeakPct = peak
+  }
+  return {
+    count: riders.length,
+    totalPnlUsd: roundMoney(riders.reduce((sum, trade) => sum + trade.pnlUsd, 0)),
+    flatLineUsd: roundMoney(riders.reduce((sum, trade) => sum + trade.costUsd * FLAT_TAKE_PROFIT_FRACTION, 0)),
+    bestPeakPct: bestPeakPct === null ? null : roundMoney(bestPeakPct),
+  }
+}
+
 export interface ScorecardSummary {
   count: number
   wins: number

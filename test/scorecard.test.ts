@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { auditTrades, isSuspectPrint, summarizeTrades, tradeLane } from "../src/scorecard.ts"
+import { auditTrades, isSuspectPrint, rideLaneSummary, summarizeTrades, tradeLane } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -84,6 +84,50 @@ describe("scorecard summary", () => {
     assert.equal(audit.clean.wins, 1)
     assert.equal(audit.clean.losses, 1)
     assert.equal(audit.clean.totalPnlUsd, 26.62)
+  })
+
+  it("ride lane totals are zero with no riders", () => {
+    const empty = rideLaneSummary([])
+    assert.equal(empty.count, 0)
+    assert.equal(empty.totalPnlUsd, 0)
+    assert.equal(empty.flatLineUsd, 0)
+    assert.equal(empty.bestPeakPct, null)
+    // Non-rider trades never count, however big they ran.
+    const flat = rideLaneSummary([trade({ symbol: "ADA", pnlUsd: 34.8, pnlPct: 174 })])
+    assert.equal(flat.count, 0)
+    assert.equal(flat.totalPnlUsd, 0)
+    assert.equal(flat.bestPeakPct, null)
+  })
+
+  it("ride lane totals a single rider against the flat line", () => {
+    const one = trade({ symbol: "ONE", ride: true, costUsd: 10, pnlUsd: 9.99, pnlPct: 99.9, peakPct: 122.17 })
+    const summary = rideLaneSummary([one])
+    assert.equal(summary.count, 1)
+    assert.equal(summary.totalPnlUsd, 9.99)
+    assert.equal(summary.flatLineUsd, 0.8)
+    assert.equal(summary.bestPeakPct, 122.17)
+  })
+
+  it("ride lane totals mix a runner and a fizzle, flat line charged on each", () => {
+    const runner = trade({ symbol: "ONE", ride: true, costUsd: 10, pnlUsd: 9.99, pnlPct: 99.9, peakPct: 122.17 })
+    // A fizzled rider banks the +4% floor: it lost money against the flat line, and the totals must say so.
+    const fizzle = trade({ symbol: "MEH", ride: true, costUsd: 10, pnlUsd: 0.4, pnlPct: 4, peakPct: 9.5 })
+    const summary = rideLaneSummary([runner, fizzle])
+    assert.equal(summary.count, 2)
+    assert.equal(summary.totalPnlUsd, 10.39)
+    assert.equal(summary.flatLineUsd, 1.6)
+    assert.equal(summary.bestPeakPct, 122.17)
+  })
+
+  it("ride lane totals can trail the flat line when every rider fizzles", () => {
+    const fizzleA = trade({ symbol: "MEH", ride: true, costUsd: 10, pnlUsd: 0.4, pnlPct: 4, peakPct: 9.5 })
+    const fizzleB = trade({ symbol: "BLAH", ride: true, costUsd: 10, pnlUsd: 0.4, pnlPct: 4, peakPct: 8.25 })
+    const summary = rideLaneSummary([fizzleA, fizzleB])
+    assert.equal(summary.count, 2)
+    assert.equal(summary.totalPnlUsd, 0.8)
+    assert.equal(summary.flatLineUsd, 1.6)
+    assert.ok(summary.totalPnlUsd < summary.flatLineUsd)
+    assert.equal(summary.bestPeakPct, 9.5)
   })
 
   it("carries the position source onto the closed trade", () => {

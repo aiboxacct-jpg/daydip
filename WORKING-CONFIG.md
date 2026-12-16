@@ -388,6 +388,12 @@ discipline as Kalshi.
   accounting sees an open position, as with any other).
 - **Site:** a riding holding shows a RIDING badge with its peak gain
   ("RIDING · peak +23.4%") in My holdings.
+- **Site total (2026-12-16, Matt's word — "keep track of what
+  works"):** the Scorecard carries a Ride lane total computed in
+  present() from closed ride trades: riders banked vs. what the same
+  trades would have banked at the flat +8% line (cost × 8%), with the
+  edge and the best peak. First rider: ONE, +$9.99 banked vs. +$0.80
+  flat, peak +122.17%.
 - Tests 80/80 (8 new in test/ride.test.ts: conversion on rising
   marks, plain line sale when not rising, peak tracking, trailing
   exit at the line, floor exit at +4%, stop superseded while riding,

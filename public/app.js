@@ -391,7 +391,33 @@ function renderTrades(state) {
   }
 }
 
+function renderRideLane(state) {
+  const el = $("ride-lane")
+  if (!el) return
+  const ride = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
+  el.replaceChildren()
+  const label = document.createElement("span")
+  label.className = "badge riding"
+  label.textContent = "Ride lane"
+  el.append(label)
+  if (!ride.count) {
+    const none = document.createElement("span")
+    none.className = "meta"
+    none.textContent = "No riders yet — when a winner runs past its take-profit line instead of selling, its result lands here."
+    el.append(none)
+    return
+  }
+  const banked = document.createElement("span")
+  banked.className = `banked ${tone(ride.totalPnlUsd)}`
+  banked.textContent = signedMoney(ride.totalPnlUsd)
+  const edge = ride.totalPnlUsd - ride.flatLineUsd
+  const rest = document.createElement("span")
+  rest.textContent = `banked on ${ride.count} rider${ride.count === 1 ? "" : "s"} · vs ${signedMoney(ride.flatLineUsd)} at the flat +8% line (${signedMoney(edge)} edge) · best peak ${ride.bestPeakPct == null ? "—" : pct(ride.bestPeakPct)}`
+  el.append(banked, rest)
+}
+
 function renderScorecard(state) {
+  renderRideLane(state)
   const wrap = $("score-cards")
   const summary = $("score-summary")
   const more = $("score-more")
