@@ -258,3 +258,21 @@ discipline as Kalshi.
   the server book (Cash $60.00 · Equity $100.00 · the four positions).
   Rollback = revert commit 78b5100 (books go back to per-browser
   localStorage; the runner keeps its own book in KV regardless).
+
+## Fill-at-line exits (2026-12-15 evening, Matt's word)
+- Trigger: the server book's first three take-profits filled at the
+  confirming print, not the line — ESLINT +134%, BABYACHI +80%,
+  MOTION +36% (total +$25.02 on $30) because fresh pools kept running
+  during the spike guard's 2-tick confirmation (~2 min at the runner's
+  60s cadence). Matt asked how to fix it; chose "Book exits at the
+  +8% / −4% lines" over keeping feed-price fills.
+- Rule (src/paper.ts applyRiskExits): once the 2-tick guard confirms,
+  a take-profit books at exactly takeProfitPrice and a stop-loss at
+  exactly stopLossPrice. Every TP win is now +8% of cost, every stop
+  −4% — the record judges the lane's hit rate, not gap luck in either
+  direction. End-of-day and manual sells have no line and still book
+  at market, so suspect prints can still arrive (and be quarantined)
+  through those paths. The three gapped closes above stand as booked
+  (no retroactive change); SATINU, still open at the switch, exits
+  under the new rule. Tests 70/70 (three fixtures updated to the line
+  prices; quarantine test rebuilt on a manual sell at a marked print).

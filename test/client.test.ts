@@ -125,13 +125,16 @@ describe("browser paper account", () => {
     const nextMorning = new Date("2026-12-15T08:10:00Z")
     const rolled = applySnapshot(armed.state, snap(nextMorning, [{ ...near, price: 120 }]), nextMorning, { id: ids() })
     assert.equal(rolled.state.trades[0].reason, "take_profit")
-    assert.equal(rolled.state.trades[0].pnlUsd, 40)
+    // Fill-at-line: price held at 120 (+20%) but the exit books at the
+    // take-profit price (108), so the win is exactly +8% of the $200 lot.
+    assert.equal(rolled.state.trades[0].exitPrice, 108)
+    assert.equal(rolled.state.trades[0].pnlUsd, 16)
     assert.equal(rolled.run?.reason, "filled")
     assert.equal(rolled.state.positions.length, 1)
     assert.equal(rolled.state.positions[0].tradingDay, "2026-12-15")
     const view = present(rolled.state, nextMorning)
-    assert.equal(view.realizedPnl, 40)
-    assert.equal(view.totalPnl, 40)
+    assert.equal(view.realizedPnl, 16)
+    assert.equal(view.totalPnl, 16)
     assert.match(describeTick(opened.state, rolled) ?? "", /Closed 1 position/)
   })
 

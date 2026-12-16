@@ -331,6 +331,12 @@ export function applyRiskExits(
   // 2 consecutive ticks. One-tick prints from thin pools (a momentary
   // +100,000% spike, or a gap to $0) no longer book fantasy fills in
   // either direction; real moves survive two ticks easily.
+  // Fill-at-line (Matt's word, 2026-12-15): once the guard confirms, a
+  // take-profit books at exactly the take-profit price and a stop-loss
+  // at exactly the stop price — never at the (possibly far-gapped)
+  // confirming print. The record then matches the stated +8%/−4%
+  // strategy instead of gap luck in either direction. End-of-day sells
+  // have no line and still book at the market price.
   const counters = new Map<string, { tp: number; sl: number; eod: number }>()
   const baseCounter = (position: Position) => ({
     tp: position.tpTicks ?? 0,
@@ -348,14 +354,14 @@ export function applyRiskExits(
     if (price <= current.stopLossPrice) {
       const sl = (current.slTicks ?? 0) + 1
       if (sl >= 2) {
-        next = closePosition(next, current, price, "stop_loss", now, id, router)
+        next = closePosition(next, current, current.stopLossPrice, "stop_loss", now, id, router)
       } else {
         counters.set(current.id, { ...baseCounter(current), tp: 0, sl })
       }
     } else if (price >= current.takeProfitPrice) {
       const tp = (current.tpTicks ?? 0) + 1
       if (tp >= 2) {
-        next = closePosition(next, current, price, "take_profit", now, id, router)
+        next = closePosition(next, current, current.takeProfitPrice, "take_profit", now, id, router)
       } else {
         counters.set(current.id, { ...baseCounter(current), tp, sl: 0 })
       }

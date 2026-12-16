@@ -3,7 +3,7 @@ import { describe, it } from "node:test"
 import { DEFAULT_SETTINGS } from "../src/defaults.ts"
 import { PaperOrderRouter, type OrderRouter } from "../src/exchange/router.ts"
 import { roundMoney, splitBudget } from "../src/money.ts"
-import { applyRiskExits, buyDaily, freshState, markedEquity, runTradingTick } from "../src/paper.ts"
+import { applyRiskExits, buyDaily, freshState, markedEquity, runTradingTick, sellPosition } from "../src/paper.ts"
 import { rankWatchlist } from "../src/rank.ts"
 import { updateSettings } from "../src/settings.ts"
 import { countdown, nextBuyLine, nextDayStart, tradingDayKey } from "../src/tradingDay.ts"
@@ -158,7 +158,7 @@ describe("exits and the daily tick", () => {
     return buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
   }
 
-  it("closes at take profit and stop loss once the price holds for two ticks", () => {
+  it("closes at take profit and stop loss once the price holds for two ticks, booked at the line", () => {
     const at = new Date("2026-12-14T15:00:00Z")
     const winnerOnce = applyRiskExits(opened(), new Map([["near", 120]]), at, ids(), router)
     assert.equal(winnerOnce.positions.length, 1)
@@ -166,15 +166,20 @@ describe("exits and the daily tick", () => {
     const winner = applyRiskExits(winnerOnce, new Map([["near", 120]]), at, ids(), router)
     assert.equal(winner.positions.length, 0)
     assert.equal(winner.trades[0].reason, "take_profit")
-    assert.equal(winner.trades[0].pnlUsd, 40)
-    assert.equal(winner.cash, 10040)
+    // Fill-at-line: the confirming print is 120 (+20%) but the exit books
+    // at the take-profit price itself (108), so the win is exactly +8%.
+    assert.equal(winner.trades[0].exitPrice, 108)
+    assert.equal(winner.trades[0].pnlUsd, 16)
+    assert.equal(winner.cash, 10016)
 
     const loserOnce = applyRiskExits(opened(), new Map([["near", 90]]), at, ids(), router)
     assert.equal(loserOnce.positions.length, 1)
     const loser = applyRiskExits(loserOnce, new Map([["near", 90]]), at, ids(), router)
     assert.equal(loser.trades[0].reason, "stop_loss")
-    assert.equal(loser.trades[0].pnlUsd, -20)
-    assert.equal(loser.cash, 9980)
+    // Same on the downside: the gap to 90 (-10%) books at the stop (96).
+    assert.equal(loser.trades[0].exitPrice, 96)
+    assert.equal(loser.trades[0].pnlUsd, -8)
+    assert.equal(loser.cash, 9992)
   })
 
   it("prefers the stop when price is through the stop", () => {
@@ -204,8 +209,12 @@ describe("exits and the daily tick", () => {
     const at = new Date("2026-12-14T15:00:00Z")
     const start = opened()
     const cashBefore = start.cash
-    const heldOnce = applyRiskExits(start, new Map([["near", 100000]]), at, ids(), router)
-    const closed = applyRiskExits(heldOnce, new Map([["near", 100000]]), at, ids(), router)
+    // Suspect prints now arrive through market-priced closes: a wild print
+    // marks the position, and a manual sell books at that marked price.
+    // (Take-profit/stop-loss exits book at their lines since 2026-12-15,
+    // so they can no longer produce a suspect print themselves.)
+    const marked = applyRiskExits(start, new Map([["near", 100000]]), at, ids(), router)
+    const closed = sellPosition(marked, marked.positions[0].id, at, ids(), router).state
     assert.equal(closed.trades.length, 1)
     assert.ok(closed.trades[0].pnlPct > 500)
     // The print money is parked, not spendable: cash only gets the stake back.
