@@ -227,7 +227,9 @@
             <h2>Settings</h2>
             <p class="meta">Saved in this browser. They apply on the next price check.</p>
           </div>
+          <button id="settings-toggle" type="button" class="ghost" aria-expanded="false">Show settings</button>
         </div>
+      <div id="settings-panel" hidden>
         <form id="settings">
           <label>Watchlist size
             <input name="watchlistSize" type="number" min="5" max="100" step="1" required />
@@ -265,6 +267,7 @@
             <button id="reset" type="button" class="danger">Reset paper account</button>
           </div>
         </form>
+      </div>
       </article>
 
     <article class="card">

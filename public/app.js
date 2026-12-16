@@ -1122,6 +1122,27 @@ picksToggle.addEventListener("click", () => {
   paintPicksToggle()
 })
 
+// Settings live behind a toggle the same way — collapsed by default;
+// the choice persists per browser.
+const settingsToggle = $("settings-toggle")
+const settingsPanel = $("settings-panel")
+if (settingsToggle && settingsPanel) {
+  const paintSettingsToggle = () => {
+    const open = !settingsPanel.hidden
+    settingsToggle.textContent = open ? "Hide settings" : "Show settings"
+    settingsToggle.setAttribute("aria-expanded", open ? "true" : "false")
+  }
+  try {
+    if (localStorage.getItem("daydip-settings-open") === "1") settingsPanel.hidden = false
+  } catch (e) {}
+  paintSettingsToggle()
+  settingsToggle.addEventListener("click", () => {
+    settingsPanel.hidden = !settingsPanel.hidden
+    try { localStorage.setItem("daydip-settings-open", settingsPanel.hidden ? "0" : "1") } catch (e) {}
+    paintSettingsToggle()
+  })
+}
+
 const themeToggle = $("theme-toggle")
 function paintThemeButton() {
   themeToggle.textContent = document.documentElement.dataset.theme === "light" ? "🌙 Dark" : "☀️ Light"

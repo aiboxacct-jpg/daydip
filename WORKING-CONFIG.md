@@ -175,3 +175,13 @@ discipline as Kalshi.
   (Matt's 8:04 PM PT screenshot: POPCAT/DMR/LIZ/GEN unpurchased —
   his phone book had spent all 5 listing buys at 4:26 PM).
   Client-only change (public/app.js); no engine/settings change.
+
+## Collapsible Settings + picks (2026-12-15 evening, Matt's word)
+- Settings card is now collapsible like the cheap-picks card: a
+  Show/Hide settings button in the card head, the form wrapped in a
+  panel that is hidden by default, choice persisted per browser
+  (localStorage daydip-settings-open). Cheap picks already had this
+  treatment (Manual buys toggle, daydip-picks-open, default closed);
+  Matt's home-computer screenshot showed the pre-toggle layout, i.e.
+  a stale cached build on that browser — a hard refresh brings the
+  current layout in. Client-only (index.html + app.js).
