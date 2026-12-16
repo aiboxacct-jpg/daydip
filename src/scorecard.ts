@@ -50,9 +50,10 @@ export interface RideLaneSummary {
 /** The flat take-profit line, as a fraction of cost. A rider is judged against banking this instead. */
 export const FLAT_TAKE_PROFIT_FRACTION = 0.08
 
-/** Ride-lane totals: did letting winners run beat the flat +8% line? */
+/** Ride-lane totals: did letting winners run beat the flat +8% line?
+ * Official record only: suspect prints are quarantined out, same as the headline numbers. */
 export function rideLaneSummary(trades: readonly ClosedTrade[]): RideLaneSummary {
-  const riders = trades.filter((trade) => trade.ride === true)
+  const riders = trades.filter((trade) => trade.ride === true && !isSuspectPrint(trade))
   let bestPeakPct: number | null = null
   for (const trade of riders) {
     const peak = trade.peakPct ?? 0

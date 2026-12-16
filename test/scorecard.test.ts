@@ -130,6 +130,34 @@ describe("scorecard summary", () => {
     assert.equal(summary.bestPeakPct, 9.5)
   })
 
+  it("ride lane totals exclude a suspect-print rider from every field", () => {
+    // ACHI-shaped: a rider whose closing print ran past +500% is quarantined, peak included.
+    const moon = trade({ symbol: "ACHI", ride: true, costUsd: 10, pnlUsd: 136.07, pnlPct: 1360.7, peakPct: 1523.04 })
+    const summary = rideLaneSummary([moon])
+    assert.equal(summary.count, 0)
+    assert.equal(summary.totalPnlUsd, 0)
+    assert.equal(summary.flatLineUsd, 0)
+    assert.equal(summary.bestPeakPct, null)
+    // The −99% bound excludes too.
+    const wiped = trade({ symbol: "GONE", ride: true, costUsd: 10, pnlUsd: -9.95, pnlPct: -99.5, peakPct: 121.5 })
+    const wipedSummary = rideLaneSummary([wiped])
+    assert.equal(wipedSummary.count, 0)
+    assert.equal(wipedSummary.bestPeakPct, null)
+  })
+
+  it("ride lane totals count only official riders in a mixed set", () => {
+    const one = trade({ symbol: "ONE", ride: true, costUsd: 10, pnlUsd: 9.99, pnlPct: 99.9, peakPct: 122.17 })
+    const knight = trade({ symbol: "KNIGHT", ride: true, costUsd: 10, pnlUsd: 6.7, pnlPct: 67, peakPct: 85.55 })
+    const brok = trade({ symbol: "BROK", ride: true, costUsd: 10, pnlUsd: 1.2, pnlPct: 12, peakPct: 24.44 })
+    const achi = trade({ symbol: "ACHI", ride: true, costUsd: 10, pnlUsd: 136.07, pnlPct: 1360.7, peakPct: 1523.04 })
+    const kys = trade({ symbol: "KYS", ride: true, costUsd: 10, pnlUsd: 153.78, pnlPct: 1537.8, peakPct: 1719.73 })
+    const summary = rideLaneSummary([one, knight, brok, achi, kys])
+    assert.equal(summary.count, 3)
+    assert.equal(summary.totalPnlUsd, 17.89)
+    assert.equal(summary.flatLineUsd, 2.4)
+    assert.equal(summary.bestPeakPct, 122.17)
+  })
+
   it("carries the position source onto the closed trade", () => {
     const coin = { coinId: "solana:TOKEN", symbol: "NEW", name: "New Coin", price: 2 }
     const bought = autoBuyNewListings(freshState(now), [coin], now, ids, router)

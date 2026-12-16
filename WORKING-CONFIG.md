@@ -394,6 +394,13 @@ discipline as Kalshi.
   trades would have banked at the flat +8% line (cost × 8%), with the
   edge and the best peak. First rider: ONE, +$9.99 banked vs. +$0.80
   flat, peak +122.17%.
+- **Quarantine fix (2026-12-16, Matt's word — the ACHI/KYS catch):**
+  the Ride lane total excludes quarantined (suspect-print) riders,
+  same as the headline record. At the catch it read 5 riders /
+  +$307.74 including ACHI (+$136.07, peak +1,523%) and KYS (+$153.78,
+  peak +1,719%), both already parked in quarantinedUsd; the official
+  total was 3 riders / +$17.89. Tests: 2 new in scorecard.test.ts
+  (suite 90/90).
 - Tests 80/80 (8 new in test/ride.test.ts: conversion on rising
   marks, plain line sale when not rising, peak tracking, trailing
   exit at the line, floor exit at +4%, stop superseded while riding,
