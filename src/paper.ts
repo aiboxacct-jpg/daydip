@@ -205,24 +205,20 @@ export function autoBuyNewListings(
   if (!state.settings.newListingAutoBuy) return { state, bought: [] }
   const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
   const already = state.newListingDay === day ? state.newListingBoughtIds : []
-  // Day-cap usage is NET (Matt, 2026-12-16: "we need to refill if we sell
-  // them"): a same-day auto-buy that has already closed frees its slot.
-  // newListingBoughtIds keeps recording gross buys; a listing can only
-  // ever be bought once (seenListingIds), so a trade whose coinId is in
-  // today's bought ids is that position's close.
-  const alreadyIds = new Set(already)
-  const closedToday = state.trades.filter((t) => alreadyIds.has(t.coinId)).length
-  // Pacing: at most newListingMaxPerHour auto-buys in any rolling 60 minutes,
-  // so the daily cap spreads across the day instead of burning on the first
-  // tick. Recent buys are counted from open auto positions plus listing
-  // trades closed inside the window (a bought-then-sold coin still counts).
-  const hourAgo = now.getTime() - 3_600_000
-  const seenIds = new Set(state.seenListingIds ?? [])
-  const recentBuys =
-    state.positions.filter((p) => p.source === "new-listing-auto" && Date.parse(p.openedAt) > hourAgo).length +
-    state.trades.filter((t) => seenIds.has(t.coinId) && Date.parse(t.openedAt) > hourAgo).length
-  const hourRoom = state.settings.newListingMaxPerHour - recentBuys
-  const room = Math.min(state.settings.newListingAutoCount - (already.length - closedToday), hourRoom)
+  // Holdings floor (Matt, 2026-12-16: "if our holdings show zero or
+  // less then 10 listed we need to refill despite the 4 per hour rule
+  // it needs to always have a min 10 holdings listed — or however many
+  // we can take stake in"): the book always holds
+  // newListingHoldingsTarget open positions — every open position
+  // counts, auto or manual, exactly what My holdings shows. Below the
+  // floor the auto-buyer refills on this tick until the floor is
+  // reached, cash can no longer fund a full buy, or the feed runs out
+  // of eligible candidates. The old gates are gone at Matt's word: no
+  // net day cap and no rolling-hour pacing below the floor. The floor
+  // is also the ceiling — at or above it, auto-buys do not fire.
+  // newListingBoughtIds keeps recording gross buys per day for the
+  // record; a listing can only ever be bought once (seenListingIds).
+  const room = state.settings.newListingHoldingsTarget - state.positions.length
   if (room <= 0) return { state: { ...state, newListingDay: day, newListingBoughtIds: already }, bought: [] }
   let next = state
   const bought: string[] = []

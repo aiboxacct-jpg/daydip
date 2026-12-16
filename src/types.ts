@@ -14,8 +14,12 @@ export interface Settings {
   newListingMinVolume24hUsd: number
   newListingMaxAgeDays: number
   newListingAutoBuy: boolean
-  newListingAutoCount: number
-  newListingMaxPerHour: number
+  // Holdings target for the auto-buyer (2026-12-16, Matt's word): the
+  // book always refills to this many open positions; there is no daily
+  // cap or hourly pace anymore. Stored before 2026-12-16 as
+  // newListingAutoCount (the old per-day cap) — settingsFromDisk
+  // translates the legacy key.
+  newListingHoldingsTarget: number
   newListingFreshCatch: boolean
   newListingFreshMaxAgeHours: number
   newListingFreshMinLiquidityUsd: number

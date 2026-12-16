@@ -99,15 +99,10 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null) return { error: "Automatic new-listing buys must be true or false." }
     next.newListingAutoBuy = n
   }
-  if ("newListingAutoCount" in body) {
-    const n = integer(body.newListingAutoCount)
-    if (n == null || n < 1 || n > 20) return { error: "Automatic new listings per day must be a whole number from 1 to 20." }
-    next.newListingAutoCount = n
-  }
-  if ("newListingMaxPerHour" in body) {
-    const n = integer(body.newListingMaxPerHour)
-    if (n == null || n < 1 || n > 20) return { error: "Automatic new listings per hour must be a whole number from 1 to 20." }
-    next.newListingMaxPerHour = n
+  if ("newListingHoldingsTarget" in body) {
+    const n = integer(body.newListingHoldingsTarget)
+    if (n == null || n < 1 || n > 20) return { error: "Holdings target must be a whole number from 1 to 20." }
+    next.newListingHoldingsTarget = n
   }
   if ("newListingFreshCatch" in body) {
     const n = boolean(body.newListingFreshCatch)
@@ -132,10 +127,21 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
 
 export function settingsFromDisk(value: unknown): Settings {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return { ...DEFAULT_SETTINGS }
-  const whole = updateSettings(DEFAULT_SETTINGS, value)
+  // Legacy key (pre-2026-12-16): the holdings target was stored as
+  // newListingAutoCount, back when it was a per-day buy cap. Translate
+  // it when the current key is absent so a stored book keeps its
+  // customized value under the floor rule. The other retired key,
+  // newListingMaxPerHour (the old pacing cap), is simply ignored —
+  // updateSettings only copies keys it knows.
+  const raw = value as Record<string, unknown>
+  const translated: Record<string, unknown> =
+    "newListingHoldingsTarget" in raw || !("newListingAutoCount" in raw)
+      ? raw
+      : { ...raw, newListingHoldingsTarget: raw.newListingAutoCount }
+  const whole = updateSettings(DEFAULT_SETTINGS, translated)
   if (whole.settings) return whole.settings
   let current: Settings = { ...DEFAULT_SETTINGS }
-  for (const [key, field] of Object.entries(value)) {
+  for (const [key, field] of Object.entries(translated)) {
     const one = updateSettings(current, { [key]: field })
     if (one.settings) current = one.settings
   }

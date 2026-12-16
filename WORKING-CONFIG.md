@@ -94,15 +94,42 @@ discipline as Kalshi.
   used = gross auto-buys today − those already closed — so a same-day
   sell frees its slot back up. `newListingBoughtIds` still records
   gross buys. Rolling-hour pacing is unchanged: a bought-then-sold
-  coin still counts against the 4/hour pace.
+  coin still counts against the 4/hour pace. **Superseded the same
+  morning by the holdings floor below.**
+- **Holdings floor — minimum 10 holdings (2026-12-16, Matt's word:
+  "if our holdings show zero or less then 10 listed we need to refill
+  despite the 4 per hour rule it needs to always have a min 10
+  holdings listed — or however many we can take stake in"):**
+  the day cap and the rolling-hour pacing are GONE. The book always
+  holds `newListingHoldingsTarget` (10) open positions — every open
+  position counts, auto or manual, exactly what My holdings shows.
+  Whenever holdings drop below the target, the auto-buyer refills on
+  that tick: $10 per passing coin until holdings reach 10, cash can
+  no longer fund a full $10 buy, or the feed runs out of eligible
+  candidates. At or above the target, auto-buys do not fire (the
+  floor is also the ceiling). Everything else is unchanged: lane
+  filters, the entry guard, one-buy-per-listing-ever, $10 sizing,
+  all exits including the ride lane, suspect-print quarantine.
+  Gross buys per day will now routinely exceed 10 — expected under
+  this rule, not a bug; `newListingBoughtIds` still records them per
+  day for the record. Settings: the old per-day cap field
+  `newListingAutoCount` is renamed `newListingHoldingsTarget`
+  (settingsFromDisk translates the legacy key on stored books), and
+  `newListingMaxPerHour` is retired outright — stored copies are
+  ignored. The site status line now reports holdings ("N of 10
+  holdings — refilling…"). Tests 84/84 (new "holdings-floor refill"
+  suite: refill fires with the old pacing window exhausted, stops at
+  the target, stops when cash can't fund a full buy, stops with no
+  eligible candidates, no buys at/above the floor).
 - **Filter controls removed from the page (2026-12-16, Matt's word:
   "remove the filter area we don't need that"):** the New listings
   card no longer shows the filter/settings fields (liquidity, volume,
   age, buy size, per-day, per-hour, fresh-catch knobs) or the fresh
   catch explainer paragraph. Display only — the book keeps running on
   the server-side settings ($50K liquidity / $10K volume / 7d, $10 per
-  buy, 10/day, 4/hour, fresh catch 2h / $5K); the status note, meta
-  line, Refresh button, and table are unchanged.
+  buy, refilling to 10 holdings under the floor rule, fresh catch
+  2h / $5K); the status note, meta line, Refresh button, and table
+  are unchanged.
 - **Entry-guard fix 2026-12-15 at Matt's word (WT500 miss):** the
   2-consecutive-reads confirmation reset whenever a coin blipped out
   of the churning 80-coin feed window, so the freshest coins could
@@ -189,6 +216,10 @@ discipline as Kalshi.
   (Matt's 8:04 PM PT screenshot: POPCAT/DMR/LIZ/GEN unpurchased —
   his phone book had spent all 5 listing buys at 4:26 PM).
   Client-only change (public/app.js); no engine/settings change.
+  **Rewritten 2026-12-16 for the holdings floor:** the note now
+  reports open holdings against the target ("N of 10 holdings —
+  refilling with the next coins that pass the filters"), all filled,
+  or waiting on cash; the day-cap and pacing variants are gone.
 
 ## Collapsible Settings + picks (2026-12-15 evening, Matt's word)
 - Settings card is now collapsible like the cheap-picks card: a
@@ -236,7 +267,9 @@ discipline as Kalshi.
   repo's own src/ engine modules; deploy.py ships it). The tick is the
   browser tick ported 1:1 (applySnapshot exits → noteListingMarks →
   autoBuyNewListings with the same entry guard, sticky confirmation
-  persisted in KV, fresh-lane fast-track, caps 10/day + 4/hour).
+  persisted in KV, fresh-lane fast-track, caps 10/day + 4/hour —
+  superseded 2026-12-16 by the holdings-floor rule, see Auto-buy
+  pacing).
   Single writer: the worker is the only thing that mutates the book.
 - **Feeds:** the worker reads the site's own CDN-cached endpoints
   (/api/market, /api/new, /api/quotes on daydip.vercel.app) — the
@@ -351,8 +384,8 @@ discipline as Kalshi.
   ride: true and peakPct (peak gain over entry), so the Dec 18 review
   can judge the lane separately from the standard record. Suspect-
   print quarantine applies to rider exits unchanged. A rider keeps
-  occupying its day-slot until it sells (the net day-cap accounting
-  sees an open position, as with any other).
+  occupying one of the 10 holdings until it sells (the holdings-floor
+  accounting sees an open position, as with any other).
 - **Site:** a riding holding shows a RIDING badge with its peak gain
   ("RIDING · peak +23.4%") in My holdings.
 - Tests 80/80 (8 new in test/ride.test.ts: conversion on rising

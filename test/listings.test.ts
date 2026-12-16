@@ -3,7 +3,7 @@ import { describe, it } from "node:test"
 import { DEFAULT_SETTINGS } from "../src/defaults.ts"
 import { listingsFromDexScreener, listingsFromGeckoTerminal, filterListings } from "../src/listings.ts"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
-import { autoBuyNewListings, buyNewListing, freshState } from "../src/paper.ts"
+import { autoBuyNewListings, buyNewListing, freshState, sellPosition } from "../src/paper.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
 
@@ -227,11 +227,11 @@ describe("paper buys of new listings", () => {
     assert.equal(again.state.positions.length, 1)
   })
 
-  it("buys up to N passing listings per day only when the auto rule is on", () => {
+  it("fills up to the holdings target only when the auto rule is on", () => {
     const quiet = autoBuyNewListings(freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: false }), [coin], now, ids(), router)
     assert.deepEqual(quiet.bought, [])
     assert.equal(quiet.state.positions.length, 0)
-    const armed = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingAutoCount: 1, newListingBuyUsd: 100 })
+    const armed = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 1, newListingBuyUsd: 100 })
     const other = { coinId: "solana:THIN", symbol: "THIN", name: "Thin", price: 0.5 }
     const first = autoBuyNewListings(armed, [coin, other], now, ids(), router)
     assert.deepEqual(first.bought, ["NEW"])
@@ -254,24 +254,129 @@ describe("paper buys of new listings", () => {
     assert.deepEqual(legacy.bought, ["NEW"])
   })
 
-  it("paces auto-buys to the per-hour max across a rolling hour", () => {
-    const coins = [0, 1, 2, 3, 4].map((i) => ({
-      coinId: `solana:PACED${i}`,
-      symbol: `PC${i}`,
-      name: `Paced ${i}`,
+  it("refills a holding slot when a position sells", () => {
+    const coins = [0, 1, 2].map((i) => ({
+      coinId: `solana:REFILL${i}`,
+      symbol: `RF${i}`,
+      name: `Refill ${i}`,
       price: 1,
     }))
-    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoCount: 20 })
-    assert.equal(start.settings.newListingMaxPerHour, 4)
+    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 2, newListingBuyUsd: 10 })
     const first = autoBuyNewListings(start, coins, now, ids(), router)
+    assert.equal(first.bought.length, 2)
+    // Floor reached: no third buy while both positions are open.
+    const capped = autoBuyNewListings(first.state, coins, now, ids(), router)
+    assert.deepEqual(capped.bought, [])
+    // Close one: holdings drop below the floor, so the third coin refills.
+    const sold = sellPosition(first.state, first.state.positions[0].id, now, ids(), router)
+    assert.equal(sold.sold, true)
+    const refilled = autoBuyNewListings(sold.state, coins, now, ids(), router)
+    assert.deepEqual(refilled.bought, ["RF2"])
+    assert.equal(refilled.state.positions.length, 2)
+    // Gross buys are still recorded for the record: 3 ids for the day.
+    assert.equal(refilled.state.newListingBoughtIds.length, 3)
+  })
+})
+
+describe("holdings-floor refill (2026-12-16, Matt's word)", () => {
+  const router = new PaperOrderRouter()
+
+  function ids() {
+    let n = 0
+    return () => `id-${++n}`
+  }
+
+  function coins(prefix: string, count: number, price = 1) {
+    return Array.from({ length: count }, (_, i) => ({
+      coinId: `solana:${prefix}${i}`,
+      symbol: `${prefix}${i}`,
+      name: `${prefix} ${i}`,
+      price,
+    }))
+  }
+
+  it("refills below the floor even when the old pacing window is exhausted", () => {
+    // Four buys land inside one rolling hour — under the retired 4/hour
+    // pace that froze further buys for the rest of the hour, sold coins
+    // included. The floor rule ignores the hour entirely.
+    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingBuyUsd: 10 })
+    const first = autoBuyNewListings(start, coins("FL", 4), now, ids(), router)
     assert.equal(first.bought.length, 4)
-    // The hour is full: nothing more buys right away, even with daily room left.
-    const blocked = autoBuyNewListings(first.state, coins, now, ids(), router)
-    assert.deepEqual(blocked.bought, [])
-    // 61 minutes later the window has rolled: the remaining coin can buy.
-    const later = new Date(now.getTime() + 61 * 60_000)
-    const second = autoBuyNewListings(blocked.state, coins, later, ids(), router)
-    assert.equal(second.bought.length, 1)
-    assert.equal(second.state.positions.length, 5)
+    let state = first.state
+    for (const position of [...state.positions.slice(0, 2)]) {
+      const sold = sellPosition(state, position.id, now, ids(), router)
+      assert.equal(sold.sold, true)
+      state = sold.state
+    }
+    assert.equal(state.positions.length, 2)
+    // Five minutes later, still inside that same hour: the refill fires.
+    const soon = new Date(now.getTime() + 5 * 60_000)
+    const refilled = autoBuyNewListings(state, coins("NW", 3), soon, ids(), router)
+    assert.equal(refilled.bought.length, 3)
+    assert.equal(refilled.state.positions.length, 5)
+  })
+
+  it("stops refilling at the holdings target", () => {
+    const rich = freshState(now, { ...DEFAULT_SETTINGS, startingBalance: 1000, newListingBuyUsd: 10 })
+    const filled = autoBuyNewListings(rich, coins("TP", 12), now, ids(), router)
+    assert.equal(filled.bought.length, 10)
+    assert.equal(filled.state.positions.length, 10)
+    assert.equal(filled.state.cash, 900)
+    // At the floor there is nothing to refill, however good the feed is.
+    const more = autoBuyNewListings(filled.state, coins("XT", 3), now, ids(), router)
+    assert.deepEqual(more.bought, [])
+    // A book part-way there only tops up the difference.
+    const partial = autoBuyNewListings(rich, coins("PT", 7), now, ids(), router)
+    assert.equal(partial.state.positions.length, 7)
+    const topped = autoBuyNewListings(partial.state, coins("TU", 5), now, ids(), router)
+    assert.equal(topped.bought.length, 3)
+    assert.equal(topped.state.positions.length, 10)
+  })
+
+  it("stops when cash cannot fund the next full buy", () => {
+    // $25 free and a floor of 10: two full $10 buys land, the third
+    // would be a partial buy, so the refill stops at 2 holdings.
+    const poor = freshState(now, { ...DEFAULT_SETTINGS, startingBalance: 25, newListingBuyUsd: 10 })
+    const filled = autoBuyNewListings(poor, coins("CS", 5), now, ids(), router)
+    assert.equal(filled.bought.length, 2)
+    assert.equal(filled.state.positions.length, 2)
+    assert.equal(filled.state.cash, 5)
+  })
+
+  it("stops when no eligible candidates remain", () => {
+    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingBuyUsd: 10 })
+    const empty = autoBuyNewListings(start, [], now, ids(), router)
+    assert.deepEqual(empty.bought, [])
+    // Every candidate already bought once: the one-buy-per-listing rule
+    // leaves nothing eligible even though the book is below the floor.
+    const one = coins("SN", 1)
+    const bought = autoBuyNewListings(start, one, now, ids(), router)
+    assert.equal(bought.bought.length, 1)
+    const sold = sellPosition(bought.state, bought.state.positions[0].id, now, ids(), router)
+    const again = autoBuyNewListings(sold.state, one, now, ids(), router)
+    assert.deepEqual(again.bought, [])
+    // An entry-guard set that confirms nothing also leaves nothing.
+    const guarded = autoBuyNewListings(start, coins("GD", 3), now, ids(), router, new Set())
+    assert.deepEqual(guarded.bought, [])
+  })
+
+  it("does not auto-buy at or above the floor, manual holdings included", () => {
+    const start = freshState(now, { ...DEFAULT_SETTINGS, startingBalance: 1000, newListingBuyUsd: 10 })
+    // Ten manual buys fill the book without the auto-buyer firing once.
+    let state = start
+    for (const coin of coins("MN", 10)) {
+      const manual = buyNewListing(state, coin, 10, now, ids(), router)
+      assert.equal(manual.bought, true)
+      state = manual.state
+    }
+    assert.equal(state.positions.length, 10)
+    const atFloor = autoBuyNewListings(state, coins("AF", 3), now, ids(), router)
+    assert.deepEqual(atFloor.bought, [])
+    // An eleventh manual buy puts the book above the floor: still none.
+    const extra = buyNewListing(state, coins("OV", 1)[0], 10, now, ids(), router)
+    assert.equal(extra.bought, true)
+    const above = autoBuyNewListings(extra.state, coins("AF", 3), now, ids(), router)
+    assert.deepEqual(above.bought, [])
+    assert.equal(above.state.positions.length, 11)
   })
 })

@@ -105,12 +105,15 @@ function withBookVersion(state: AppState, rawVersion: unknown): AppState {
 // kept whole (cash, positions, trades); only the settings move: the
 // automatic daily run turns off, and a book still on the old default of
 // 5 listing buys a day rises to 10 so the whole $100 can deploy in
-// listings. A customized listing cap is left alone.
+// listings. A customized listing cap is left alone. (The cap field was
+// renamed newListingHoldingsTarget on 2026-12-16, when it became the
+// holdings floor; settingsFromDisk translates the legacy key before
+// this migration reads it.)
 function migrateV8Settings(settings: ReturnType<typeof settingsFromDisk>): ReturnType<typeof settingsFromDisk> {
   return {
     ...settings,
     autoRun: false,
-    newListingAutoCount: settings.newListingAutoCount === 5 ? 10 : settings.newListingAutoCount,
+    newListingHoldingsTarget: settings.newListingHoldingsTarget === 5 ? 10 : settings.newListingHoldingsTarget,
   }
 }
 

@@ -126,7 +126,7 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(DEFAULT_SETTINGS.startingBalance, 100)
     assert.equal(DEFAULT_SETTINGS.dollarsPerDay, 50)
     assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 10)
-    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 10)
+    assert.equal(DEFAULT_SETTINGS.newListingHoldingsTarget, 10)
     const loaded = normalizeState({
       bookVersion: 6,
       settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 100 },
@@ -152,7 +152,7 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(loaded.positions.length, 0)
     assert.equal(loaded.trades.length, 0)
     assert.equal(loaded.settings.newListingBuyUsd, 10)
-    assert.equal(loaded.settings.newListingAutoCount, 10)
+    assert.equal(loaded.settings.newListingHoldingsTarget, 10)
     const kept = normalizeState({
       bookVersion: BOOK_VERSION,
       settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 50 },
@@ -165,9 +165,12 @@ describe("new listing auto-buy defaults", () => {
   })
 
   it("migrates a version 8 book in place: daily picks off, listing cap 5 → 10, book kept whole", () => {
+    // The stored settings carry only the legacy cap key (written before
+    // the 2026-12-16 rename to newListingHoldingsTarget): the loader
+    // translates it, then the v8 migration raises the old default 5 → 10.
     const migrated = normalizeState({
       bookVersion: 8,
-      settings: { ...DEFAULT_SETTINGS, autoRun: true, newListingAutoCount: 5 },
+      settings: { autoRun: true, newListingAutoCount: 5 },
       cash: 42,
       positions: [],
       trades: [],
@@ -175,14 +178,27 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(migrated.bookVersion, BOOK_VERSION)
     assert.equal(migrated.cash, 42)
     assert.equal(migrated.settings.autoRun, false)
-    assert.equal(migrated.settings.newListingAutoCount, 10)
+    assert.equal(migrated.settings.newListingHoldingsTarget, 10)
     const custom = normalizeState({
       bookVersion: 8,
-      settings: { ...DEFAULT_SETTINGS, autoRun: true, newListingAutoCount: 7 },
+      settings: { autoRun: true, newListingHoldingsTarget: 7 },
       cash: 42,
     })
     assert.equal(custom.settings.autoRun, false)
-    assert.equal(custom.settings.newListingAutoCount, 7)
+    assert.equal(custom.settings.newListingHoldingsTarget, 7)
+  })
+
+  it("reads a current book's legacy cap key as the holdings target", () => {
+    // A book saved before the 2026-12-16 floor rule stored its target
+    // under newListingAutoCount; the value carries over untouched, and
+    // the retired newListingMaxPerHour key is ignored.
+    const loaded = normalizeState({
+      bookVersion: BOOK_VERSION,
+      settings: { newListingAutoCount: 6, newListingMaxPerHour: 2 },
+      cash: 42,
+    })
+    assert.equal(loaded.settings.newListingHoldingsTarget, 6)
+    assert.equal("newListingMaxPerHour" in loaded.settings, false)
   })
 
   it("does not auto-buy a coin that was already bought, or when cash is under the buy size", () => {

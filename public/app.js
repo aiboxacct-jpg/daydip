@@ -657,26 +657,18 @@ function renderListings() {
       : ""
     let statusNote = ""
     if (settings.newListingAutoBuy) {
-      const ptFormat = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" })
-      const todayKey = ptFormat.format(new Date())
-      const autoBuys = [...account.positions, ...account.trades].filter((entry) => entry.source === "new-listing-auto")
-      const boughtToday = autoBuys.filter((entry) => ptFormat.format(new Date(entry.openedAt)) === todayKey)
-      const closedToday = account.trades.filter((entry) => entry.source === "new-listing-auto" && ptFormat.format(new Date(entry.openedAt)) === todayKey)
-      const usedToday = boughtToday.length - closedToday.length
-      const hourAgo = Date.now() - 3_600_000
-      const boughtLastHour = autoBuys.filter((entry) => new Date(entry.openedAt).getTime() > hourAgo)
-      if (usedToday >= settings.newListingAutoCount) {
-        statusNote = ` All ${settings.newListingAutoCount} of today's slots are in use — each sell frees one back up.`
-      } else if (boughtLastHour.length >= settings.newListingMaxPerHour) {
-        statusNote = ` Pacing: ${boughtLastHour.length} buys in the last hour (max ${settings.newListingMaxPerHour} per hour) — the next slot opens as the oldest of those passes the one-hour mark.`
+      const target = settings.newListingHoldingsTarget
+      const holdings = account.positions.length
+      if (holdings >= target) {
+        statusNote = ` All ${target} holdings are filled — when one sells, the next passing coin refills the slot right away.`
       } else if (account.cash < settings.newListingBuyUsd) {
-        statusNote = ` Waiting on cash: ${money(account.cash)} free, and each buy needs $${amount}. A sell frees up room.`
+        statusNote = ` ${holdings} of ${target} holdings filled — waiting on cash: ${money(account.cash)} free, and each buy needs $${amount}. A sell frees up room.`
       } else {
-        statusNote = ` ${usedToday} of ${settings.newListingAutoCount} slots in use today (sells refill them) — watching for the next coin that passes the filters.`
+        statusNote = ` ${holdings} of ${target} holdings — refilling with the next coins that pass the filters.`
       }
     }
     autoNote.textContent = settings.newListingAutoBuy
-      ? `Auto-buy on: $${amount} per new coin, up to ${settings.newListingAutoCount} a day, max ${settings.newListingMaxPerHour} per hour, around the clock.${freshNote}${statusNote}`
+      ? `Auto-buy on: $${amount} per new coin, refilling to ${settings.newListingHoldingsTarget} holdings whenever a sell drops the book below ${settings.newListingHoldingsTarget} — no daily or hourly cap, around the clock.${freshNote}${statusNote}`
       : "Auto-buy is off. Paper buy still works on each row."
   }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
