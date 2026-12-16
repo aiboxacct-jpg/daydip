@@ -273,6 +273,35 @@ discipline as Kalshi.
   Rollback = revert commit 78b5100 (books go back to per-browser
   localStorage; the runner keeps its own book in KV regardless).
 
+## Storage: KV → D1 (2026-12-16, Matt's word)
+- The KV free plan's 1,000 puts/day ran out on the morning of
+  2026-12-16 (an unconditional every-minute tick needs ~5,700
+  writes/day), which broke manual sells/settings with "KV put()
+  limit exceeded for the day". A write diet shipped first (the tick
+  only writes what changed); then Matt chose the full move: "Move
+  the DayDip book to Cloudflare D1."
+- The book now lives in D1 database `daydip-book`
+  (2d0b3317-0667-4544-af9c-f2a07710143b), bound to the worker as
+  BOOK (type d1): one table kv(key TEXT PRIMARY KEY, value TEXT)
+  holding the same keys (book / guard / events / lastTick /
+  tickLock / lastError). worker.ts adapts D1 to the old KV shape at
+  its fetch/scheduled entry points, so tick and intent logic are
+  untouched and the write diet stays. The worker has no KV binding
+  anymore; the old namespace keeps the frozen pre-migration state.
+- Migration verified 2026-12-16 ~9:05 AM PT: state seeded
+  byte-identical (sha256-checked) from a paused-cron KV snapshot —
+  cash $124.22, SATINU the only open position, 28 trades, events
+  seq 57 — and the events seq continued without a gap. First
+  post-migration trade was the long-blocked manual SATINU sale
+  (event seq 58: $10.00 back, $0.00 P&L; cash $134.22, no open
+  positions). Earlier "KV" mentions in this document are the
+  pre-migration record.
+- Expected D1 writes/day under the diet: tickLock 1,440 + book
+  saves while positions are open (up to ~1,440) + heartbeat
+  (≤ ~1,440, typically ≤288 idle) + guard/events churn — roughly
+  3,000–6,000 rows/day worst case, against D1's ~100,000
+  rows-written/day free allowance.
+
 ## Fill-at-line exits (2026-12-15 evening, Matt's word)
 - Trigger: the server book's first three take-profits filled at the
   confirming print, not the line — ESLINT +134%, BABYACHI +80%,
@@ -290,3 +319,43 @@ discipline as Kalshi.
   (no retroactive change); SATINU, still open at the switch, exits
   under the new rule. Tests 70/70 (three fixtures updated to the line
   prices; quarantine test rebuilt on a manual sell at a marked print).
+
+## Ride lane — "let one ride" (2026-12-16, Matt's word)
+- Matt: "if it seems there is total momentum let the token go and you
+  pick a reasonable sell price." Prompted by BROK / DMR / LIZ running
+  hundreds of percent past anything the +8% line could capture.
+- **Conversion:** when a take-profit would fire (the 2-tick spike
+  guard confirms at/past the +8% line), the engine first checks
+  momentum from the position's marks: the last two tick-to-tick moves
+  both rose strictly AND the current mark is the highest since entry.
+  Momentum → the position does NOT sell; it becomes a rider. Anything
+  less sells at the +8% line exactly as before. The stop side is
+  untouched for non-riders.
+- **Rider state:** riding flag, peakPrice (highest mark since entry,
+  updated every tick), rideStartedAt. New position fields are additive
+  and optional — no book-version bump, no reset; the live book carried
+  over untouched.
+- **Rider exits** (spike guard applies — 2-tick confirmation, booked
+  at the line, consistent with fill-at-line):
+  - Trailing line = the higher of peak × 0.90 and entry × 1.04. A
+    confirmed cross sells at that line; reason stays "take_profit".
+  - The +4% floor means a rider always banks at least +4% (+$0.40 on
+    a $10 buy); the −4% stop no longer applies once riding — the
+    floor supersedes it.
+  - Time cap: 2 hours after conversion, the rider sells at market
+    (reason "end_of_day", the engine's at-market bucket). A clock,
+    not a print, so no guard on the cap.
+  - The day-rollover EOD sell skips riders; a manual sell of a rider
+    works as usual.
+- **Record:** a rider's closing trade (and its event) carries
+  ride: true and peakPct (peak gain over entry), so the Dec 18 review
+  can judge the lane separately from the standard record. Suspect-
+  print quarantine applies to rider exits unchanged. A rider keeps
+  occupying its day-slot until it sells (the net day-cap accounting
+  sees an open position, as with any other).
+- **Site:** a riding holding shows a RIDING badge with its peak gain
+  ("RIDING · peak +23.4%") in My holdings.
+- Tests 80/80 (8 new in test/ride.test.ts: conversion on rising
+  marks, plain line sale when not rising, peak tracking, trailing
+  exit at the line, floor exit at +4%, stop superseded while riding,
+  2-hour cap at market, normalize round-trip).

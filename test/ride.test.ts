@@ -1,0 +1,185 @@
+import assert from "node:assert/strict"
+import { describe, it } from "node:test"
+import { DEFAULT_SETTINGS } from "../src/defaults.ts"
+import { PaperOrderRouter } from "../src/exchange/router.ts"
+import { normalizeState } from "../src/normalize.ts"
+import { applyRiskExits, buyDaily, freshState } from "../src/paper.ts"
+import { rankWatchlist } from "../src/rank.ts"
+import type { AppState, MarketCoin, Settings } from "../src/types.ts"
+
+function ids() {
+  let n = 0
+  return () => `id-${++n}`
+}
+
+function settings(partial: Partial<Settings> = {}): Settings {
+  return { ...DEFAULT_SETTINGS, ...partial }
+}
+
+const router = new PaperOrderRouter()
+const OPEN_AT = new Date("2026-12-14T12:00:00Z")
+const coin: MarketCoin = {
+  coinId: "near",
+  symbol: "NEAR",
+  name: "NEAR",
+  price: 100,
+  marketCap: 10,
+  change24hPct: 0,
+  avg7d: 110,
+  historyPoints: 8,
+}
+
+// Entry 100, take-profit 108, stop 96, $200 in (qty 2).
+function opened(): AppState {
+  const start = freshState(
+    OPEN_AT,
+    settings({ pickCount: 1, dollarsPerDay: 200, takeProfitPct: 8, stopLossPct: 4, autoRun: true, startingBalance: 10_000 }),
+  )
+  return buyDaily(start, rankWatchlist([coin], 30), OPEN_AT, ids(), router).state
+}
+
+function tick(state: AppState, price: number, at: Date): AppState {
+  return applyRiskExits(state, new Map([["near", price]]), at, ids(), router)
+}
+
+const T1 = new Date("2026-12-14T15:00:00Z")
+const T2 = new Date("2026-12-14T15:01:00Z")
+const T3 = new Date("2026-12-14T15:02:00Z")
+const T4 = new Date("2026-12-14T15:03:00Z")
+const T5 = new Date("2026-12-14T15:04:00Z")
+
+// Two rising ticks through the line: 109 (guard tick 1), 112 (guard
+// tick 2 — the take-profit would fire here, momentum converts instead).
+function riding(): AppState {
+  const armed = tick(opened(), 109, T1)
+  return tick(armed, 112, T2)
+}
+
+describe("ride lane", () => {
+  it("converts instead of selling when the take-profit fires on rising marks at a new high", () => {
+    const armed = tick(opened(), 109, T1)
+    // The conversion sits behind the same 2-tick guard: one tick past
+    // the line neither sells nor converts.
+    assert.equal(armed.positions.length, 1)
+    assert.equal(armed.positions[0].riding, false)
+    assert.equal(armed.trades.length, 0)
+
+    const converted = tick(armed, 112, T2)
+    assert.equal(converted.positions.length, 1)
+    assert.equal(converted.trades.length, 0)
+    assert.equal(converted.cash, 9800)
+    const position = converted.positions[0]
+    assert.equal(position.riding, true)
+    assert.equal(position.rideStartedAt, T2.toISOString())
+    assert.equal(position.peakPrice, 112)
+  })
+
+  it("sells at the +8% line as usual when the confirming marks are not both rising", () => {
+    const armed = tick(opened(), 120, T1)
+    const sold = tick(armed, 120, T2)
+    assert.equal(sold.positions.length, 0)
+    assert.equal(sold.trades.length, 1)
+    assert.equal(sold.trades[0].reason, "take_profit")
+    assert.equal(sold.trades[0].exitPrice, 108)
+    assert.equal(sold.trades[0].pnlUsd, 16)
+    assert.equal(sold.trades[0].ride, undefined)
+    assert.equal(sold.trades[0].peakPct, undefined)
+  })
+
+  it("tracks the peak across ticks while the rider runs", () => {
+    let state = riding()
+    state = tick(state, 118, T3)
+    assert.equal(state.positions[0].peakPrice, 118)
+    state = tick(state, 115, T4)
+    assert.equal(state.positions[0].peakPrice, 118)
+    assert.equal(state.positions.length, 1)
+    state = tick(state, 121, T5)
+    assert.equal(state.positions[0].peakPrice, 121)
+    assert.equal(state.positions.length, 1)
+    assert.equal(state.trades.length, 0)
+  })
+
+  it("books the trailing exit at the line once a cross confirms for two ticks", () => {
+    let state = riding()
+    state = tick(state, 130, T3) // peak 130, trailing line 117
+    state = tick(state, 116, T4) // first tick through the line: guard arms only
+    assert.equal(state.positions.length, 1)
+    assert.equal(state.trades.length, 0)
+    state = tick(state, 116, T5) // confirmed: books at the line, not the print
+    assert.equal(state.positions.length, 0)
+    assert.equal(state.trades.length, 1)
+    const trade = state.trades[0]
+    assert.equal(trade.reason, "take_profit")
+    assert.equal(trade.exitPrice, 117)
+    assert.equal(trade.pnlUsd, 34)
+    assert.equal(trade.ride, true)
+    assert.equal(trade.peakPct, 30)
+    assert.equal(state.cash, 10034)
+  })
+
+  it("floors the exit at +4% when the peak barely cleared the trigger", () => {
+    let state = riding() // peak 112: trail 100.8, floor 104 — the floor is the line
+    state = tick(state, 103, T3)
+    assert.equal(state.positions.length, 1)
+    state = tick(state, 103, T4)
+    assert.equal(state.positions.length, 0)
+    const trade = state.trades[0]
+    assert.equal(trade.reason, "take_profit")
+    assert.equal(trade.exitPrice, 104)
+    assert.equal(trade.pnlPct, 4)
+    assert.equal(trade.pnlUsd, 8)
+    assert.equal(trade.ride, true)
+    assert.equal(trade.peakPct, 12)
+  })
+
+  it("supersedes the −4% stop once riding: a dip through the stop still exits at the floor", () => {
+    let state = riding()
+    state = tick(state, 95, T3) // through the old stop (96), but riders answer to the floor
+    assert.equal(state.positions.length, 1)
+    assert.equal(state.trades.length, 0)
+    state = tick(state, 95, T4)
+    assert.equal(state.positions.length, 0)
+    assert.equal(state.trades[0].reason, "take_profit")
+    assert.equal(state.trades[0].exitPrice, 104)
+    assert.equal(state.trades[0].pnlUsd, 8)
+  })
+
+  it("sells at market once the ride is two hours old", () => {
+    let state = riding() // rideStartedAt = T2 (15:01Z)
+    state = tick(state, 120, new Date("2026-12-14T16:01:00Z")) // 1h in: still riding, new peak
+    assert.equal(state.positions.length, 1)
+    assert.equal(state.positions[0].peakPrice, 120)
+    state = tick(state, 119, new Date("2026-12-14T17:01:00Z")) // 2h in: cap fires at market
+    assert.equal(state.positions.length, 0)
+    const trade = state.trades[0]
+    assert.equal(trade.reason, "end_of_day")
+    assert.equal(trade.exitPrice, 119)
+    assert.equal(trade.pnlUsd, 38)
+    assert.equal(trade.ride, true)
+    assert.equal(trade.peakPct, 20)
+  })
+
+  it("round-trips the ride fields through normalize, and pre-lane books load clean", () => {
+    const position = {
+      ...opened().positions[0],
+      riding: true,
+      peakPrice: 130,
+      rideStartedAt: T2.toISOString(),
+      recentMarks: [100, 120, 130],
+      rideTicks: 1,
+    }
+    const withRide: AppState = { ...opened(), positions: [position] }
+    const loaded = normalizeState(JSON.parse(JSON.stringify(withRide)))
+    assert.equal(loaded.positions[0].riding, true)
+    assert.equal(loaded.positions[0].peakPrice, 130)
+    assert.equal(loaded.positions[0].rideStartedAt, T2.toISOString())
+    assert.deepEqual(loaded.positions[0].recentMarks, [100, 120, 130])
+    assert.equal(loaded.positions[0].rideTicks, 1)
+
+    const plain = normalizeState(JSON.parse(JSON.stringify(opened())))
+    assert.equal(plain.positions[0].riding, false)
+    assert.equal(plain.positions[0].peakPrice, undefined)
+    assert.equal(plain.positions[0].recentMarks, undefined)
+    assert.equal(plain.bookVersion, 9)
+  })
+})

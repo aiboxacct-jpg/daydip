@@ -43,6 +43,17 @@ function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[]
       tpTicks: finite(row.tpTicks, 0),
       slTicks: finite(row.slTicks, 0),
       eodTicks: finite(row.eodTicks, 0),
+      // Ride lane fields are additive and optional: books saved before
+      // the lane existed simply have none of them, and nothing here
+      // resets or re-versions the book.
+      recentMarks: Array.isArray(row.recentMarks)
+        ? row.recentMarks.filter((mark): mark is number => typeof mark === "number" && Number.isFinite(mark) && mark > 0).slice(-3)
+        : undefined,
+      peakPrice:
+        typeof row.peakPrice === "number" && Number.isFinite(row.peakPrice) && row.peakPrice > 0 ? row.peakPrice : undefined,
+      riding: row.riding === true,
+      rideStartedAt: typeof row.rideStartedAt === "string" ? row.rideStartedAt : undefined,
+      rideTicks: finite(row.rideTicks, 0),
     })
   }
   return positions

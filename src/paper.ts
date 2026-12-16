@@ -282,6 +282,17 @@ function closePosition(
     closedAt: now.toISOString(),
     reason,
     source: position.source,
+    // Ride lane: a position that rode past its take-profit line flags
+    // its closing trade, with the peak gain it reached, so the record
+    // separates riders from line exits. Manual sells of a rider carry
+    // the flags too — the position's stored peak is current as of the
+    // last tick.
+    ...(position.riding
+      ? {
+          ride: true,
+          peakPct: Math.round((((position.peakPrice ?? position.entryPrice) / position.entryPrice) - 1) * 10000) / 100,
+        }
+      : {}),
   }
   // Quarantine: a suspect print's P&L never lands in spendable cash. The
   // trade stays in the ledger (flagged on the Scorecard); only its money
@@ -326,6 +337,19 @@ export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>)
   }
 }
 
+// Ride lane (Matt's word, 2026-12-16: "if it seems there is total
+// momentum let the token go and you pick a reasonable sell price").
+// When a take-profit would fire, a position whose last two marks both
+// rose and which sits at its highest mark since entry does not sell —
+// it converts to a rider and runs behind a trailing line: the higher
+// of 90% of its peak and +4% over entry, so a rider can never give back
+// the whole win. The ride ends on that line (booked at the line), or at
+// market once the ride is 2 hours old. The −4% stop no longer applies
+// once riding; the +4% floor supersedes it.
+const RIDE_TRAIL_FACTOR = 0.9
+const RIDE_FLOOR_FACTOR = 1.04
+const RIDE_TIME_CAP_MS = 2 * 3_600_000
+
 export function applyRiskExits(
   state: AppState,
   prices: Map<string, number>,
@@ -344,11 +368,31 @@ export function applyRiskExits(
   // confirming print. The record then matches the stated +8%/−4%
   // strategy instead of gap luck in either direction. End-of-day sells
   // have no line and still book at the market price.
-  const counters = new Map<string, { tp: number; sl: number; eod: number }>()
-  const baseCounter = (position: Position) => ({
+  // Per-position tick state: the guard counters plus the ride lane's
+  // marks trail, running peak, and conversion state. Marks seed from
+  // the stored trail, or from lastPrice (the previous mark) on books
+  // that predate the trail; the peak seeds the same way, so the live
+  // book carries over untouched.
+  interface TickState {
+    tp: number
+    sl: number
+    eod: number
+    ride: number
+    marks: number[]
+    peak: number
+    riding: boolean
+    rideStartedAt?: string
+  }
+  const counters = new Map<string, TickState>()
+  const baseCounter = (position: Position): TickState => ({
     tp: position.tpTicks ?? 0,
     sl: position.slTicks ?? 0,
     eod: position.eodTicks ?? 0,
+    ride: position.rideTicks ?? 0,
+    marks: position.recentMarks ?? [position.lastPrice],
+    peak: position.peakPrice ?? Math.max(position.entryPrice, position.lastPrice),
+    riding: position.riding === true,
+    rideStartedAt: position.rideStartedAt,
   })
   for (const position of state.positions) {
     const price = prices.get(position.coinId)
@@ -358,22 +402,63 @@ export function applyRiskExits(
     }
     const current = next.positions.find((item) => item.id === position.id)
     if (!current) continue
+    const base = baseCounter(current)
+    const marks = [...base.marks, price].slice(-3)
+    const peak = Math.max(base.peak, price)
+    if (current.riding) {
+      // Rider exits, behind the same 2-tick spike guard: the trailing
+      // line is the higher of 90% of the peak and the +4% floor, and a
+      // confirmed cross books at the line. The 2-hour cap is a clock,
+      // not a print, so it needs no guard — it books at market through
+      // the engine's at-market reason ("end_of_day") and fires even
+      // while a line cross is still arming.
+      const exitLine = Math.max(peak * RIDE_TRAIL_FACTOR, current.entryPrice * RIDE_FLOOR_FACTOR)
+      const ride = price <= exitLine ? base.ride + 1 : 0
+      const capReached =
+        base.rideStartedAt != null && now.getTime() - Date.parse(base.rideStartedAt) >= RIDE_TIME_CAP_MS
+      if (ride >= 2) {
+        next = closePosition(next, { ...current, peakPrice: peak }, exitLine, "take_profit", now, id, router)
+      } else if (capReached) {
+        next = closePosition(next, { ...current, peakPrice: peak }, price, "end_of_day", now, id, router)
+      } else {
+        counters.set(current.id, { ...base, tp: 0, sl: 0, ride, marks, peak })
+      }
+      continue
+    }
     if (price <= current.stopLossPrice) {
-      const sl = (current.slTicks ?? 0) + 1
+      const sl = base.sl + 1
       if (sl >= 2) {
         next = closePosition(next, current, current.stopLossPrice, "stop_loss", now, id, router)
       } else {
-        counters.set(current.id, { ...baseCounter(current), tp: 0, sl })
+        counters.set(current.id, { ...base, tp: 0, sl, marks, peak })
       }
     } else if (price >= current.takeProfitPrice) {
-      const tp = (current.tpTicks ?? 0) + 1
+      const tp = base.tp + 1
       if (tp >= 2) {
-        next = closePosition(next, current, current.takeProfitPrice, "take_profit", now, id, router)
+        // Ride conversion: momentum means the last two tick-to-tick
+        // moves both rose strictly and this mark is the highest since
+        // entry (base.peak excludes the current mark). Anything less
+        // sells at the line exactly as before.
+        const rising = marks.length >= 3 && marks[2] > marks[1] && marks[1] > marks[0]
+        if (rising && price >= base.peak) {
+          counters.set(current.id, {
+            ...base,
+            tp: 0,
+            sl: 0,
+            ride: 0,
+            marks,
+            peak,
+            riding: true,
+            rideStartedAt: now.toISOString(),
+          })
+        } else {
+          next = closePosition(next, current, current.takeProfitPrice, "take_profit", now, id, router)
+        }
       } else {
-        counters.set(current.id, { ...baseCounter(current), tp, sl: 0 })
+        counters.set(current.id, { ...base, tp, sl: 0, marks, peak })
       }
     } else {
-      counters.set(current.id, { ...baseCounter(current), tp: 0, sl: 0 })
+      counters.set(current.id, { ...base, tp: 0, sl: 0, marks, peak })
     }
   }
 
@@ -382,6 +467,10 @@ export function applyRiskExits(
     for (const position of [...next.positions]) {
       if (position.source === "manual" || position.source === "new-listing-auto") continue
       if (position.tradingDay === day) continue
+      // A rider answers to the ride exits (trail / floor / time cap),
+      // not the day rollover — including one converted this very tick,
+      // whose stored flag the final pass below has not applied yet.
+      if (position.riding || counters.get(position.id)?.riding) continue
       const price = prices.get(position.coinId) ?? position.lastPrice
       if (!(price > 0)) continue
       // Same spike guard as the other exits: the rollover sell needs the
@@ -406,7 +495,17 @@ export function applyRiskExits(
       const price = prices.get(position.coinId)
       const counter = counters.get(position.id)
       const withCounter = counter
-        ? { ...position, tpTicks: counter.tp, slTicks: counter.sl, eodTicks: counter.eod }
+        ? {
+            ...position,
+            tpTicks: counter.tp,
+            slTicks: counter.sl,
+            eodTicks: counter.eod,
+            rideTicks: counter.ride,
+            recentMarks: counter.marks,
+            peakPrice: counter.peak,
+            riding: counter.riding,
+            rideStartedAt: counter.rideStartedAt,
+          }
         : position
       return price && price > 0 ? { ...withCounter, lastPrice: price } : withCounter
     }),

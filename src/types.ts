@@ -69,6 +69,16 @@ export interface Position {
   slTicks?: number
   /** Consecutive ticks where an end-of-day sell applied (spike guard: sells need 2). */
   eodTicks?: number
+  /** Last few tick marks (oldest first, includes the latest), for the ride lane's momentum check. */
+  recentMarks?: number[]
+  /** Highest mark since entry, updated every tick. */
+  peakPrice?: number
+  /** Ride lane: converted at the take-profit line instead of selling (momentum held). */
+  riding?: boolean
+  /** When the ride conversion happened (ISO). The ride time cap runs from here. */
+  rideStartedAt?: string
+  /** Consecutive ticks at/past the rider exit line (spike guard: exits need 2). */
+  rideTicks?: number
 }
 
 export type PositionSource = "daily" | "manual" | "new-listing-auto"
@@ -92,6 +102,10 @@ export interface ClosedTrade {
   reason: ExitReason
   /** Where the position came from. Missing on trades closed before this was recorded. */
   source?: PositionSource
+  /** Ride lane: the position rode past its take-profit line before closing. */
+  ride?: boolean
+  /** Ride lane: peak gain over entry, in percent, at the close. */
+  peakPct?: number
 }
 
 export interface EquityPoint {

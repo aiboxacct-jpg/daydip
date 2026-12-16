@@ -327,6 +327,13 @@ function renderPicks(state) {
     badge.className = "badge"
     badge.textContent = holdingBadge(position.source)
     coin.append(symbol, badge, name)
+    if (position.riding) {
+      const rideBadge = document.createElement("span")
+      rideBadge.className = "badge riding"
+      const peak = position.peakPrice ?? position.lastPrice
+      rideBadge.textContent = `RIDING · peak ${pct((peak / position.entryPrice - 1) * 100)}`
+      coin.append(rideBadge)
+    }
     const where = [position.chain, position.exchange].filter(Boolean).join(" · ") || "—"
     const last = document.createElement("td")
     last.className = "num"

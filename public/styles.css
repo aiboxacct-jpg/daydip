@@ -46,6 +46,7 @@
 }
 :root[data-theme="light"] .badge { background: rgba(95, 127, 0, 0.14); }
 :root[data-theme="light"] .badge.suspect { background: rgba(197, 58, 36, 0.14); }
+:root[data-theme="light"] .badge.riding { background: rgba(23, 114, 69, 0.14); }
 :root[data-theme="light"] .score-card.win { border-color: rgba(23, 114, 69, 0.5); }
 :root[data-theme="light"] .score-card.loss { border-color: rgba(197, 58, 36, 0.5); }
 
@@ -358,6 +359,7 @@ a.symbol:hover { text-decoration: underline; }
   vertical-align: 1px;
 }
 .badge.suspect { background: rgba(255, 141, 125, 0.18); color: var(--coral); }
+.badge.riding { background: rgba(94, 234, 178, 0.18); color: var(--mint); }
 tr.pick td { background: rgba(214, 242, 92, 0.05); }
 .empty { color: var(--muted); text-align: center; padding: 22px 8px; }
 
