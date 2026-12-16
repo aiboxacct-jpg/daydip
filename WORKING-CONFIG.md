@@ -210,3 +210,51 @@ discipline as Kalshi.
   that prompted the question tied out: cash $49.46 + open $68.48 =
   equity $117.94; realized +$17.95, no quarantine line, so no suspect
   prints inside the headline.
+
+## Server book — the runner era (2026-12-15 evening, Matt's word)
+- Matt: "can we do cards here as well? let me know what you buy and
+  what you sell" → chose "Build the server runner, then live cards for
+  every trade." The book no longer lives in any browser.
+- **Runner:** Cloudflare Worker `daydip-runner`
+  (https://daydip-runner.aiboxacct.workers.dev) + KV namespace
+  `daydip-book`, cron trigger every minute. Source in
+  `~/workspace/daydip-runner/` (worker.ts + build.mjs compiles the
+  repo's own src/ engine modules; deploy.py ships it). The tick is the
+  browser tick ported 1:1 (applySnapshot exits → noteListingMarks →
+  autoBuyNewListings with the same entry guard, sticky confirmation
+  persisted in KV, fresh-lane fast-track, caps 10/day + 4/hour).
+  Single writer: the worker is the only thing that mutates the book.
+- **Feeds:** the worker reads the site's own CDN-cached endpoints
+  (/api/market, /api/new, /api/quotes on daydip.vercel.app) — the
+  exact payloads the browser used. Direct upstream calls from
+  Cloudflare egress IPs failed on night one (CoinGecko rate-limited,
+  CoinPaprika HTTP 402, worker error 1101); the site feeds are cached
+  and reliable, and prices match what the site displays. If the
+  market feed fails, the tick falls back to a listings-only snapshot
+  (every live position is a listing coin, so exits/buys still run).
+- **Cadence change:** ticks are 60s apart, so the 2-tick spike guard
+  now spans ~2 minutes instead of ~40 seconds in a browser tab.
+- **Client flip (commit 78b5100):** public/app.js is a viewer — polls
+  GET /book every 20s while visible, sends buy/sell/settings/reset/
+  run-picks intents to POST /intent. Intents are gated by a book key
+  (worker secret; the page prompts once per browser and stores it in
+  localStorage `daydip-key`). GET /book and GET /events are public
+  reads (paper book, nothing sensitive). Copy updated: "around the
+  clock" replaces "while this page is open."
+- **Trade cards:** every buy/sell lands in the runner's event log
+  (KV `events`, seq-numbered). Cron `daydip-trade-cards` (every 2 min,
+  goal-owned) posts one Kalshi-style card per new trade to the DayDip
+  chat; silent when nothing traded. Cursor:
+  goals/daydip-paper-trading-site/hidden_files/daydip-events-cursor.txt,
+  initialized at seq 4 (the four shadow buys below predate the cards).
+- **The server book started fresh at $100 under the v9 listings-only
+  configuration** on 2026-12-15 ~9:12 PM PT. First cron tick bought
+  four FRESH-lane coins at $10 each: MOTION, BABYACHI, ESLINT, SATINU
+  (cash $60 after). Matt's browser books (phone + home computer,
+  including the computer book's +$17.95 day) are untouched in their
+  browsers as history — their localStorage was never extractable, and
+  the site now shows the server book on every device.
+- Flip verified live 2026-12-15 9:17 PM PT: daydip.vercel.app renders
+  the server book (Cash $60.00 · Equity $100.00 · the four positions).
+  Rollback = revert commit 78b5100 (books go back to per-browser
+  localStorage; the runner keeps its own book in KV regardless).
