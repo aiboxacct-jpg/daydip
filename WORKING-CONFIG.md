@@ -185,3 +185,20 @@ discipline as Kalshi.
   Matt's home-computer screenshot showed the pre-toggle layout, i.e.
   a stale cached build on that browser — a hard refresh brings the
   current layout in. Client-only (index.html + app.js).
+
+## Daily picks RETIRED — listings only (2026-12-15 evening, Matt's word)
+- "Get rid of the daily picks — we are just doing auto buys of these
+  coins going forward." Book version 9. DEFAULT_SETTINGS: autoRun
+  false, newListingAutoCount 5 → 10 ($10/coin, max 4/hour unchanged),
+  so the whole $100 book can deploy in listings.
+- v8 books MIGRATE in place (no reset): cash/positions/trades kept;
+  settings move — autoRun forced off, listing cap 5 → 10 only when it
+  still sat at the old default (custom caps respected). Open daily-pick
+  positions ride to their usual +8%/−4% exits; no new picks are bought.
+  The manual Run button in the collapsed picks card still works as a
+  one-off manual tool; the strategy line and the header's next-buy line
+  now read listings-only when autoRun is off. Tests 70/70 (new v8→v9
+  migration test; four daily-engine fixtures opt into autoRun
+  explicitly now that it defaults off).
+- Yardstick unchanged: judge the RATE on deployed money; the Dec 18
+  review now judges a listings-only book.

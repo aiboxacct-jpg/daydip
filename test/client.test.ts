@@ -93,7 +93,8 @@ describe("browser paper account", () => {
 
   it("buys today's picks when the desk opens after the day start", () => {
     const open = new Date("2026-12-14T08:05:00Z")
-    const state = accountFromStorage(null, open)
+    const fresh = accountFromStorage(null, open)
+    const state = { ...fresh, settings: { ...fresh.settings, autoRun: true } }
     const coins = ["AAA", "BBB", "CCC", "DDD", "EEE"].map((symbol, index) => coin({
       coinId: symbol.toLowerCase(),
       symbol,
@@ -135,7 +136,7 @@ describe("browser paper account", () => {
   })
 
   it("marks open P&L on a later price check and does not buy twice", () => {
-    const opened = applySnapshot(book(), snap(now, [near]), now, { id: ids() })
+    const opened = applySnapshot(book({ autoRun: true }), snap(now, [near]), now, { id: ids() })
     const later = new Date("2026-12-14T13:00:00Z")
     const moved = applySnapshot(opened.state, snap(later, [{ ...near, price: 101 }]), later, { id: ids() })
     assert.equal(moved.run?.reason, "already_ran")

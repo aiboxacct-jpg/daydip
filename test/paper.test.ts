@@ -219,7 +219,7 @@ describe("exits and the daily tick", () => {
   })
 
   it("marks open P&L as the price moves and does not buy twice the same day", () => {
-    const first = runTradingTick(book(now, { pickCount: 1, dollarsPerDay: 200, startingBalance: 10_000 }), snapshot(now, coins), now, router, { forceRun: true, id: ids() })
+    const first = runTradingTick(book(now, { pickCount: 1, dollarsPerDay: 200, startingBalance: 10_000, autoRun: true }), snapshot(now, coins), now, router, { forceRun: true, id: ids() })
     assert.equal(first.run?.reason, "filled")
     assert.equal(first.state.positions.length, 1)
     const later = new Date("2026-12-14T13:00:00Z")

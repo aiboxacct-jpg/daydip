@@ -10,7 +10,8 @@ describe("browser bundle", () => {
     const paper = readFileSync(path.resolve("public/lib/paper.js"), "utf8")
     assert.equal(paper.includes("node:"), false)
     const now = new Date("2026-12-14T12:00:00Z")
-    const state = bundled.accountFromStorage(null, now)
+    const fresh = bundled.accountFromStorage(null, now)
+    const state = { ...fresh, settings: { ...fresh.settings, autoRun: true } }
     const coins = ["AAA", "BBB", "CCC", "DDD", "EEE"].map((symbol, index) => ({
       coinId: symbol.toLowerCase(),
       symbol,

@@ -126,7 +126,7 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(DEFAULT_SETTINGS.startingBalance, 100)
     assert.equal(DEFAULT_SETTINGS.dollarsPerDay, 50)
     assert.equal(DEFAULT_SETTINGS.newListingBuyUsd, 10)
-    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 5)
+    assert.equal(DEFAULT_SETTINGS.newListingAutoCount, 10)
     const loaded = normalizeState({
       bookVersion: 6,
       settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 100 },
@@ -152,7 +152,7 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(loaded.positions.length, 0)
     assert.equal(loaded.trades.length, 0)
     assert.equal(loaded.settings.newListingBuyUsd, 10)
-    assert.equal(loaded.settings.newListingAutoCount, 5)
+    assert.equal(loaded.settings.newListingAutoCount, 10)
     const kept = normalizeState({
       bookVersion: BOOK_VERSION,
       settings: { ...DEFAULT_SETTINGS, newListingBuyUsd: 50 },
@@ -162,6 +162,27 @@ describe("new listing auto-buy defaults", () => {
     assert.equal(kept.cash, 950)
     assert.equal(kept.settings.newListingBuyUsd, 50)
     assert.deepEqual(kept.seenListingIds, ["solana:KEEP"])
+  })
+
+  it("migrates a version 8 book in place: daily picks off, listing cap 5 → 10, book kept whole", () => {
+    const migrated = normalizeState({
+      bookVersion: 8,
+      settings: { ...DEFAULT_SETTINGS, autoRun: true, newListingAutoCount: 5 },
+      cash: 42,
+      positions: [],
+      trades: [],
+    })
+    assert.equal(migrated.bookVersion, BOOK_VERSION)
+    assert.equal(migrated.cash, 42)
+    assert.equal(migrated.settings.autoRun, false)
+    assert.equal(migrated.settings.newListingAutoCount, 10)
+    const custom = normalizeState({
+      bookVersion: 8,
+      settings: { ...DEFAULT_SETTINGS, autoRun: true, newListingAutoCount: 7 },
+      cash: 42,
+    })
+    assert.equal(custom.settings.autoRun, false)
+    assert.equal(custom.settings.newListingAutoCount, 7)
   })
 
   it("does not auto-buy a coin that was already bought, or when cash is under the buy size", () => {

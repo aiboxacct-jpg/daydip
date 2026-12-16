@@ -568,7 +568,9 @@ function paintNextBuy() {
     return
   }
   const next = new Date(lastState.nextDayStart)
-  el.textContent = nextBuyLine(new Date(), next)
+  el.textContent = account?.settings?.autoRun
+    ? nextBuyLine(new Date(), next)
+    : "Daily picks are off — new listings only."
   if (lastState.nextDayStart === scheduledFor) return
   scheduledFor = lastState.nextDayStart
   window.clearTimeout(nextBuyTimer)

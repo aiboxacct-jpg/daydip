@@ -70,7 +70,7 @@ function loadRanked(value: unknown): RankedCoin[] {
   })
 }
 
-export const BOOK_VERSION = 8
+export const BOOK_VERSION = 9
 
 function rememberListingIds(state: AppState): string[] {
   const ids = new Set<string>(state.seenListingIds ?? [])
@@ -89,10 +89,25 @@ function withBookVersion(state: AppState, rawVersion: unknown): AppState {
   return { ...state, bookVersion: BOOK_VERSION, seenListingIds }
 }
 
+// Version 8 → 9 migration (2026-12-15, Matt's word): daily picks are
+// retired — the book only auto-buys new listings now. The book itself is
+// kept whole (cash, positions, trades); only the settings move: the
+// automatic daily run turns off, and a book still on the old default of
+// 5 listing buys a day rises to 10 so the whole $100 can deploy in
+// listings. A customized listing cap is left alone.
+function migrateV8Settings(settings: ReturnType<typeof settingsFromDisk>): ReturnType<typeof settingsFromDisk> {
+  return {
+    ...settings,
+    autoRun: false,
+    newListingAutoCount: settings.newListingAutoCount === 5 ? 10 : settings.newListingAutoCount,
+  }
+}
+
 export function normalizeState(raw: unknown): AppState {
   if (!isRecord(raw)) throw new Error("State file is not an object")
-  if (raw.bookVersion !== BOOK_VERSION) return freshState(new Date(), DEFAULT_SETTINGS)
-  const settings = settingsFromDisk(raw.settings)
+  if (raw.bookVersion !== BOOK_VERSION && raw.bookVersion !== 8) return freshState(new Date(), DEFAULT_SETTINGS)
+  const parsedSettings = settingsFromDisk(raw.settings)
+  const settings = raw.bookVersion === 8 ? migrateV8Settings(parsedSettings) : parsedSettings
   const base = freshState(new Date(), settings)
   const autoIds = new Set(
     Array.isArray(raw.newListingBoughtIds)
