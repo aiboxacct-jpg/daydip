@@ -260,7 +260,7 @@ function holdingBadge(source) {
   return "Auto"
 }
 
-const HOLDING_SORT_LABELS = { coin: "Coin", chain: "Chain", qty: "Qty", entry: "Entry", last: "Last", value: "Value", pnl: "P&L", stop: "Stop", target: "Target" }
+const HOLDING_SORT_LABELS = { coin: "Coin", bought: "Timestamp", chain: "Chain", qty: "Qty", entry: "Entry", last: "Last", value: "Value", pnl: "P&L", stop: "Stop", target: "Target" }
 function chainOf(position) {
   return [position.chain, position.exchange].filter(Boolean).join(" · ")
 }
