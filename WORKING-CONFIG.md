@@ -405,3 +405,76 @@ discipline as Kalshi.
   marks, plain line sale when not rising, peak tracking, trailing
   exit at the line, floor exit at +4%, stop superseded while riding,
   2-hour cap at market, normalize round-trip).
+
+## Shadow Jupiter quotes (2026-12-16, Matt's word)
+
+"Start wiring this like we are going to flip it to real money in two
+weeks" — the runner now fetches REAL Jupiter quotes for Solana paper
+trades, quote-only, so the real-vs-paper fill gap is measured starting
+now instead of guessed at flip time.
+
+- **What is quoted:** every BUY or SELL event (auto tick and manual
+  intents alike) whose coinId starts `solana:`. The coinId IS the
+  token mint (the engine's listing id carries the base-token address,
+  never the pool), so no resolution step is needed. Buys quote
+  SOL → token for the trade's USD size at slippageBps 100, then
+  immediately quote the full bought amount back token → SOL — the
+  sellability (round-trip) screen. Sells quote token → SOL for the
+  closed position's qty (state qty is human units; decimals come from
+  Jupiter price v3, fallback tokens/v2/search; if decimals can't be
+  established the record says so instead of guessing an amount).
+- **Endpoints (verified live 2026-12-16):** lite-api.jup.ag
+  swap/v1/quote and price/v3 (SOL/USD + decimals in one batched call
+  per tick). The old quote-api.jup.ag/v6 and price/v2 are gone.
+- **Where records live:** D1 key `quotes`, a JSON list capped at the
+  last 300, same pattern as `events`. Each record: eventSeq, side,
+  symbol, mint, paper USD + price, Jupiter out amount, implied USD
+  price, signed gap % vs the paper price, price impact %, round-trip
+  cost % (buys), and status ok / no_route / error. Public read:
+  GET /quotes returns the records plus a summary (counts and median
+  buy gap, sell gap, and round-trip cost).
+- **Guardrail:** quote endpoints ONLY — this layer never calls /swap
+  or any transaction-building endpoint, holds no wallet, keypair, or
+  secret, and cannot move money. Calls are best-effort with a ~3s
+  timeout, hooked after trades book; Jupiter down or slow leaves the
+  paper book byte-for-byte untouched. Live trading requires Matt's
+  separate explicit go-ahead. Non-Solana chains stay paper-only for
+  quotes (Solana first, per the flip plan).
+- Harness: test-shadow.mjs (stubbed feeds + Jupiter) — solana buy
+  books a gap + round-trip record, non-solana books none, no-route /
+  error / fully-down cases record without touching the book.
+
+## Guarded marks for open positions (2026-12-16 evening, Matt's word)
+
+- **Rule:** the closed-trade suspect-print quarantine now has an
+  open-position twin, in the view layer only. When an open position's
+  current raw mark implies an unrealized move past the same bounds as
+  `isSuspectPrint` (beyond +500%, or at/below −99% vs cost), the mark
+  is MARK-SUSPECT: the headline (positionsValue, equity, unrealized
+  P&L, total P&L) values the position at its most recent non-suspect
+  mark from its own `recentMarks` trail, falling back to entry price
+  (cost) when the trail holds no trusted mark. `guardedMark()` in
+  src/scorecard.ts; applied in src/view.ts `present()`.
+- **Why:** caught live 2026-12-16 — AGENC (bought ~4:52 PM PT, $10)
+  carried a raw feed print ~+1,179,540% vs entry, inflating headline
+  equity to $118,248.21 when the honest figure was ≈$288.52. Its
+  trail (last 3 marks only) was entirely at the phantom level, so it
+  now sits at cost: value $10.00, headline unrealized $0, with
+  $118,090.34 of raw print reported as held out.
+- **Exposure in the view:** per position — `markSuspect`,
+  `effectivePrice` (the price the headline uses), `rawUnrealizedPnl`
+  (what is being suppressed). Summary — `markSuspectCount` and
+  `markSuspectExcludedUsd`, mirroring `suspectCount` /
+  `quarantinedUsd` for closed trades. A position un-flags on its own
+  once its current mark is back inside the bounds.
+- **Site:** flagged holdings carry a coral SUSPECT MARK badge (same
+  style as SUSPECT PRINT on closed trades), the Last column shows the
+  trusted price with "raw print held out", and the footer line under
+  the headline stats now reports held-out open marks alongside the
+  quarantined closed-trade total.
+- **Scope:** display only. Trading, exits, the spike guard, the ride
+  lane, and closed-trade quarantine are untouched — exits keep using
+  the raw feed exactly as before.
+- Tests: test/view.test.ts (7 cases — trusted-mark recovery, cost
+  fallback, crash-print guard, un-flagging, normal positions
+  unchanged, closed-trade quarantine untouched). Repo suite 97/97.

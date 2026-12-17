@@ -1,4 +1,5 @@
-import { isSuspectPrint, quarantinedTotal, rideLaneSummary } from "./scorecard.ts"
+import { roundMoney } from "./money.ts"
+import { guardedMark, isSuspectPrint, quarantinedTotal, rideLaneSummary } from "./scorecard.ts"
 import type { RideLaneSummary } from "./scorecard.ts"
 import type { AppState, ClosedTrade, Position, RankedCoin, Settings } from "./types.ts"
 import { describeTradingClock, strategySummary } from "./strategyText.ts"
@@ -7,6 +8,12 @@ export interface PositionView extends Position {
   valueUsd: number
   unrealizedPnl: number
   unrealizedPct: number
+  /** Price the headline numbers use (the guarded mark); equals lastPrice unless the raw mark is suspect. */
+  effectivePrice: number
+  /** True when the raw mark is a suspect print held out of the headline numbers. */
+  markSuspect: boolean
+  /** Unrealized P&L at the raw last price — suppressed from the headline when markSuspect. */
+  rawUnrealizedPnl: number
 }
 
 export interface Dashboard {
@@ -30,6 +37,9 @@ export interface Dashboard {
   /** Suspect-print P&L parked outside the headline numbers, and how many trades carry it. */
   quarantinedUsd: number
   suspectCount: number
+  /** Open positions whose raw mark is a suspect print, and the raw unrealized held out of the headline. */
+  markSuspectCount: number
+  markSuspectExcludedUsd: number
   realizedPnl: number
   /** Ride-lane totals: riders banked vs. what the flat +8% line would have paid. */
   rideLane: RideLaneSummary
@@ -46,15 +56,28 @@ export interface Dashboard {
 
 export function present(state: AppState, now = new Date()): Dashboard {
   const positions: PositionView[] = state.positions.map((position) => {
-    const valueUsd = position.qty * position.lastPrice
+    // Guarded mark: a suspect raw print never reaches the headline —
+    // the position is valued at its last trusted mark (or cost).
+    const mark = guardedMark(position)
+    const valueUsd = position.qty * mark.price
     const unrealizedPnl = valueUsd - position.costUsd
     return {
       ...position,
       valueUsd,
       unrealizedPnl,
       unrealizedPct: position.costUsd ? (unrealizedPnl / position.costUsd) * 100 : 0,
+      effectivePrice: mark.price,
+      markSuspect: mark.markSuspect,
+      rawUnrealizedPnl: mark.rawUnrealizedPnl,
     }
   })
+  const markSuspectCount = positions.filter((position) => position.markSuspect).length
+  const markSuspectExcludedUsd = roundMoney(
+    positions.reduce(
+      (sum, position) => sum + (position.markSuspect ? position.rawUnrealizedPnl - position.unrealizedPnl : 0),
+      0,
+    ),
+  )
   const positionsValue = positions.reduce((sum, position) => sum + position.valueUsd, 0)
   const equity = state.cash + positionsValue
   const suspectCount = state.trades.filter(isSuspectPrint).length
@@ -84,6 +107,8 @@ export function present(state: AppState, now = new Date()): Dashboard {
     baseline: state.baseline,
     quarantinedUsd,
     suspectCount,
+    markSuspectCount,
+    markSuspectExcludedUsd,
     realizedPnl,
     rideLane: rideLaneSummary(state.trades),
     unrealizedPnl,

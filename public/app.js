@@ -334,10 +334,21 @@ function renderPicks(state) {
       rideBadge.textContent = `RIDING · peak ${pct((peak / position.entryPrice - 1) * 100)}`
       coin.append(rideBadge)
     }
+    if (position.markSuspect) {
+      const markBadge = document.createElement("span")
+      markBadge.className = "badge suspect"
+      markBadge.textContent = "SUSPECT MARK"
+      coin.append(markBadge)
+    }
     const where = [position.chain, position.exchange].filter(Boolean).join(" · ") || "—"
     const last = document.createElement("td")
     last.className = "num"
-    last.textContent = position.priceStale ? `${px(position.lastPrice)} · price stale` : px(position.lastPrice)
+    const shownPrice = position.markSuspect ? (position.effectivePrice ?? position.lastPrice) : position.lastPrice
+    last.textContent = position.priceStale
+      ? `${px(shownPrice)} · price stale`
+      : position.markSuspect
+        ? `${px(shownPrice)} · raw print held out`
+        : px(shownPrice)
     const pnl = document.createElement("td")
     pnl.className = `num ${tone(position.unrealizedPnl)}`
     pnl.textContent = `${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`
@@ -575,10 +586,20 @@ function render(state) {
   pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(state.totalPnl)}`), pnlPct)
   $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
   const rawLine = $("raw-line")
-  if (state.quarantinedUsd) {
-    const q = state.quarantinedUsd
+  const q = state.quarantinedUsd || 0
+  const heldOut = state.markSuspectExcludedUsd || 0
+  if (q || heldOut) {
     rawLine.hidden = false
-    rawLine.textContent = `Including suspect prints: cash ${money(state.cash + q)} · equity ${money(state.equity + q)} · P&L ${signedMoney(state.totalPnl + q)} — ${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}. The headline numbers above are the official record.`
+    const parts = [
+      `Including suspect prints: cash ${money(state.cash + q)} · equity ${money(state.equity + q + heldOut)} · P&L ${signedMoney(state.totalPnl + q + heldOut)}`,
+    ]
+    if (q) {
+      parts.push(`${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}`)
+    }
+    if (heldOut) {
+      parts.push(`${signedMoney(heldOut)} of suspect open marks held out of equity on ${state.markSuspectCount} position${state.markSuspectCount === 1 ? "" : "s"} — valued at the last trusted mark instead`)
+    }
+    rawLine.textContent = `${parts.join(" — ")}. The headline numbers above are the official record.`
   } else {
     rawLine.hidden = true
     rawLine.textContent = ""

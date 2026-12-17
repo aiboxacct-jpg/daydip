@@ -1,6 +1,6 @@
 import { roundMoney } from "./money.ts"
 import { inferPositionSource } from "./positionSource.ts"
-import type { ClosedTrade } from "./types.ts"
+import type { ClosedTrade, Position } from "./types.ts"
 
 export type TradeLane = "Daily pick" | "New listing" | "Manual"
 
@@ -18,6 +18,46 @@ export const SUSPECT_LOSS_PCT = -99
 
 export function isSuspectPrint(trade: ClosedTrade): boolean {
   return trade.pnlPct > SUSPECT_GAIN_PCT || trade.pnlPct <= SUSPECT_LOSS_PCT
+}
+
+/** An unrealized pct past the same bounds as a suspect print is a suspect mark, not money. */
+export function isSuspectMarkPct(unrealizedPct: number): boolean {
+  return unrealizedPct > SUSPECT_GAIN_PCT || unrealizedPct <= SUSPECT_LOSS_PCT
+}
+
+export interface GuardedMark {
+  /** Price the headline numbers use for this position. */
+  price: number
+  /** True when the raw last price was a suspect print and got held out. */
+  markSuspect: boolean
+  /** Unrealized P&L at the raw last price — what the headline is suppressing. */
+  rawUnrealizedPnl: number
+}
+
+/**
+ * Guarded mark for an open position (2026-12-16, Matt's word): the
+ * closed-trade quarantine's open-position twin. When the current mark
+ * implies an unrealized move past the suspect bounds, the headline
+ * values the position at its most recent non-suspect mark from its own
+ * trail (recentMarks, newest last), falling back to entry price when
+ * the trail holds no trusted mark. Display only — exits and the spike
+ * guard keep using the raw feed exactly as before.
+ */
+export function guardedMark(position: Position): GuardedMark {
+  const rawUnrealizedPnl = position.qty * position.lastPrice - position.costUsd
+  const pctAt = (price: number) =>
+    position.costUsd ? ((position.qty * price - position.costUsd) / position.costUsd) * 100 : 0
+  if (!isSuspectMarkPct(pctAt(position.lastPrice))) {
+    return { price: position.lastPrice, markSuspect: false, rawUnrealizedPnl }
+  }
+  const trail = position.recentMarks ?? []
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const mark = trail[i]
+    if (mark > 0 && !isSuspectMarkPct(pctAt(mark))) {
+      return { price: mark, markSuspect: true, rawUnrealizedPnl }
+    }
+  }
+  return { price: position.entryPrice, markSuspect: true, rawUnrealizedPnl }
 }
 
 /** Total P&L carried by suspect prints — the amount quarantined out of the headline numbers. */
