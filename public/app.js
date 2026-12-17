@@ -275,6 +275,7 @@ const HOLDING_SORTS = {
   stop: (a, b) => a.stopLossPrice - b.stopLossPrice,
   target: (a, b) => a.takeProfitPrice - b.takeProfitPrice,
   newest: (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime(),
+  bought: (a, b) => new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime(),
 }
 let holdingsSort = { key: "newest", dir: -1 }
 try {
@@ -361,6 +362,7 @@ function renderPicks(state) {
     sell.append(button)
     tr.append(
       coin,
+      cell(when(position.openedAt)),
       cell(where),
       cell(qty(position.qty), "num"),
       cell(px(position.entryPrice), "num"),
