@@ -360,7 +360,9 @@ a.symbol:hover { text-decoration: underline; }
   vertical-align: 1px;
 }
 .badge.suspect { background: rgba(255, 141, 125, 0.18); color: var(--coral); }
-.badge.riding { background: rgba(94, 234, 178, 0.18); color: var(--mint); }
+.badge.riding { background: rgba(94, 234, 178, 0.18); color: var(--mint); animation: riderblink 0.9s ease-in-out infinite alternate; }
+@keyframes riderblink { from { opacity: 1; } to { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .badge.riding { animation: none; } }
 tr.pick td { background: rgba(214, 242, 92, 0.05); }
 .empty { color: var(--muted); text-align: center; padding: 22px 8px; }
 
