@@ -550,3 +550,29 @@ now instead of guessed at flip time.
   by the reserve. Tests: 1 new case in test/listings.test.ts
   (reserve binds at exactly $20 left; reserve 0 deploys fully). Repo
   suite 103/103.
+
+## Exit verification — official record counts only flip-real trades (2026-12-17, Matt's word)
+- Trigger: ASSCOIN booked a +$0.80 paper TP (2026-12-17 11:10 AM PT)
+  while its exit Jupiter quote was no_route — no real sell existed.
+  Matt: "if it's false we shouldn't have it."
+- Rule (runner view layer, `applyExitVerification` in worker.ts): a
+  closed trade is flagged `flipReal: false` when its own shadow
+  quotes show it could not have happened in a live flip — buy quote
+  no_route (no way in), sell quote no_route (no way out), or sell
+  gap ≤ −90% (a real sell returns under 10¢ on the dollar). Trades
+  with no quote on file are unmeasured, not false, and stay official.
+- Effect: flagged trades are excluded from the headline cash /
+  equity / realized / total P&L and the ride-lane totals; their P&L
+  is held out as `unroutableUsd` / `unroutableCount` (a trade both
+  suspect and unverified counts once, in the quarantine). Site: NO
+  EXIT badge on scorecard cards, official-record line in the
+  Scorecard summary, held-out line in the footer raw line. The paper
+  book, its cash and its trading are never touched — reporting only.
+- Fresh-book effect at wiring: 21 closed trades, 14 failed
+  verification (5 phantom TPs, 8 dead stops, RABBIT in both buckets);
+  7 verified official (5W–2L, +$3.20). Held out beyond quarantine:
+  +$0.80. Verified by harness test-exitverify.mjs (16/16) and a live
+  /book check against an independent join of events + quotes.
+- Entry screening does NOT substitute: ASSCOIN passed its buy
+  round-trip screen clean and died in 9 minutes. Whether fresh-catch
+  stays in the strategy is judged on this verified record.

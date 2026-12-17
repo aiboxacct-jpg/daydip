@@ -460,9 +460,11 @@ function renderScorecard(state) {
   if (stats.worst && stats.worst !== stats.best) parts.push(`worst ${stats.worst.symbol} ${pct(stats.worst.pnlPct)}`)
   const audit = auditTrades(trades)
   summary.textContent = parts.join(" · ")
-  if (audit.flagged.length) {
-    const clean = audit.clean
-    summary.textContent += ` — Official record (suspect prints excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
+  const unverified = trades.filter((trade) => trade.flipReal === false && !isSuspectPrint(trade))
+  if (audit.flagged.length || unverified.length) {
+    const clean = summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade) && trade.flipReal !== false))
+    const excluded = [audit.flagged.length ? "suspect prints" : null, unverified.length ? "no-exit trades" : null].filter(Boolean).join(" and ")
+    summary.textContent += ` — Official record (${excluded} excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
   }
   const autoIds = new Set(state.seenListingIds || [])
   const shown = trades.slice(0, 24)
@@ -484,6 +486,12 @@ function renderScorecard(state) {
       suspect.textContent = "SUSPECT PRINT"
       top.append(suspect)
     }
+    if (trade.flipReal === false) {
+      const noExit = document.createElement("span")
+      noExit.className = "badge suspect"
+      noExit.textContent = "NO EXIT"
+      top.append(noExit)
+    }
     const big = document.createElement("div")
     big.className = `score-pct ${tone(trade.pnlUsd)}`
     big.textContent = `${pct(trade.pnlPct)} · ${signedMoney(trade.pnlUsd)}`
@@ -502,6 +510,9 @@ function renderScorecard(state) {
   const notes = []
   if (audit.flagged.length) {
     notes.push(`${audit.flagged.length} card${audit.flagged.length === 1 ? "" : "s"} flagged SUSPECT PRINT (beyond +500% / −99%) — a feed print, not a market move. Flagged trades stay visible but are excluded from the official record in the summary above.`)
+  }
+  if (unverified.length) {
+    notes.push(`${unverified.length} card${unverified.length === 1 ? "" : "s"} flagged NO EXIT — the trade's own Jupiter quotes show it couldn't have happened in a live flip (no route in or out, or a real sell returns under 10¢ on the dollar). Flagged trades stay visible but are excluded from the official record in the summary above.`)
   }
   if (trades.length > shown.length) {
     notes.push(`Showing the latest ${shown.length} of ${trades.length} closed trades — the full ledger is in Closed trades below.`)
@@ -598,13 +609,18 @@ function render(state) {
   const rawLine = $("raw-line")
   const q = state.quarantinedUsd || 0
   const heldOut = state.markSuspectExcludedUsd || 0
-  if (q || heldOut) {
+  const u = state.unroutableUsd || 0
+  const uCount = state.unroutableCount || 0
+  if (q || heldOut || uCount) {
     rawLine.hidden = false
     const parts = [
-      `Including suspect prints: cash ${money(state.cash + q)} · equity ${money(state.equity + q + heldOut)} · P&L ${signedMoney(state.totalPnl + q + heldOut)}`,
+      `Including everything the paper book booked: cash ${money(state.cash + q + u)} · equity ${money(state.equity + q + heldOut + u)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u)}`,
     ]
     if (q) {
       parts.push(`${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}`)
+    }
+    if (uCount) {
+      parts.push(`${signedMoney(u)} held out from ${uCount} no-exit trade${uCount === 1 ? "" : "s"} — no real buyer at the exit quote`)
     }
     if (heldOut) {
       parts.push(`${signedMoney(heldOut)} of suspect open marks held out of equity on ${state.markSuspectCount} position${state.markSuspectCount === 1 ? "" : "s"} — valued at the last trusted mark instead`)
