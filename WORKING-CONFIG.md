@@ -181,6 +181,12 @@ discipline as Kalshi.
     Verified stable live 12:53 PM PT: cash $8,999.78 across ticks, and
     the damaged checkable book self-healed to exactly that figure.
 
+- **Riders P&L top card (added 2026-12-17 at Matt's word):** the headline
+  stats row carries a fifth card, "Riders P&L", fed by the same
+  suspect-filtered `view.rideLane` summary as the Scorecard strip:
+  official rider P&L as the stat, "N riders · vs $X at the flat +8% line"
+  as the sub-line. Stats grid is 5 columns on desktop.
+
 ## Market context
 - BTC/ETH ticker at top with a BTC-led "Market today: UP/DOWN/FLAT"
   verdict (commit ecb27c0) — context only, not wired into the strategy.
