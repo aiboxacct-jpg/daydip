@@ -345,6 +345,14 @@ export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>)
 const RIDE_TRAIL_FACTOR = 0.9
 const RIDE_FLOOR_FACTOR = 1.04
 const RIDE_TIME_CAP_MS = 2 * 3_600_000
+// Max hold (Matt, 2026-12-17): a non-rider position still open 12
+// hours after entry sells at market. The era record showed 148 of 150
+// closes resolving inside 6 hours, while prices that park between the
+// stop and target lines have no exit at all — by Dec 17 the whole
+// 10-slot book had fossilized (7 positions past 12h, several flat for
+// a day), starving the auto-buyer of slots. Like the rider cap this is
+// a clock, not a print: no spike guard, books at market.
+const MAX_HOLD_MS = 12 * 3_600_000
 
 export function applyRiskExits(
   state: AppState,
@@ -455,6 +463,23 @@ export function applyRiskExits(
       }
     } else {
       counters.set(current.id, { ...base, tp: 0, sl: 0, marks, peak })
+    }
+  }
+
+  // Max-hold pass: any non-rider position at or past the 12h cap
+  // sells at market, whatever its price did or didn't do. Riders are
+  // exempt — they answer to the ride exits (trail / floor / 2h cap) —
+  // including one converted this very tick, whose stored flag the
+  // final pass below has not applied yet.
+  for (const position of [...next.positions]) {
+    if (position.riding || counters.get(position.id)?.riding) continue
+    if (now.getTime() - Date.parse(position.openedAt) < MAX_HOLD_MS) continue
+    const price = prices.get(position.coinId) ?? position.lastPrice
+    if (!(price > 0)) continue
+    try {
+      next = closePosition(next, position, price, "max_hold", now, id, router)
+    } catch {
+      continue
     }
   }
 

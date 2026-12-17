@@ -247,8 +247,12 @@ describe("exits and the daily tick", () => {
     // close-by-id must not confuse them.
     const sharedIds = ids()
     const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: true, autoRun: false, startingBalance: 10_000 })
-    const held = buyDaily(start, rankWatchlist(coins, 30), now, sharedIds, router).state
-    const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-14T20:00:00Z"), sharedIds, router)
+    // Bought in the evening so the next-morning rollover lands inside
+    // the 12h max-hold window — this scenario tests the end-of-day
+    // guard, not the cap.
+    const evening = new Date("2026-12-14T21:00:00Z")
+    const held = buyDaily(start, rankWatchlist(coins, 30), evening, sharedIds, router).state
+    const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-14T23:30:00Z"), sharedIds, router)
     assert.equal(sameDay.positions.length, 1)
     const nextMorning = new Date("2026-12-15T08:05:00Z")
     const armedState = { ...held, settings: { ...held.settings, endOfDaySell: true, autoRun: true } }
@@ -272,7 +276,9 @@ describe("exits and the daily tick", () => {
 
   it("keeps a position open overnight when end-of-day sell is off", () => {
     const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: false, autoRun: false })
-    const held = buyDaily(start, rankWatchlist(coins, 30), now, ids(), router).state
+    // Evening buy: the overnight tick lands inside the 12h max-hold
+    // window, so only the (off) end-of-day rule is being tested.
+    const held = buyDaily(start, rankWatchlist(coins, 30), new Date("2026-12-14T21:00:00Z"), ids(), router).state
     const nextMorning = new Date("2026-12-15T08:05:00Z")
     const kept = applyRiskExits(held, new Map([["near", 100]]), nextMorning, ids(), router)
     assert.equal(kept.positions.length, 1)

@@ -484,3 +484,26 @@ now instead of guessed at flip time.
 - Tests: test/view.test.ts (7 cases — trusted-mark recovery, cost
   fallback, crash-print guard, un-flagging, normal positions
   unchanged, closed-trade quarantine untouched). Repo suite 97/97.
+
+## Max-hold exit — 12 hours (2026-12-17, Matt's word)
+- Any non-rider position still open 12 hours after entry sells at
+  market on the next tick, reason `max_hold`. A clock exit like the
+  rider 2h cap: no spike guard, books at the market price.
+- Why: the era record showed 148 of 150 closes resolving inside 6
+  hours, while prices parked between the −4% stop and +8% target have
+  no exit at all — by Dec 17 ~9:20 AM PT the whole 10-slot book had
+  fossilized (OKDT 24.1h at −0.05%, SADDLE 22.5h flat, ORDERS 21.6h
+  flat, FLUX 20.3h at +5.37%, BROKBTC 19.1h flat; 7 of 10 past 12h),
+  starving the auto-buyer of slots (BAPE/VIBE passed their filters
+  and were never bought). FLUX under the cap banks its ~+5% instead
+  of waiting indefinitely for +8%.
+- Riders are exempt — they answer to the ride exits (trail / +4%
+  floor / 2h cap). Manual sells unaffected. The day-rollover EOD sell
+  stays off and unchanged.
+- Engine: `MAX_HOLD_MS` in src/paper.ts (applyRiskExits, a dedicated
+  pass after the guard loop), new ExitReason `max_hold`, site label
+  "Max hold" in the Closed trades table. Tests: 4 new cases in
+  test/ride.test.ts (parked before cap stays, at cap sells at market,
+  +5% books +5%, rider exempt); three older EOD scenarios re-timed
+  inside the 12h window so they keep testing the rollover rules.
+  Repo suite 101/101.

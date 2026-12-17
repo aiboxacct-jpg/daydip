@@ -10,6 +10,7 @@ const REASONS = {
   stop_loss: "Stop loss",
   end_of_day: "End of day",
   manual: "Sold",
+  max_hold: "Max hold",
 }
 
 let settingsDirty = false
