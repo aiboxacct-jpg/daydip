@@ -131,6 +131,7 @@ main {
 
 .pnl-arrow { font-size: 0.58em; margin-right: 4px; vertical-align: 0.3em; }
 .pnl-pct { font-size: 0.52em; font-weight: 500; }
+#pnl { font-size: 24px; white-space: nowrap; }
 
 h1, h2, .stat, .clock {
   font-family: "Fraunces", Georgia, serif;
@@ -436,6 +437,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   form { grid-template-columns: minmax(0, 1fr); }
   .stat { font-size: 26px; }
+  #pnl { font-size: 19px; }
   .stat.day { font-size: 18px; }
   table { min-width: 640px; }
   #listing-updated { white-space: normal; }
