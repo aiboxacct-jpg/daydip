@@ -231,7 +231,7 @@ describe("paper buys of new listings", () => {
     const quiet = autoBuyNewListings(freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: false }), [coin], now, ids(), router)
     assert.deepEqual(quiet.bought, [])
     assert.equal(quiet.state.positions.length, 0)
-    const armed = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 1, newListingBuyUsd: 100 })
+    const armed = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 1, newListingBuyUsd: 100, newListingMinCashReserveUsd: 0 })
     const other = { coinId: "solana:THIN", symbol: "THIN", name: "Thin", price: 0.5 }
     const first = autoBuyNewListings(armed, [coin, other], now, ids(), router)
     assert.deepEqual(first.bought, ["NEW"])
@@ -270,6 +270,28 @@ describe("paper buys of new listings", () => {
     const open = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 3, newListingBuyUsd: 10, newListingAutoBuyChains: [] })
     const all = autoBuyNewListings(open, [rh], now, ids(), router)
     assert.deepEqual(all.bought, ["RH"])
+  })
+
+  it("cash reserve: auto-buy stops before a buy would take cash below the reserve", () => {
+    const coins = Array.from({ length: 10 }, (_, i) => ({
+      coinId: `solana:RSV${i}`,
+      symbol: `RS${i}`,
+      name: `Reserve ${i}`,
+      price: 1,
+    }))
+    // $100 book, $10 buys, $20 reserve: buys land at cash 90, 80, ...,
+    // 20 — the buy at $30 cash lands exactly on the reserve and is
+    // allowed; the next would breach it, so 8 buys and $20 stays put.
+    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 10, newListingBuyUsd: 10, newListingMinCashReserveUsd: 20 })
+    const result = autoBuyNewListings(start, coins, now, ids(), router)
+    assert.equal(result.bought.length, 8)
+    assert.equal(result.state.cash, 20)
+    assert.equal(result.state.positions.length, 8)
+    // Reserve off (0): the book deploys the whole $100 as before.
+    const open = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 10, newListingBuyUsd: 10, newListingMinCashReserveUsd: 0 })
+    const all = autoBuyNewListings(open, coins, now, ids(), router)
+    assert.equal(all.bought.length, 10)
+    assert.equal(all.state.cash, 0)
   })
 
   it("refills a holding slot when a position sells", () => {
@@ -354,7 +376,7 @@ describe("holdings-floor refill (2026-12-16, Matt's word)", () => {
   it("stops when cash cannot fund the next full buy", () => {
     // $25 free and a floor of 10: two full $10 buys land, the third
     // would be a partial buy, so the refill stops at 2 holdings.
-    const poor = freshState(now, { ...DEFAULT_SETTINGS, startingBalance: 25, newListingBuyUsd: 10 })
+    const poor = freshState(now, { ...DEFAULT_SETTINGS, startingBalance: 25, newListingBuyUsd: 10, newListingMinCashReserveUsd: 0 })
     const filled = autoBuyNewListings(poor, coins("CS", 5), now, ids(), router)
     assert.equal(filled.bought.length, 2)
     assert.equal(filled.state.positions.length, 2)

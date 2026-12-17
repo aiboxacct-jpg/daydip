@@ -533,3 +533,20 @@ now instead of guessed at flip time.
   parked until the flip can trade them." Tests: 1 new chain-gate case
   in test/listings.test.ts (default SOL-only skip, widened list,
   empty list). Repo suite 102/102.
+
+## Cash reserve — $20 (2026-12-17, Matt's word)
+- The auto-buyer only buys when cash AFTER the buy would still be at
+  or above `settings.newListingMinCashReserveUsd` (default 20; 0 =
+  off, the old behavior). At $10 a buy, buying pauses once cash
+  reaches $30 (that buy lands exactly on $20) and waits for a sell.
+- Why: minutes after the fresh-$100 reset the book had spent itself
+  to $8.80 cash — 9 holdings, unable to fund the next buy until a
+  sell landed. Matt: "hold listing if the cash starts to get low."
+  He picked $20 from $20/$30/$50.
+- The holdings floor yields to the reserve: the book may sit below
+  10 holdings while it protects the reserve. The site explainer says
+  "Buys pause to keep at least $20 in cash" and the status line names
+  the reserve as the blocker when it is. Manual buys are not gated
+  by the reserve. Tests: 1 new case in test/listings.test.ts
+  (reserve binds at exactly $20 left; reserve 0 deploys fully). Repo
+  suite 103/103.

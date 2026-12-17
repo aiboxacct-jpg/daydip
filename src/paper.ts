@@ -226,7 +226,13 @@ export function autoBuyNewListings(
   const seen = new Set([...already, ...(state.seenListingIds ?? [])])
   for (const coin of listings) {
     if (bought.length >= room) break
-    if (next.cash < next.settings.newListingBuyUsd) break
+    // Cash reserve (2026-12-17, Matt's word): never let a buy take
+    // cash below the reserve — with the reserve at $20 the book stops
+    // buying at $30 cash (one $10 buy would land exactly on $20) and
+    // waits for a sell, instead of draining to zero under the floor.
+    // A reserve of 0 reduces this to the old "can fund a full buy"
+    // check (cash - buy < 0).
+    if (next.cash - next.settings.newListingBuyUsd < (next.settings.newListingMinCashReserveUsd ?? 0)) break
     if (confirmedIds && !confirmedIds.has(coin.coinId)) continue
     // Chain gate (2026-12-17, Matt's word): the auto-buyer only buys
     // chains the real flip can trade — SOL only for now. A coin on any

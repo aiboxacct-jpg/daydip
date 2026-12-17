@@ -130,6 +130,11 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     }
     next.newListingAutoBuyChains = chains
   }
+  if ("newListingMinCashReserveUsd" in body) {
+    const n = decimal(body.newListingMinCashReserveUsd)
+    if (n == null || n < 0 || n > 1_000_000) return { error: "Cash reserve must be between 0 and 1,000,000." }
+    next.newListingMinCashReserveUsd = Math.round(n * 100) / 100
+  }
   if (next.pickCount > next.watchlistSize) {
     return { error: "Number of picks cannot be larger than the watchlist." }
   }

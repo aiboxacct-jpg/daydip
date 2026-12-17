@@ -32,6 +32,12 @@ export interface Settings {
   // closed, +$6.17, 2 open). An empty list means no restriction.
   // Manual buys are never gated by this list.
   newListingAutoBuyChains: string[]
+  // Cash reserve (2026-12-17, Matt's word): the auto-buyer only buys
+  // when cash AFTER the buy would still be at or above this amount —
+  // the book never spends itself below $20 chasing the holdings
+  // floor. The floor yields to the reserve (the book may sit below
+  // target while it waits for a sell). 0 turns the reserve off.
+  newListingMinCashReserveUsd: number
 }
 
 export interface MarketCoin {

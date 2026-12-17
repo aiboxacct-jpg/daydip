@@ -718,6 +718,11 @@ function renderListings() {
       : autoBuyChains.length > 0
         ? ` Auto-buy chains: ${autoBuyChains.join(", ")}.`
         : ""
+    const cashReserve = Number(settings.newListingMinCashReserveUsd ?? 0)
+    const reserveLabel = Number.isInteger(cashReserve) ? String(cashReserve) : cashReserve.toFixed(2)
+    const reserveNote = cashReserve > 0
+      ? ` Buys pause to keep at least $${reserveLabel} in cash.`
+      : ""
     let statusNote = ""
     if (settings.newListingAutoBuy) {
       const target = settings.newListingHoldingsTarget
@@ -726,12 +731,14 @@ function renderListings() {
         statusNote = ` All ${target} holdings are filled — when one sells, the next passing coin refills the slot right away.`
       } else if (account.cash < settings.newListingBuyUsd) {
         statusNote = ` ${holdings} of ${target} holdings filled — waiting on cash: ${money(account.cash)} free, and each buy needs $${amount}. A sell frees up room.`
+      } else if (cashReserve > 0 && account.cash - settings.newListingBuyUsd < cashReserve) {
+        statusNote = ` ${holdings} of ${target} holdings filled — buys are paused to protect the $${reserveLabel} cash reserve (${money(account.cash)} on hand). A sell frees up room.`
       } else {
         statusNote = ` ${holdings} of ${target} holdings — refilling with the next coins that pass the filters.`
       }
     }
     autoNote.textContent = settings.newListingAutoBuy
-      ? `Auto-buy on: $${amount} per new coin, refilling to ${settings.newListingHoldingsTarget} holdings whenever a sell drops the book below ${settings.newListingHoldingsTarget} — no daily or hourly cap, around the clock.${chainNote}${freshNote}${statusNote}`
+      ? `Auto-buy on: $${amount} per new coin, refilling to ${settings.newListingHoldingsTarget} holdings whenever a sell drops the book below ${settings.newListingHoldingsTarget} — no daily or hourly cap, around the clock.${chainNote}${reserveNote}${freshNote}${statusNote}`
       : "Auto-buy is off. Paper buy still works on each row."
   }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
