@@ -119,6 +119,17 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Fresh catch minimum liquidity must be zero or a positive amount." }
     next.newListingFreshMinLiquidityUsd = Math.round(n * 100) / 100
   }
+  if ("newListingAutoBuyChains" in body) {
+    const rawChains = body.newListingAutoBuyChains
+    if (!Array.isArray(rawChains) || rawChains.some((c) => typeof c !== "string")) {
+      return { error: "Auto-buy chains must be a list of chain names." }
+    }
+    const chains = [...new Set(rawChains.map((c) => c.trim().toLowerCase()).filter((c) => c !== ""))]
+    if (chains.length > 20 || chains.some((c) => c.length > 40)) {
+      return { error: "Auto-buy chains must be a list of up to 20 chain names." }
+    }
+    next.newListingAutoBuyChains = chains
+  }
   if (next.pickCount > next.watchlistSize) {
     return { error: "Number of picks cannot be larger than the watchlist." }
   }

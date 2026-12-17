@@ -23,6 +23,15 @@ export interface Settings {
   newListingFreshCatch: boolean
   newListingFreshMaxAgeHours: number
   newListingFreshMinLiquidityUsd: number
+  // Chains the auto-buyer may buy on (2026-12-17, Matt's word): SOL
+  // only — the book auto-buys only chains the real-money flip can
+  // actually trade, starting with Solana. Other chains stay on the
+  // record (past trades stand; open positions exit on the normal
+  // rules) and are parked candidates for later chain expansion —
+  // Robinhood Chain heads that list (paper record when parked: 8
+  // closed, +$6.17, 2 open). An empty list means no restriction.
+  // Manual buys are never gated by this list.
+  newListingAutoBuyChains: string[]
 }
 
 export interface MarketCoin {

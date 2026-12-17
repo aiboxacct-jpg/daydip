@@ -228,6 +228,13 @@ export function autoBuyNewListings(
     if (bought.length >= room) break
     if (next.cash < next.settings.newListingBuyUsd) break
     if (confirmedIds && !confirmedIds.has(coin.coinId)) continue
+    // Chain gate (2026-12-17, Matt's word): the auto-buyer only buys
+    // chains the real flip can trade — SOL only for now. A coin on any
+    // other chain is skipped however well it passes the filters; an
+    // empty list lifts the restriction. The network is the coinId
+    // prefix before ":". Manual buys never pass through here.
+    const autoBuyChains = state.settings.newListingAutoBuyChains
+    if (autoBuyChains && autoBuyChains.length > 0 && !autoBuyChains.includes(coin.coinId.split(":")[0])) continue
     if (seen.has(coin.coinId)) continue
     const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, next.settings.newListingBuyUsd, now, id, router)
     if (!result.bought) {

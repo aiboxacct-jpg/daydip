@@ -507,3 +507,29 @@ now instead of guessed at flip time.
   +5% books +5%, rider exempt); three older EOD scenarios re-timed
   inside the 12h window so they keep testing the rollover rules.
   Repo suite 101/101.
+
+## Auto-buy chain gate — SOL only (2026-12-17, Matt's word)
+- The auto-buyer only buys Solana listings (`settings.
+  newListingAutoBuyChains`, default `["solana"]`; an empty list lifts
+  the restriction, and the list can be widened by a settings intent —
+  no code change needed when a new chain becomes tradeable).
+- Why: the real-money flip executes through Jupiter (Solana only) and
+  the shadow-quote record only covers Solana, so off-chain holdings
+  were occupying slots the flip could never trade. Matt: "remove this
+  from the current (this will help free up listings) to SOL only or
+  only chains we can trade in for now but keep it on record once we
+  start looking for more chains" — he picked SOL only from the two
+  readings (SOL only vs the flip-order chains SOL/BSC/Base/ETH).
+- Nothing is force-sold: open off-chain positions (at the decision:
+  CUBS and OPAWS on Robinhood Chain, 美祥善 on BSC) exit on the
+  normal rules and are simply never replaced off-chain. Manual buys
+  are never gated. Past trades stand untouched.
+- Parked for chain expansion, on record: Robinhood Chain heads the
+  list (an EVM Arbitrum L2, chain 4663, Uniswap/1inch venues; paper
+  record when parked: 8 closed +$6.17 — six TPs, one rider +$1.77,
+  one stop −$0.40 — plus 2 open). BSC/Base/ETH remain the locked
+  flip order after Solana; Elysium and Arc each had a single trade.
+- Site explainer now reads "Solana coins only — other chains are
+  parked until the flip can trade them." Tests: 1 new chain-gate case
+  in test/listings.test.ts (default SOL-only skip, widened list,
+  empty list). Repo suite 102/102.

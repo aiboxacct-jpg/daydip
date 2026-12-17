@@ -254,6 +254,24 @@ describe("paper buys of new listings", () => {
     assert.deepEqual(legacy.bought, ["NEW"])
   })
 
+  it("chain gate: auto-buy only buys chains on the allowed list (SOL only by default)", () => {
+    const rh = { coinId: "robinhood:0xabc", symbol: "RH", name: "RH Coin", price: 1 }
+    const bsc = { coinId: "bsc:0xdef", symbol: "BSC1", name: "BSC Coin", price: 1 }
+    const start = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 3, newListingBuyUsd: 10 })
+    const result = autoBuyNewListings(start, [rh, bsc, coin], now, ids(), router)
+    assert.deepEqual(result.bought, ["NEW"])
+    assert.equal(result.state.positions.length, 1)
+    assert.equal(result.state.positions[0].coinId, "solana:TOKEN")
+    // Widening the list lets a parked chain buy again.
+    const wide = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 3, newListingBuyUsd: 10, newListingAutoBuyChains: ["bsc"] })
+    const bscOnly = autoBuyNewListings(wide, [rh, bsc, coin], now, ids(), router)
+    assert.deepEqual(bscOnly.bought, ["BSC1"])
+    // An empty list lifts the restriction entirely.
+    const open = freshState(now, { ...DEFAULT_SETTINGS, newListingAutoBuy: true, newListingHoldingsTarget: 3, newListingBuyUsd: 10, newListingAutoBuyChains: [] })
+    const all = autoBuyNewListings(open, [rh], now, ids(), router)
+    assert.deepEqual(all.bought, ["RH"])
+  })
+
   it("refills a holding slot when a position sells", () => {
     const coins = [0, 1, 2].map((i) => ({
       coinId: `solana:REFILL${i}`,

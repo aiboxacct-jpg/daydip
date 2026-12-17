@@ -712,6 +712,12 @@ function renderListings() {
     const freshNote = settings.newListingFreshCatch
       ? ` Fresh catch on: coins listed within ${settings.newListingFreshMaxAgeHours}h with at least $${Number(settings.newListingFreshMinLiquidityUsd).toLocaleString("en-US")} liquidity need no volume floor.`
       : ""
+    const autoBuyChains = Array.isArray(settings.newListingAutoBuyChains) ? settings.newListingAutoBuyChains : []
+    const chainNote = autoBuyChains.length === 1 && autoBuyChains[0] === "solana"
+      ? " Solana coins only — other chains are parked until the flip can trade them."
+      : autoBuyChains.length > 0
+        ? ` Auto-buy chains: ${autoBuyChains.join(", ")}.`
+        : ""
     let statusNote = ""
     if (settings.newListingAutoBuy) {
       const target = settings.newListingHoldingsTarget
@@ -725,7 +731,7 @@ function renderListings() {
       }
     }
     autoNote.textContent = settings.newListingAutoBuy
-      ? `Auto-buy on: $${amount} per new coin, refilling to ${settings.newListingHoldingsTarget} holdings whenever a sell drops the book below ${settings.newListingHoldingsTarget} — no daily or hourly cap, around the clock.${freshNote}${statusNote}`
+      ? `Auto-buy on: $${amount} per new coin, refilling to ${settings.newListingHoldingsTarget} holdings whenever a sell drops the book below ${settings.newListingHoldingsTarget} — no daily or hourly cap, around the clock.${chainNote}${freshNote}${statusNote}`
       : "Auto-buy is off. Paper buy still works on each row."
   }
   const rows = filterListings(lastListings, listingFilters(account.settings), new Date())
