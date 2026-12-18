@@ -485,10 +485,16 @@ now instead of guessed at flip time.
   fallback, crash-print guard, un-flagging, normal positions
   unchanged, closed-trade quarantine untouched). Repo suite 97/97.
 
-## Max-hold exit — 12 hours (2026-12-17, Matt's word)
-- Any non-rider position still open 12 hours after entry sells at
+## Max-hold exit — 4 hours (2026-12-17, Matt's word; shortened from 12h the same evening)
+- Any non-rider position still open 4 hours after entry sells at
   market on the next tick, reason `max_hold`. A clock exit like the
   rider 2h cap: no spike guard, books at the market price.
+- Shortened 12h → 4h at Matt's word 2026-12-17 ~8:05 PM PT: the
+  fresh book had parked again (9 of 10 holdings past 4h, 6 past 8h —
+  FXC/SSPS/TRIPLE P past 10h) and fresh listings were going unbought
+  for want of slots. Matt picked 4h over 6h and over a stale-band
+  rule. On deploy, all 9 parked non-riders sold at market and the
+  book refilled with fresh listings.
 - Why: the era record showed 148 of 150 closes resolving inside 6
   hours, while prices parked between the −4% stop and +8% target have
   no exit at all — by Dec 17 ~9:20 AM PT the whole 10-slot book had

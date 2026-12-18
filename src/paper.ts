@@ -358,14 +358,14 @@ export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>)
 const RIDE_TRAIL_FACTOR = 0.9
 const RIDE_FLOOR_FACTOR = 1.04
 const RIDE_TIME_CAP_MS = 2 * 3_600_000
-// Max hold (Matt, 2026-12-17): a non-rider position still open 12
-// hours after entry sells at market. The era record showed 148 of 150
-// closes resolving inside 6 hours, while prices that park between the
-// stop and target lines have no exit at all — by Dec 17 the whole
-// 10-slot book had fossilized (7 positions past 12h, several flat for
-// a day), starving the auto-buyer of slots. Like the rider cap this is
-// a clock, not a print: no spike guard, books at market.
-const MAX_HOLD_MS = 12 * 3_600_000
+// Max hold (Matt, 2026-12-17): a non-rider position still open 4
+// hours after entry sells at market. Wired at 12h that morning after
+// the era record showed prices that park between the stop and target
+// lines have no exit at all; Matt shortened it to 4h the same evening
+// when the fresh book parked again (9 of 10 holdings past 4h, 6 past
+// 8h) — turnover feeds the auto-buyer fresh slots. Like the rider cap
+// this is a clock, not a print: no spike guard, books at market.
+const MAX_HOLD_MS = 4 * 3_600_000
 
 export function applyRiskExits(
   state: AppState,
@@ -479,7 +479,7 @@ export function applyRiskExits(
     }
   }
 
-  // Max-hold pass: any non-rider position at or past the 12h cap
+  // Max-hold pass: any non-rider position at or past the 4h cap
   // sells at market, whatever its price did or didn't do. Riders are
   // exempt — they answer to the ride exits (trail / floor / 2h cap) —
   // including one converted this very tick, whose stored flag the

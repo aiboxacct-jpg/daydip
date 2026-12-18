@@ -188,14 +188,14 @@ describe("max hold", () => {
   const H = 3_600_000
   const at = (ms: number) => new Date(OPEN_AT.getTime() + ms)
 
-  it("leaves a position parked between the lines open before the 12h cap", () => {
-    const state = tick(opened(), 100, at(11 * H))
+  it("leaves a position parked between the lines open before the 4h cap", () => {
+    const state = tick(opened(), 100, at(3 * H))
     assert.equal(state.positions.length, 1)
     assert.equal(state.trades.length, 0)
   })
 
-  it("sells a parked position at market once it reaches 12h, reason max_hold", () => {
-    const state = tick(opened(), 100, at(13 * H))
+  it("sells a parked position at market once it reaches 4h, reason max_hold", () => {
+    const state = tick(opened(), 100, at(5 * H))
     assert.equal(state.positions.length, 0)
     assert.equal(state.trades.length, 1)
     const trade = state.trades[0]
@@ -205,7 +205,7 @@ describe("max hold", () => {
   })
 
   it("books the market price, not a line — a +5% parked position banks its +5%", () => {
-    const state = tick(opened(), 105, at(13 * H))
+    const state = tick(opened(), 105, at(5 * H))
     assert.equal(state.positions.length, 0)
     const trade = state.trades[0]
     assert.equal(trade.reason, "max_hold")
@@ -213,17 +213,18 @@ describe("max hold", () => {
     assert.equal(trade.pnlUsd, 10)
   })
 
-  it("exempts a rider even when the position itself is past 12h old", () => {
-    // Convert late: guard ticks at +11h and +11h01m put the position
-    // into the ride lane with a fresh ride clock, then hold it there.
-    const armed = tick(opened(), 109, at(11 * H))
-    const converted = tick(armed, 112, at(11 * H + 60_000))
+  it("exempts a rider even when the position itself is past 4h old", () => {
+    // Convert before the cap: guard ticks at +3h and +3h01m put the
+    // position into the ride lane with a fresh ride clock, then hold
+    // it there past the position's own 4h max-hold.
+    const armed = tick(opened(), 109, at(3 * H))
+    const converted = tick(armed, 112, at(3 * H + 60_000))
     assert.equal(converted.positions[0].riding, true)
-    const held = tick(converted, 111, at(12.5 * H))
+    const held = tick(converted, 111, at(4.5 * H))
     assert.equal(held.positions.length, 1)
     assert.equal(held.trades.length, 0)
     // The rider still answers to its own 2h cap.
-    const capped = tick(held, 111, at(13 * H + 120_000))
+    const capped = tick(held, 111, at(5 * H + 120_000))
     assert.equal(capped.positions.length, 0)
     assert.equal(capped.trades[0].reason, "end_of_day")
     assert.equal(capped.trades[0].ride, true)

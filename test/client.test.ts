@@ -115,10 +115,14 @@ describe("browser paper account", () => {
   })
 
   it("checks take-profit on the next open, then buys the new day", () => {
-    const opened = applySnapshot(book({ autoRun: true, endOfDaySell: false }), snap(now, [near]), now, { id: ids() })
+    // Timed late in the Pacific evening so the next-morning rollover
+    // lands inside the 4h max-hold window — this scenario tests the
+    // next-open take-profit check, not the cap.
+    const open = new Date("2026-12-15T05:00:00Z")
+    const opened = applySnapshot(freshState(open, { ...DEFAULT_SETTINGS, pickCount: 1, dollarsPerDay: 200, startingBalance: 10_000, autoRun: true, endOfDaySell: false }), snap(open, [near]), open, { id: ids() })
     assert.equal(opened.state.positions.length, 1)
     // Spike guard: the first tick past the line only arms the exit.
-    const evening = new Date("2026-12-14T20:00:00Z")
+    const evening = new Date("2026-12-15T06:30:00Z")
     const armed = applySnapshot(opened.state, snap(evening, [{ ...near, price: 120 }]), evening, { id: ids() })
     assert.equal(armed.state.trades.length, 0)
     assert.equal(armed.state.positions.length, 1)
