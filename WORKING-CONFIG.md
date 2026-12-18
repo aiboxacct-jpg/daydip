@@ -582,3 +582,40 @@ now instead of guessed at flip time.
 - Entry screening does NOT substitute: ASSCOIN passed its buy
   round-trip screen clean and died in 9 minutes. Whether fresh-catch
   stays in the strategy is judged on this verified record.
+
+## Live entry screen — refuse no-route buys (2026-12-17 evening, Matt's word)
+
+- Matt: "Wire the live entry screen — refuse no-route buys." The
+  Jupiter check that used to run after a buy (shadow quotes + the
+  exit-verification filter) now runs BEFORE it, in the runner tick
+  (`screenListings` in the runner's worker.ts — runner-side only, the
+  paper engine is unchanged).
+- On each tick, the Solana candidates the auto-buyer could take
+  (eligible, never bought, in the engine's order) are quoted live:
+  SOL → token at the $10 buy size, then the whole amount straight
+  back to SOL. Refused for that tick when Jupiter has no route in,
+  no route back, or the round-trip costs more than 25% (the Dec 16
+  screened-record line — real round-trips cluster ~0–4%, dead ones
+  ~98–100%). A quote error defers the candidate: no buy this tick,
+  re-screened next tick. At most 6 candidates are quoted per tick;
+  any candidate not reached is dropped for that tick rather than
+  bought unverified.
+- Refusals are NOT one-shot: a pool that gains a route later can
+  still be bought. Manual buys are never screened. The screen never
+  blocks exits (they run earlier in the tick); an unexpected screen
+  error falls back to the unscreened list for that one tick and is
+  recorded in the screen doc.
+- Verdicts are logged to the runner's `screen` D1 key (refuse/defer,
+  capped at 200) and served at GET /screen — the Friday review can
+  read what was refused and why.
+- Verified: harness test-screen.mjs 9/9 (clean pass / no-route-in /
+  no-route-back / 50% round-trip / quote-error defer / manual
+  bypass), test-shadow and test-stops updated to the screened
+  behavior and passing, test-exitverify 16/16. Live within 2 minutes
+  of the ~8:23 PM PT deploy: a DOME token (mint …5jWKPp) refused for
+  no entry route while a different DOME token (…rbyoWk) passed and
+  bought on the same tick — the screen judges mints, not symbols.
+- The screen cannot stop a pool dying during the hold (ASSCOIN
+  passed its entry screen clean on the old record and died in 9
+  minutes) — exit verification and the 4h max-hold remain the
+  record-side and turnover-side answers to that.
