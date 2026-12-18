@@ -89,27 +89,21 @@
         <button id="holdings-newest" type="button" class="ghost" hidden>↺ Newest first</button>
       </div>
       <p id="picks-empty" class="empty-note">No holdings yet.</p>
-      <div id="picks-table" class="table-wrap short" hidden>
-        <table>
-          <thead>
-            <tr>
-              <th><button type="button" class="sort" data-sort="coin">Coin</button></th>
-              <th><button type="button" class="sort" data-sort="bought">Timestamp</button></th>
-              <th><button type="button" class="sort" data-sort="chain">Chain</button></th>
-              <th class="num"><button type="button" class="sort" data-sort="qty">Qty</button></th>
-              <th class="num"><button type="button" class="sort" data-sort="entry">Entry</button></th>
-              <th class="num"><button type="button" class="sort" data-sort="last">Last</button></th>
-              <th class="num"><button type="button" class="sort" data-sort="value">Value</button></th>
-              <th class="num"><button type="button" class="sort" data-sort="pnl">P&amp;L</button></th>
-              <th class="num"><button type="button" class="sort" data-sort="stop">Stop</button></th>
-              <th class="num"><button type="button" class="sort" data-sort="target">Target</button></th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="picks-body">
-            <tr><td colspan="10" class="empty">No holdings yet.</td></tr>
-          </tbody>
-        </table>
+      <div id="picks-table" hidden>
+        <div class="sort-bar">
+          <span class="sort-bar-label">Sort</span>
+          <button type="button" class="sort" data-sort="coin">Coin</button>
+          <button type="button" class="sort" data-sort="bought">Timestamp</button>
+          <button type="button" class="sort" data-sort="chain">Chain</button>
+          <button type="button" class="sort" data-sort="qty">Qty</button>
+          <button type="button" class="sort" data-sort="entry">Entry</button>
+          <button type="button" class="sort" data-sort="last">Last</button>
+          <button type="button" class="sort" data-sort="value">Value</button>
+          <button type="button" class="sort" data-sort="pnl">P&amp;L</button>
+          <button type="button" class="sort" data-sort="stop">Stop</button>
+          <button type="button" class="sort" data-sort="target">Target</button>
+        </div>
+        <div id="picks-body" class="stack"></div>
       </div>
     </article>
 
@@ -125,24 +119,8 @@
           <button id="refresh-listings" type="button" class="ghost">Refresh</button>
         </div>
       </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Coin</th>
-              <th>Chain</th>
-              <th>Listed</th>
-              <th class="num">Price</th>
-              <th class="num">24h</th>
-              <th class="num">Liquidity</th>
-              <th class="num">Volume</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="listing-body">
-            <tr><td colspan="8" class="empty">Loading new listings…</td></tr>
-          </tbody>
-        </table>
+      <div id="listing-body" class="stack">
+        <p class="empty-note">Loading new listings…</p>
       </div>
     </article>
 

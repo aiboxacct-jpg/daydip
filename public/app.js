@@ -293,6 +293,29 @@ function paintHoldingSortHeaders() {
   if (reset) reset.hidden = holdingsSort.key === "newest"
 }
 
+function kvRow(label, value, valueClass) {
+  const row = document.createElement("div")
+  row.className = "kv-row"
+  const key = document.createElement("span")
+  key.className = "kv-key"
+  key.textContent = label
+  const val = document.createElement("span")
+  val.className = `kv-val${valueClass ? ` ${valueClass}` : ""}`
+  val.textContent = value
+  row.append(key, val)
+  return row
+}
+
+function stackItem(head, rows) {
+  const item = document.createElement("div")
+  item.className = "stack-item"
+  const grid = document.createElement("div")
+  grid.className = "kv-grid"
+  grid.append(...rows)
+  item.append(head, grid)
+  return item
+}
+
 function renderPicks(state) {
   const body = $("picks-body")
   if (!body) return
@@ -316,8 +339,9 @@ function renderPicks(state) {
   if (empty) empty.hidden = true
   if (table) table.hidden = false
   for (const position of rows) {
-    const tr = document.createElement("tr")
-    const coin = document.createElement("td")
+    const head = document.createElement("div")
+    head.className = "stack-head"
+    const coin = document.createElement("div")
     coin.className = "coin"
     const symbol = document.createElement("span")
     symbol.className = "symbol"
@@ -342,39 +366,30 @@ function renderPicks(state) {
       markBadge.textContent = "SUSPECT MARK"
       coin.append(markBadge)
     }
-    const where = [position.chain, position.exchange].filter(Boolean).join(" · ") || "—"
-    const last = document.createElement("td")
-    last.className = "num"
-    const shownPrice = position.markSuspect ? (position.effectivePrice ?? position.lastPrice) : position.lastPrice
-    last.textContent = position.priceStale
-      ? `${px(shownPrice)} · price stale`
-      : position.markSuspect
-        ? `${px(shownPrice)} · raw print held out`
-        : px(shownPrice)
-    const pnl = document.createElement("td")
-    pnl.className = `num ${tone(position.unrealizedPnl)}`
-    pnl.textContent = `${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`
-    const sell = document.createElement("td")
     const button = document.createElement("button")
     button.type = "button"
     button.className = "ghost"
     button.dataset.sell = position.id
     button.textContent = "Sell"
-    sell.append(button)
-    tr.append(
-      coin,
-      cell(when(position.openedAt)),
-      cell(where),
-      cell(qty(position.qty), "num"),
-      cell(px(position.entryPrice), "num"),
-      last,
-      cell(money(position.valueUsd), "num"),
-      pnl,
-      cell(px(position.stopLossPrice), "num"),
-      cell(px(position.takeProfitPrice), "num"),
-      sell,
-    )
-    body.append(tr)
+    head.append(coin, button)
+    const where = [position.chain, position.exchange].filter(Boolean).join(" · ") || "—"
+    const shownPrice = position.markSuspect ? (position.effectivePrice ?? position.lastPrice) : position.lastPrice
+    const lastText = position.priceStale
+      ? `${px(shownPrice)} · price stale`
+      : position.markSuspect
+        ? `${px(shownPrice)} · raw print held out`
+        : px(shownPrice)
+    body.append(stackItem(head, [
+      kvRow("Timestamp", when(position.openedAt)),
+      kvRow("Chain", where),
+      kvRow("Qty", qty(position.qty)),
+      kvRow("Entry", px(position.entryPrice)),
+      kvRow("Last", lastText),
+      kvRow("Value", money(position.valueUsd)),
+      kvRow("P&L", `${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`, tone(position.unrealizedPnl)),
+      kvRow("Stop", px(position.stopLossPrice)),
+      kvRow("Target", px(position.takeProfitPrice)),
+    ]))
   }
 }
 
@@ -763,16 +778,17 @@ function renderListings() {
     : `${listingNote} · none pass the filters`
   body.replaceChildren()
   if (!rows.length) {
-    const tr = document.createElement("tr")
-    tr.append(cell("No new listings clear the liquidity, volume, and age filters, or the fresh-catch lane.", "empty"))
-    tr.firstChild.colSpan = 8
-    body.append(tr)
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "No new listings clear the liquidity, volume, and age filters, or the fresh-catch lane."
+    body.append(note)
     return
   }
   const held = new Set(account.positions.map((position) => position.coinId))
   for (const listing of rows) {
-    const tr = document.createElement("tr")
-    const coin = document.createElement("td")
+    const head = document.createElement("div")
+    head.className = "stack-head"
+    const coin = document.createElement("div")
     coin.className = "coin"
     const symbol = document.createElement("a")
     symbol.className = "symbol"
@@ -790,11 +806,6 @@ function renderListings() {
       badge.textContent = "FRESH"
       coin.append(badge)
     }
-    const where = document.createElement("td")
-    where.textContent = `${listing.chain} · ${listing.exchange}`
-    const whenListed = document.createElement("td")
-    whenListed.textContent = `${listedAge(listing.listedAt)} · ${when(listing.listedAt)}`
-    const buy = document.createElement("td")
     const button = document.createElement("button")
     button.type = "button"
     button.className = "ghost"
@@ -802,18 +813,15 @@ function renderListings() {
     const owned = held.has(listing.id)
     button.disabled = owned || account.cash < 1
     button.textContent = owned ? "Held" : "Paper buy"
-    buy.append(button)
-    tr.append(
-      coin,
-      where,
-      whenListed,
-      cell(px(listing.price), "num"),
-      cell(pct(listing.change24hPct), `num ${tone(listing.change24hPct)}`),
-      cell(compactUsd(listing.liquidityUsd), "num"),
-      cell(compactUsd(listing.volume24hUsd), "num"),
-      buy,
-    )
-    body.append(tr)
+    head.append(coin, button)
+    body.append(stackItem(head, [
+      kvRow("Chain", `${listing.chain} · ${listing.exchange}`),
+      kvRow("Listed", `${listedAge(listing.listedAt)} · ${when(listing.listedAt)}`),
+      kvRow("Price", px(listing.price)),
+      kvRow("24h", pct(listing.change24hPct), tone(listing.change24hPct)),
+      kvRow("Liquidity", compactUsd(listing.liquidityUsd)),
+      kvRow("Volume", compactUsd(listing.volume24hUsd)),
+    ]))
   }
 }
 
