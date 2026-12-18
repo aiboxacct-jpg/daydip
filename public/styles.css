@@ -171,6 +171,9 @@ main {
 }
 .kv-key { color: var(--muted); }
 .kv-val { font-weight: 600; text-align: right; }
+.dir-arrow { font-size: 0.82em; }
+.dir-arrow.blink { animation: riderblink 0.9s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .dir-arrow.blink { animation: none; } }
 
 .pnl-arrow { font-size: 0.58em; margin-right: 4px; vertical-align: 0.3em; }
 .pnl-pct { font-size: 0.52em; font-weight: 500; }

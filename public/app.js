@@ -301,9 +301,24 @@ function kvRow(label, value, valueClass) {
   key.textContent = label
   const val = document.createElement("span")
   val.className = `kv-val${valueClass ? ` ${valueClass}` : ""}`
-  val.textContent = value
+  if (value instanceof Node) val.append(value)
+  else val.textContent = value
   row.append(key, val)
   return row
+}
+
+function dirArrow(pnl, blink) {
+  const arrow = document.createElement("span")
+  if (pnl > 0) {
+    arrow.className = `dir-arrow up${blink ? " blink" : ""}`
+    arrow.textContent = "▲ "
+  } else if (pnl < 0) {
+    arrow.className = `dir-arrow down${blink ? " blink" : ""}`
+    arrow.textContent = "▼ "
+  } else {
+    return null
+  }
+  return arrow
 }
 
 function stackItem(head, rows) {
@@ -379,14 +394,22 @@ function renderPicks(state) {
       : position.markSuspect
         ? `${px(shownPrice)} · raw print held out`
         : px(shownPrice)
+    const valueVal = document.createElement("span")
+    const valueArrow = dirArrow(position.unrealizedPnl, true)
+    if (valueArrow) valueVal.append(valueArrow)
+    valueVal.append(document.createTextNode(money(position.valueUsd)))
+    const pnlVal = document.createElement("span")
+    const pnlArrow = dirArrow(position.unrealizedPnl, false)
+    if (pnlArrow) pnlVal.append(pnlArrow)
+    pnlVal.append(document.createTextNode(`${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`))
     body.append(stackItem(head, [
       kvRow("Timestamp", when(position.openedAt)),
       kvRow("Chain", where),
       kvRow("Qty", qty(position.qty)),
       kvRow("Entry", px(position.entryPrice)),
       kvRow("Last", lastText),
-      kvRow("Value", money(position.valueUsd)),
-      kvRow("P&L", `${signedMoney(position.unrealizedPnl)} (${pct(position.unrealizedPct)})`, tone(position.unrealizedPnl)),
+      kvRow("Value", valueVal),
+      kvRow("P&L", pnlVal, tone(position.unrealizedPnl)),
       kvRow("Stop", px(position.stopLossPrice)),
       kvRow("Target", px(position.takeProfitPrice)),
     ]))
