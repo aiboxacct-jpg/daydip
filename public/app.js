@@ -617,7 +617,7 @@ function drawChart(state) {
   const last = coords[coords.length - 1]
   svg.append(el("circle", { cx: last[0], cy: last[1], r: "3.5", fill: color }))
   times.textContent = `${when(points[0].t)}  →  ${when(points[points.length - 1].t)}`
-  $("chart-meta").textContent = `Paper equity ${money(points[points.length - 1].equity)} · started at ${money(points[0].equity)}`
+  $("chart-meta").textContent = `Official equity ${money(points[points.length - 1].equity)} · started at ${money(points[0].equity)}`
 }
 
 function render(state) {
