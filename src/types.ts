@@ -38,6 +38,15 @@ export interface Settings {
   // floor. The floor yields to the reserve (the book may sit below
   // target while it waits for a sell). 0 turns the reserve off.
   newListingMinCashReserveUsd: number
+  // Paper / Live Test mode (2026-12-19, Matt's word): "paper" is the
+  // book exactly as it has always run. "live" asks the runner's live
+  // test lane to mirror paper trades with real SOL swaps — but the
+  // lane only executes while the runner ALSO holds a wallet key
+  // (WALLET_KEY secret); this setting alone moves no money.
+  mode: "paper" | "live"
+  // Live test trade size in USD (2026-12-19, Matt's pick: $2 per
+  // live test trade, Solana only, easing in).
+  liveTestBuyUsd: number
 }
 
 export interface MarketCoin {
