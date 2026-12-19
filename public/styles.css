@@ -500,10 +500,10 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 
 /* Closed-trade $ bubble pops (Matt's word 2026-12-18) */
 .trade-pops { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 60; pointer-events: none; }
-.trade-pop { display: flex; align-items: center; gap: 9px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; font-weight: 600; box-shadow: var(--shadow); animation: tradefloat 4.2s ease forwards; }
+.trade-pop { display: flex; align-items: center; gap: 9px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; font-weight: 600; box-shadow: var(--shadow); animation: tradefloat 30s ease forwards; }
 .trade-pop-coin { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--muted); color: var(--bg); font-weight: 700; }
 .trade-pop.up .trade-pop-coin { background: var(--mint); }
 .trade-pop.down .trade-pop-coin { background: var(--coral); }
 .trade-pop.buy .trade-pop-coin { background: var(--amber); }
-@keyframes tradefloat { 0% { transform: translateY(14px); opacity: 0; } 10% { transform: translateY(0); opacity: 1; } 78% { transform: translateY(-8px); opacity: 1; } 100% { transform: translateY(-16px); opacity: 0; } }
+@keyframes tradefloat { 0% { transform: translateY(14px); opacity: 0; } 3% { transform: translateY(0); opacity: 1; } 96% { transform: translateY(-6px); opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .trade-pop { animation: none; } }

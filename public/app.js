@@ -429,7 +429,7 @@ let positionsSeeded = false
 function popBubble(cls, text) {
   const host = $("trade-pops")
   if (!host) return
-  while (host.children.length >= 4) host.firstChild.remove()
+  while (host.children.length >= 8) host.firstChild.remove()
   const el = document.createElement("div")
   el.className = `trade-pop ${cls}`
   const coin = document.createElement("span")
@@ -439,7 +439,7 @@ function popBubble(cls, text) {
   label.textContent = text
   el.append(coin, label)
   host.append(el)
-  setTimeout(() => el.remove(), 4200)
+  setTimeout(() => el.remove(), 30000)
 }
 function noteClosedTrades(trades) {
   const fresh = []
@@ -449,7 +449,7 @@ function noteClosedTrades(trades) {
     if (closedTradesSeeded && !isSuspectPrint(trade) && trade.flipReal !== false) fresh.push(trade)
   }
   closedTradesSeeded = true
-  fresh.slice(-4).forEach((trade, i) => setTimeout(
+  fresh.slice(-8).forEach((trade, i) => setTimeout(
     () => popBubble(trade.pnlUsd > 0 ? "up" : trade.pnlUsd < 0 ? "down" : "", `${trade.symbol} closed ${signedMoney(trade.pnlUsd)}`),
     i * 250,
   ))
@@ -462,7 +462,7 @@ function noteNewBuys(positions) {
     if (positionsSeeded) fresh.push(position)
   }
   positionsSeeded = true
-  fresh.slice(-4).forEach((position, i) => setTimeout(
+  fresh.slice(-8).forEach((position, i) => setTimeout(
     () => popBubble("buy", `${position.symbol} bought ${money(position.costUsd)}`),
     i * 250,
   ))
