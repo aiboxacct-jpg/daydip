@@ -408,7 +408,7 @@ function renderPicks(state) {
       kvRow("Qty", qty(position.qty)),
       kvRow("Entry", px(position.entryPrice)),
       kvRow("Last", lastText),
-      kvRow("Value", valueVal),
+      kvRow("Value", valueVal, tone(position.unrealizedPnl)),
       kvRow("P&L", pnlVal, tone(position.unrealizedPnl)),
       kvRow("Stop", px(position.stopLossPrice)),
       kvRow("Target", px(position.takeProfitPrice)),

@@ -171,6 +171,7 @@ main {
 }
 .kv-key { color: var(--muted); }
 .kv-val { font-weight: 600; text-align: right; }
+.kv-val.up, .kv-val.down { font-weight: 700; }
 .dir-arrow { font-size: 0.82em; }
 .dir-arrow.blink { animation: riderblink 0.9s ease-in-out infinite alternate; }
 @media (prefers-reduced-motion: reduce) { .dir-arrow.blink { animation: none; } }
