@@ -619,3 +619,56 @@ now instead of guessed at flip time.
   passed its entry screen clean on the old record and died in 9
   minutes) — exit verification and the 4h max-hold remain the
   record-side and turnover-side answers to that.
+
+## Vertical layout for My holdings + New listings (2026-12-18, Matt's word)
+
+- Both sections render as stacked per-coin blocks instead of wide
+  tables: a head line (symbol, name, badges, Sell / Paper buy button)
+  over label/value rows (holdings: Timestamp, Chain, Qty, Entry, Last,
+  Value, P&L, Stop, Target; listings: Chain, Listed, Price, 24h,
+  Liquidity, Volume). Same data, same order.
+- Holdings sorting is unchanged in behavior — the table headers became
+  a pill sort bar with the same keys (Coin, Timestamp, Chain, Qty,
+  Entry, Last, Value, P&L, Stop, Target) and the same saved sort.
+- Commit d181e16, verified live on daydip.vercel.app.
+
+## Official equity curve (2026-12-18, Matt's word)
+
+- The Equity chart used to plot the raw paper curve (its line read
+  $481.74 when official equity was ~$311 — the gap was exactly the
+  NO EXIT holdout sitting in raw cash). The runner's view layer now
+  rebuilds the curve: each raw point is reduced by the NO EXIT P&L
+  that had already closed by that point (suspects excluded — counted
+  once, in the quarantine), for both the equity and cash fields.
+- The chart line now reads "Official equity" and its last point
+  equals the headline official equity to the cent (verified live:
+  $306.20 = $306.20, cash $243.88 = $243.88, curve starts at $100).
+- test-exitverify covers the curve (21/21). Commit 32993c7 (site
+  label), runner redeployed same day.
+
+## Rollback point (2026-12-18 4:35 PM PT, Matt's word)
+
+- Snapshot saved at
+  `~/workspace/goals/daydip-paper-trading-site/hidden_files/rollback-2026-12-18-1635pt/`
+  (MANIFEST.md + book.json + worker.ts copy). If Matt says
+  "roll back" in the DayDip chat, restore: (1) book settings from
+  the snapshot via the runner settings intent, (2) site to commit
+  c01452e, (3) runner from the snapshot worker.ts. The book itself
+  is not rewound — the snapshot's book.json is the reference record.
+
+## 2026-12-18 ~9:52 PM PT — $ bubbles stay 30s, stack 8 deep (Matt's word)
+Matt hadn't been seeing the buy/sell $ bubble pops (they lived only 4.2s, max 4 stacked, and only fire for trades while the page is open on the new code). At his word: bubble lifetime 4.2s → 30s (JS removal timer + `tradefloat` animation stretched to 30s, fade-out in the last ~4%), stack cap 4 → 8, per-poll pop batch 4 → 8. Commit `d8dd844` (push59), tests 103/103, verified on the served app.js/styles.css. Note: this landed after the 4:35 PM rollback point — a roll back returns bubbles to the 4.2s / max-4 behavior.
+
+## 2026-12-19 ~11:11 AM PT — Equity chart phantom spikes fixed + chart made more informative (Matt's word)
+Matt screenshotted the Equity card reading "Official equity $443,534.02" with two tall spikes. Cause: the engine records equity-curve points from RAW marks, so a phantom feed print on an open position (the AGENC pattern) baked huge spikes into the stored curve — 246 points over $5,000, max $233,067,903 — while cash stayed sane. The Dec 18 curve fix only adjusted closed NO EXIT trades; open-mark spikes were never guarded in the curve. Fix (runner view layer only, stored state untouched): in `applyExitVerification`, each curve point's implied positions value (equity − cash) is clamped to the +500% mark-suspect ceiling × the total cost of positions open at that moment (6× cost); real rider peaks under +500% pass through; the final point is pinned to the headline official equity/cash exactly. Verified live after deploy: curve max $1,193.37, zero points over $5,000, last point = official equity $740.57. test-exitverify 26/26 (5 new clamp checks), all other harnesses pass. Site (commit `adfc4ec`, push60): the chart now draws y-axis value labels + faint gridlines at the period high/low (and the starting-balance label when clear), the meta line reads "Official equity $X · started at $100.00 · +$change (+%) all-time · High $H · Low $L", and the time axis shows start → mid → end dates. Repo tests 103/103, verified on the served app.js. Note: both changes landed after the Dec 18 4:35 PM rollback point.
+
+## 2026-12-19 ~1:03 PM PT — Paper / Live Test mode toggle (Matt's word)
+Matt asked for a toggle switch between the fake paper trading and the real-time flip engine so we can ease into testing real live trades on the SOL chain. The site header now carries a two-position segmented control — "Paper" / "Live Test" — next to Refresh and the theme toggle.
+
+- Modes: **paper** (the book exactly as it has always run) and **live** (Live Test — a small-size real-SOL test lane on Solana only, while the paper book keeps running as the control).
+- Switching to Live Test shows a slim amber banner directly under the header: "LIVE TEST MODE — real SOL trades at $2 test size. Paper book keeps running as the control." — the $2 test size is Matt's pick (2026-12-19), hardcoded in the banner for now; it becomes a settings field with the runner live module.
+- Live mode also reveals a collapsible **Live test** section after the Scorecard that reads the runner's `GET /livebook`: live cash (SOL/USD) when present, open live positions, closed live trades with real P&L, and a summary line. In paper mode there is no banner and the section is hidden entirely.
+- Persistence is **site-side until the runner live module lands**: the runner's settings intent whitelists fields and silently drops unknown ones (verified live 2026-12-19 — a patch with `mode` returns ok but does not persist), so the toggle persists per-browser in localStorage (`daydip-mode`) and that is the site's source of truth for now. The default comes from the /book view's `mode` field when present, else "paper". The settings intent (`{type: "settings", patch: {mode}}`) is still sent on every switch — harmless today, and it starts working the moment the runner learns the field; if the intent fails, the toggle reverts and the standard error message shows.
+- Until the runner is armed, /livebook 404s or returns a not-armed shape and the section reads exactly: "Live test not armed yet — wallet key not connected." A failed fetch lands on the same line and never breaks the rest of the page.
+- **The site toggle alone does not arm live trading.** The runner executes live trades only when armed with a wallet key (the runner live module, a separate build); flipping this switch by itself moves no money.
+- Guarded by `test/modeToggle.test.ts` (static checks over the shipped HTML/JS/CSS); repo tests 109/109.

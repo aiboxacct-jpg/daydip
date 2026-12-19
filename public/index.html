@@ -26,10 +26,16 @@
         <p id="day-meta" class="meta">Loading the book…</p>
       </div>
       <div class="top-actions">
+        <div class="mode-toggle" role="group" aria-label="Trading mode">
+          <button id="mode-paper" type="button" class="mode-option active" aria-pressed="true">Paper</button>
+          <button id="mode-live" type="button" class="mode-option" aria-pressed="false">Live Test</button>
+        </div>
         <button id="refresh-all" type="button">Refresh</button>
         <button id="theme-toggle" type="button">☀️ Light</button>
       </div>
     </header>
+
+    <div id="live-banner" class="live-banner" hidden>LIVE TEST MODE — real SOL trades at $2 test size. Paper book keeps running as the control.</div>
 
     <section id="market-ticker" class="ticker" aria-label="Market leaders">
       <div class="ticker-item">
@@ -171,6 +177,21 @@
       <div id="ride-lane" class="ride-lane"></div>
       <div id="score-cards" class="score-grid"></div>
       <p id="score-more" class="meta"></p>
+      </div>
+    </article>
+
+    <article class="card" id="live-test-card" hidden>
+      <div class="card-head">
+        <div>
+          <h2>Live test</h2>
+          <p id="live-summary" class="meta">Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control.</p>
+        </div>
+        <button type="button" class="ghost" data-collapse="livetest" aria-expanded="true">Hide</button>
+      </div>
+      <div id="collapse-livetest">
+        <div id="live-body" class="stack">
+          <p class="empty-note">Loading the live test book…</p>
+        </div>
       </div>
     </article>
 

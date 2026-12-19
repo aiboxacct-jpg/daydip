@@ -507,3 +507,36 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 .trade-pop.buy .trade-pop-coin { background: var(--amber); }
 @keyframes tradefloat { 0% { transform: translateY(14px); opacity: 0; } 3% { transform: translateY(0); opacity: 1; } 96% { transform: translateY(-6px); opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .trade-pop { animation: none; } }
+
+/* Paper / Live Test mode toggle + live banner (Matt's word 2026-12-19) */
+.mode-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--card);
+}
+.mode-toggle .mode-option {
+  border-radius: 0;
+  padding: 9px 13px;
+  font-size: 13.5px;
+  background: transparent;
+  color: var(--muted);
+}
+.mode-toggle .mode-option.active { background: var(--lime); color: var(--lime-ink); }
+.mode-toggle #mode-live.active { background: var(--amber); color: #221a02; }
+:root[data-theme="light"] .mode-toggle #mode-live.active { color: #fff6df; }
+
+.live-banner {
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  background: var(--banner);
+  color: var(--amber);
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}

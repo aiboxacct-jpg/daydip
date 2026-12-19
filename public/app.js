@@ -770,6 +770,7 @@ function render(state) {
   run.disabled = busy || state.ranToday
   run.textContent = state.ranToday ? "Today's picks are in" : "Run today's picks"
   fillSettings(state.settings)
+  paintMode(state)
   renderTicker(state)
   renderWatch(state)
   renderPicks(state)
@@ -806,6 +807,220 @@ function paintNextBuy() {
 
 function showAccount() {
   if (serverView) render(serverView)
+}
+
+// Paper / Live Test mode toggle (Matt's word 2026-12-19). The runner's
+// settings intent whitelists fields and silently drops `mode` today,
+// so the toggle persists per-browser in localStorage ("daydip-mode")
+// and that is the site's source of truth until the runner live module
+// lands; the settings intent is still sent on every switch so it
+// starts working the moment the runner learns the field. The default
+// comes from the /book view's mode field when present, else "paper".
+// The toggle alone never arms live trading — the runner only executes
+// live trades when it is armed with a wallet key.
+let siteMode = "paper"
+let liveBookInFlight = false
+let liveBookFetchedAt = 0
+
+function storedMode() {
+  try {
+    return localStorage.getItem("daydip-mode")
+  } catch {
+    return null
+  }
+}
+
+function saveMode(mode) {
+  try {
+    localStorage.setItem("daydip-mode", mode)
+  } catch {
+    // the choice just won't persist in this browser
+  }
+}
+
+function resolveMode(viewMode) {
+  const stored = storedMode()
+  if (stored === "live" || stored === "paper") return stored
+  return viewMode === "live" ? "live" : "paper"
+}
+
+function paintMode(view) {
+  siteMode = resolveMode(view && view.mode)
+  const live = siteMode === "live"
+  const paperBtn = $("mode-paper")
+  const liveBtn = $("mode-live")
+  if (paperBtn && liveBtn) {
+    paperBtn.classList.toggle("active", !live)
+    paperBtn.setAttribute("aria-pressed", live ? "false" : "true")
+    liveBtn.classList.toggle("active", live)
+    liveBtn.setAttribute("aria-pressed", live ? "true" : "false")
+  }
+  const banner = $("live-banner")
+  if (banner) banner.hidden = !live
+  const card = $("live-test-card")
+  if (card) card.hidden = !live
+  if (live) maybeFetchLiveBook()
+}
+
+function setMode(next) {
+  if (next === siteMode) return
+  const prev = siteMode
+  siteMode = next
+  saveMode(next)
+  paintMode(serverView)
+  enqueue(async () => {
+    try {
+      await sendIntent({ type: "settings", patch: { mode: next } })
+      setMessage(next === "live"
+        ? "Live test mode on — real SOL trades at $2 test size. The paper book keeps running as the control."
+        : "Paper mode — no real money.")
+    } catch (error) {
+      siteMode = prev
+      saveMode(prev)
+      paintMode(serverView)
+      setMessage(error instanceof Error ? error.message : "The mode switch didn't happen.", true)
+    } finally {
+      showAccount()
+    }
+  })
+}
+
+function maybeFetchLiveBook() {
+  if (liveBookInFlight) return
+  if (Date.now() - liveBookFetchedAt < 15_000) return
+  fetchLiveBook()
+}
+
+async function fetchLiveBook() {
+  if (liveBookInFlight) return
+  liveBookInFlight = true
+  try {
+    const response = await fetch(`${RUNNER}/livebook`, { headers: { accept: "application/json" } })
+    if (!response.ok) throw new Error("live book unavailable")
+    renderLiveBook(await response.json())
+  } catch {
+    renderLiveBook(null)
+  } finally {
+    liveBookInFlight = false
+    liveBookFetchedAt = Date.now()
+  }
+}
+
+// The live book counts as armed only when the runner returns a real
+// book shape; a 404, an error, or an empty/not-armed payload all land
+// on the same "not armed" line and never break the rest of the page.
+function liveBookArmed(payload) {
+  if (!payload || typeof payload !== "object") return false
+  if (payload.armed === false) return false
+  return payload.armed === true
+    || Array.isArray(payload.positions)
+    || Array.isArray(payload.trades)
+    || typeof payload.cashSol === "number"
+    || typeof payload.cashUsd === "number"
+    || typeof payload.cash === "number"
+}
+
+function renderLiveBook(payload) {
+  const body = $("live-body")
+  if (!body) return
+  const summary = $("live-summary")
+  body.replaceChildren()
+  if (!liveBookArmed(payload)) {
+    if (summary) summary.textContent = "Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control."
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "Live test not armed yet — wallet key not connected."
+    body.append(note)
+    return
+  }
+  const positions = Array.isArray(payload.positions) ? payload.positions : []
+  const trades = Array.isArray(payload.trades) ? payload.trades : []
+  const realized = typeof payload.realizedPnl === "number"
+    ? payload.realizedPnl
+    : trades.reduce((sum, trade) => sum + (Number(trade.pnlUsd) || 0), 0)
+  if (summary) {
+    const cashBits = []
+    if (typeof payload.cashSol === "number") cashBits.push(`${qty(payload.cashSol)} SOL`)
+    if (typeof payload.cashUsd === "number") cashBits.push(money(payload.cashUsd))
+    else if (typeof payload.cash === "number") cashBits.push(money(payload.cash))
+    summary.textContent = `${cashBits.length ? `Live cash ${cashBits.join(" · ")} · ` : ""}${positions.length} open · ${trades.length} closed · real P&L ${signedMoney(realized)}`
+  }
+  if (!positions.length && !trades.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "Live test is armed — no live trades yet."
+    body.append(note)
+    return
+  }
+  for (const position of positions) {
+    const head = document.createElement("div")
+    head.className = "stack-head"
+    const coin = document.createElement("div")
+    coin.className = "coin"
+    const symbol = document.createElement("span")
+    symbol.className = "symbol"
+    symbol.textContent = position.symbol || position.coinId || "—"
+    coin.append(symbol)
+    if (position.name && position.name !== position.symbol) {
+      const name = document.createElement("span")
+      name.className = "name"
+      name.textContent = position.name
+      coin.append(name)
+    }
+    const badge = document.createElement("span")
+    badge.className = "badge"
+    badge.textContent = "LIVE"
+    coin.append(badge)
+    head.append(coin)
+    const rows = []
+    if (position.openedAt) rows.push(kvRow("Bought", when(position.openedAt)))
+    if (typeof position.qty === "number") rows.push(kvRow("Qty", qty(position.qty)))
+    if (typeof position.costUsd === "number") rows.push(kvRow("In", money(position.costUsd)))
+    if (typeof position.entryPrice === "number") rows.push(kvRow("Entry", px(position.entryPrice)))
+    if (typeof position.lastPrice === "number") rows.push(kvRow("Last", px(position.lastPrice)))
+    if (typeof position.valueUsd === "number") rows.push(kvRow("Value", money(position.valueUsd)))
+    const openPnl = typeof position.unrealizedPnl === "number" ? position.unrealizedPnl
+      : typeof position.pnlUsd === "number" ? position.pnlUsd : null
+    if (openPnl !== null) {
+      rows.push(kvRow("P&L", typeof position.unrealizedPct === "number"
+        ? `${signedMoney(openPnl)} (${pct(position.unrealizedPct)})`
+        : signedMoney(openPnl), tone(openPnl)))
+    }
+    body.append(stackItem(head, rows))
+  }
+  for (const trade of trades) {
+    const head = document.createElement("div")
+    head.className = "stack-head"
+    const coin = document.createElement("div")
+    coin.className = "coin"
+    const symbol = document.createElement("span")
+    symbol.className = "symbol"
+    symbol.textContent = trade.symbol || trade.coinId || "—"
+    coin.append(symbol)
+    if (trade.name && trade.name !== trade.symbol) {
+      const name = document.createElement("span")
+      name.className = "name"
+      name.textContent = trade.name
+      coin.append(name)
+    }
+    const badge = document.createElement("span")
+    badge.className = "badge"
+    badge.textContent = "CLOSED"
+    coin.append(badge)
+    head.append(coin)
+    const rows = []
+    if (trade.closedAt) rows.push(kvRow("Closed", when(trade.closedAt)))
+    if (typeof trade.costUsd === "number") rows.push(kvRow("In", money(trade.costUsd)))
+    if (typeof trade.proceedsUsd === "number") rows.push(kvRow("Out", money(trade.proceedsUsd)))
+    if (typeof trade.entryPrice === "number") rows.push(kvRow("Entry", px(trade.entryPrice)))
+    if (typeof trade.exitPrice === "number") rows.push(kvRow("Exit", px(trade.exitPrice)))
+    if (typeof trade.pnlUsd === "number") {
+      rows.push(kvRow("P&L", typeof trade.pnlPct === "number"
+        ? `${signedMoney(trade.pnlUsd)} (${pct(trade.pnlPct)})`
+        : signedMoney(trade.pnlUsd), tone(trade.pnlUsd)))
+    }
+    body.append(stackItem(head, rows))
+  }
 }
 
 function listingFilters(settings) {
@@ -1269,6 +1484,17 @@ for (const btn of document.querySelectorAll("[data-collapse]")) {
     try { localStorage.setItem(`daydip-collapse-${key}`, panel.hidden ? "closed" : "open") } catch (e) {}
     paint()
   })
+}
+
+// Paper / Live Test toggle wiring — the segmented control in the
+// header. paintMode re-runs on every /book render, so the toggle,
+// banner, and Live test section always follow the resolved mode.
+const modePaperBtn = $("mode-paper")
+const modeLiveBtn = $("mode-live")
+if (modePaperBtn && modeLiveBtn) {
+  modePaperBtn.addEventListener("click", () => setMode("paper"))
+  modeLiveBtn.addEventListener("click", () => setMode("live"))
+  paintMode(serverView)
 }
 
 const themeToggle = $("theme-toggle")
