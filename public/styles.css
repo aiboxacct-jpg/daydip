@@ -504,5 +504,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 .trade-pop-coin { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--muted); color: var(--bg); font-weight: 700; }
 .trade-pop.up .trade-pop-coin { background: var(--mint); }
 .trade-pop.down .trade-pop-coin { background: var(--coral); }
+.trade-pop.buy .trade-pop-coin { background: var(--amber); }
 @keyframes tradefloat { 0% { transform: translateY(14px); opacity: 0; } 10% { transform: translateY(0); opacity: 1; } 78% { transform: translateY(-8px); opacity: 1; } 100% { transform: translateY(-16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .trade-pop { animation: none; } }

@@ -334,6 +334,7 @@ function stackItem(head, rows) {
 function renderPicks(state) {
   const body = $("picks-body")
   if (!body) return
+  noteNewBuys(state.positions || [])
   body.replaceChildren()
   const compare = HOLDING_SORTS[holdingsSort.key] || HOLDING_SORTS.newest
   const rows = [...(state.positions || [])].sort((a, b) => holdingsSort.dir * compare(a, b))
@@ -416,24 +417,27 @@ function renderPicks(state) {
   }
 }
 
-// Closed-trade pop (Matt's word 2026-12-18): when a new official
-// closed trade lands, a small $ bubble floats up in the corner.
-// Suspect prints and NO EXIT trades never pop — they are not real
-// closes in the official record. The first render seeds silently.
+// Trade pops (Matt's word 2026-12-18): when a buy lands or a trade
+// closes, a small $ bubble floats up in the corner naming the coin.
+// Suspect prints and NO EXIT trades never pop on the close side —
+// they are not real closes in the official record. The first render
+// seeds silently.
 const seenClosedTradeIds = new Set()
 let closedTradesSeeded = false
-function popClosedTrade(trade) {
+const seenPositionIds = new Set()
+let positionsSeeded = false
+function popBubble(cls, text) {
   const host = $("trade-pops")
   if (!host) return
   while (host.children.length >= 4) host.firstChild.remove()
   const el = document.createElement("div")
-  el.className = `trade-pop ${trade.pnlUsd > 0 ? "up" : trade.pnlUsd < 0 ? "down" : ""}`
+  el.className = `trade-pop ${cls}`
   const coin = document.createElement("span")
   coin.className = "trade-pop-coin"
   coin.textContent = "$"
-  const text = document.createElement("span")
-  text.textContent = `${trade.symbol} closed ${signedMoney(trade.pnlUsd)}`
-  el.append(coin, text)
+  const label = document.createElement("span")
+  label.textContent = text
+  el.append(coin, label)
   host.append(el)
   setTimeout(() => el.remove(), 4200)
 }
@@ -445,7 +449,23 @@ function noteClosedTrades(trades) {
     if (closedTradesSeeded && !isSuspectPrint(trade) && trade.flipReal !== false) fresh.push(trade)
   }
   closedTradesSeeded = true
-  fresh.slice(-4).forEach((trade, i) => setTimeout(() => popClosedTrade(trade), i * 250))
+  fresh.slice(-4).forEach((trade, i) => setTimeout(
+    () => popBubble(trade.pnlUsd > 0 ? "up" : trade.pnlUsd < 0 ? "down" : "", `${trade.symbol} closed ${signedMoney(trade.pnlUsd)}`),
+    i * 250,
+  ))
+}
+function noteNewBuys(positions) {
+  const fresh = []
+  for (const position of positions || []) {
+    if (!position.id || seenPositionIds.has(position.id)) continue
+    seenPositionIds.add(position.id)
+    if (positionsSeeded) fresh.push(position)
+  }
+  positionsSeeded = true
+  fresh.slice(-4).forEach((position, i) => setTimeout(
+    () => popBubble("buy", `${position.symbol} bought ${money(position.costUsd)}`),
+    i * 250,
+  ))
 }
 
 function renderTrades(state) {
