@@ -1165,6 +1165,29 @@ if (strategyToggle && strategyPanel) {
   })
 }
 
+// Every main section card (My holdings, New listings, Closed trades,
+// Scorecard, Equity) collapses behind its Hide/Show button; sections
+// start open and the choice persists per browser.
+for (const btn of document.querySelectorAll("[data-collapse]")) {
+  const key = btn.getAttribute("data-collapse")
+  const panel = $(`collapse-${key}`)
+  if (!key || !panel) continue
+  const paint = () => {
+    const open = !panel.hidden
+    btn.textContent = open ? "Hide" : "Show"
+    btn.setAttribute("aria-expanded", open ? "true" : "false")
+  }
+  try {
+    if (localStorage.getItem(`daydip-collapse-${key}`) === "closed") panel.hidden = true
+  } catch (e) {}
+  paint()
+  btn.addEventListener("click", () => {
+    panel.hidden = !panel.hidden
+    try { localStorage.setItem(`daydip-collapse-${key}`, panel.hidden ? "closed" : "open") } catch (e) {}
+    paint()
+  })
+}
+
 const themeToggle = $("theme-toggle")
 function paintThemeButton() {
   themeToggle.textContent = document.documentElement.dataset.theme === "light" ? "🌙 Dark" : "☀️ Light"

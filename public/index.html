@@ -87,7 +87,9 @@
           <p id="picks-meta" class="meta">Every open paper position.</p>
         </div>
         <button id="holdings-newest" type="button" class="ghost" hidden>↺ Newest first</button>
+        <button type="button" class="ghost" data-collapse="holdings" aria-expanded="true">Hide</button>
       </div>
+      <div id="collapse-holdings">
       <p id="picks-empty" class="empty-note">No holdings yet.</p>
       <div id="picks-table" hidden>
         <div class="sort-bar">
@@ -105,6 +107,7 @@
         </div>
         <div id="picks-body" class="stack"></div>
       </div>
+      </div>
     </article>
 
     <article class="card listings-first">
@@ -117,23 +120,14 @@
         <div class="actions">
           <p id="listing-updated" class="meta"></p>
           <button id="refresh-listings" type="button" class="ghost">Refresh</button>
+          <button type="button" class="ghost" data-collapse="listings" aria-expanded="true">Hide</button>
         </div>
       </div>
+      <div id="collapse-listings">
       <div id="listing-body" class="stack">
         <p class="empty-note">Loading new listings…</p>
       </div>
-    </article>
-
-    <article class="card">
-      <div class="card-head">
-        <div>
-          <h2>Scorecard</h2>
-          <p id="score-summary" class="meta">Every closed trade as a card: what was bought, what it sold for, and the % up or down.</p>
-        </div>
       </div>
-      <div id="ride-lane" class="ride-lane"></div>
-      <div id="score-cards" class="score-grid"></div>
-      <p id="score-more" class="meta"></p>
     </article>
 
     <article class="card">
@@ -142,7 +136,9 @@
             <h2>Closed trades</h2>
             <p class="meta">Take-profit, stop-loss, and end-of-day sells. Spike guard: an exit fills only after the price holds past its line for 2 straight ticks, so one-tick price prints can't book a fill. Auto-buys need a confirmed price (2 feed reads, sticky for the session); fresh-lane coins can buy on first sighting. Suspect prints are flagged on the Scorecard.</p>
           </div>
+          <button type="button" class="ghost" data-collapse="closed" aria-expanded="true">Hide</button>
         </div>
+        <div id="collapse-closed">
         <div class="table-wrap short">
           <table>
             <thead>
@@ -160,7 +156,23 @@
             </tbody>
           </table>
         </div>
+        </div>
       </article>
+
+    <article class="card">
+      <div class="card-head">
+        <div>
+          <h2>Scorecard</h2>
+          <p id="score-summary" class="meta">Every closed trade as a card: what was bought, what it sold for, and the % up or down.</p>
+        </div>
+        <button type="button" class="ghost" data-collapse="scorecard" aria-expanded="true">Hide</button>
+      </div>
+      <div id="collapse-scorecard">
+      <div id="ride-lane" class="ride-lane"></div>
+      <div id="score-cards" class="score-grid"></div>
+      <p id="score-more" class="meta"></p>
+      </div>
+    </article>
 
     <article class="card">
       <div class="card-head">
@@ -168,9 +180,12 @@
           <h2>Equity</h2>
           <p id="chart-meta" class="meta">Official equity, marked from the latest prices.</p>
         </div>
+        <button type="button" class="ghost" data-collapse="equity" aria-expanded="true">Hide</button>
       </div>
+      <div id="collapse-equity">
       <svg id="chart" role="img" aria-label="Equity over time"></svg>
       <div id="chart-times" class="chart-times"></div>
+      </div>
     </article>
 
     <article class="card">
