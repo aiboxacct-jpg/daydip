@@ -416,10 +416,43 @@ function renderPicks(state) {
   }
 }
 
+// Closed-trade pop (Matt's word 2026-12-18): when a new official
+// closed trade lands, a small $ bubble floats up in the corner.
+// Suspect prints and NO EXIT trades never pop — they are not real
+// closes in the official record. The first render seeds silently.
+const seenClosedTradeIds = new Set()
+let closedTradesSeeded = false
+function popClosedTrade(trade) {
+  const host = $("trade-pops")
+  if (!host) return
+  while (host.children.length >= 4) host.firstChild.remove()
+  const el = document.createElement("div")
+  el.className = `trade-pop ${trade.pnlUsd > 0 ? "up" : trade.pnlUsd < 0 ? "down" : ""}`
+  const coin = document.createElement("span")
+  coin.className = "trade-pop-coin"
+  coin.textContent = "$"
+  const text = document.createElement("span")
+  text.textContent = `${trade.symbol} closed ${signedMoney(trade.pnlUsd)}`
+  el.append(coin, text)
+  host.append(el)
+  setTimeout(() => el.remove(), 4200)
+}
+function noteClosedTrades(trades) {
+  const fresh = []
+  for (const trade of trades || []) {
+    if (!trade.id || seenClosedTradeIds.has(trade.id)) continue
+    seenClosedTradeIds.add(trade.id)
+    if (closedTradesSeeded && !isSuspectPrint(trade) && trade.flipReal !== false) fresh.push(trade)
+  }
+  closedTradesSeeded = true
+  fresh.slice(-4).forEach((trade, i) => setTimeout(() => popClosedTrade(trade), i * 250))
+}
+
 function renderTrades(state) {
   const body = $("trade-body")
   body.replaceChildren()
   const rows = state.trades || []
+  noteClosedTrades(rows)
   if (!rows.length) {
     const tr = document.createElement("tr")
     tr.append(cell("No closed trades yet. Take-profit, stop-loss, and end-of-day sells land here.", "empty"))
