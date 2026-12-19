@@ -625,8 +625,10 @@ function drawChart(state) {
     return
   }
   const values = points.map((point) => point.equity)
-  let min = Math.min(...values, state.baseline)
-  let max = Math.max(...values, state.baseline)
+  const rawMin = Math.min(...values, state.baseline)
+  const rawMax = Math.max(...values, state.baseline)
+  let min = rawMin
+  let max = rawMax
   if (max - min < 1) {
     min -= 25
     max += 25
@@ -635,7 +637,7 @@ function drawChart(state) {
     min -= pad
     max += pad
   }
-  const left = 8
+  const left = 52
   const right = 8
   const top = 12
   const bottom = 16
@@ -666,11 +668,39 @@ function drawChart(state) {
     x1: left, x2: width - right, y1: baseY, y2: baseY,
     stroke: "#93a396", "stroke-dasharray": "3 5", "stroke-width": "1",
   }))
+  // Axis labels + faint gridlines at the period high / low, and the
+  // starting-balance line when it sits clear of both (2026-12-19:
+  // Matt asked for a more informative graph).
+  const axisLabel = (value, yPos) => {
+    const text = el("text", {
+      x: left - 6, y: yPos + 3.5, fill: "#93a396", "font-size": "10.5", "text-anchor": "end",
+    })
+    text.textContent = money(value)
+    svg.append(text)
+  }
+  for (const edge of [rawMax, rawMin]) {
+    const gy = y(edge)
+    svg.append(el("line", {
+      x1: left, x2: width - right, y1: gy, y2: gy,
+      stroke: "#93a396", "stroke-opacity": "0.22", "stroke-width": "1",
+    }))
+    axisLabel(edge, gy)
+  }
+  if (Math.abs(baseY - y(rawMax)) > 13 && Math.abs(baseY - y(rawMin)) > 13) {
+    axisLabel(state.baseline, baseY)
+  }
   svg.append(el("path", { d: line, fill: "none", stroke: color, "stroke-width": "2.4", "stroke-linejoin": "round", "stroke-linecap": "round" }))
   const last = coords[coords.length - 1]
   svg.append(el("circle", { cx: last[0], cy: last[1], r: "3.5", fill: color }))
-  times.textContent = `${when(points[0].t)}  →  ${when(points[points.length - 1].t)}`
-  $("chart-meta").textContent = `Official equity ${money(points[points.length - 1].equity)} · started at ${money(points[0].equity)}`
+  const firstPoint = points[0]
+  const lastPoint = points[points.length - 1]
+  const midPoint = points[Math.floor((points.length - 1) / 2)]
+  times.textContent = points.length > 2
+    ? `${when(firstPoint.t)}  →  ${when(midPoint.t)}  →  ${when(lastPoint.t)}`
+    : `${when(firstPoint.t)}  →  ${when(lastPoint.t)}`
+  const change = lastPoint.equity - firstPoint.equity
+  const changePct = firstPoint.equity ? (change / firstPoint.equity) * 100 : 0
+  $("chart-meta").textContent = `Official equity ${money(lastPoint.equity)} · started at ${money(firstPoint.equity)} · ${signedMoney(change)} (${pct(changePct)}) all-time · High ${money(rawMax)} · Low ${money(rawMin)}`
 }
 
 function render(state) {
