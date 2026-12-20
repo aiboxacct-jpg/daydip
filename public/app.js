@@ -1,5 +1,5 @@
 import { updateSettings } from "/lib/settings.js"
-import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
+import { eraSummary, formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
 import { auditTrades, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
@@ -796,6 +796,15 @@ function render(state) {
     : state.ranToday
       ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
       : `Not run yet · next ${when(state.nextDayStart)}`
+  try {
+    const era = eraSummary(state.equityCurve || [], state.equity, new Date())
+    $("era-meta").textContent = era.todayPnl === null
+      ? `Today — · Since ${era.eraStartLabel} · Day ${era.eraDay}`
+      : `Today ${signedMoney(era.todayPnl)} · Since ${era.eraStartLabel} · Day ${era.eraDay}`
+  } catch {
+    const todayLabel = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" }).format(new Date())
+    $("era-meta").textContent = `Today — · Since ${todayLabel} · Day 1`
+  }
   $("day-meta").textContent = picksOff
     ? "New listings buy themselves around the clock — no daily run."
     : state.ranToday ? "Today's buys are in the book." : "Waiting for today's run."
