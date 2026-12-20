@@ -59,15 +59,30 @@
     </div>
     <p id="message" class="message" role="status"></p>
 
-    <section class="stats-bar" aria-label="Account">
-      <span class="sb-item"><span class="sb-label">Cash</span> <span id="cash" class="sb-val">—</span></span>
-      <span class="sb-item"><span class="sb-label">Equity</span> <span id="equity" class="sb-val">—</span></span>
-      <span class="sb-item"><span class="sb-label">Total P&amp;L</span> <span id="pnl" class="sb-val">—</span></span>
-      <span class="sb-item"><span class="sb-label">Realized</span> <span id="pnl-realized" class="sb-val">—</span></span>
-      <span class="sb-item"><span class="sb-label">Open</span> <span id="pnl-open" class="sb-val">—</span></span>
-      <span class="sb-item"><span class="sb-label">Riders</span> <span id="riders-pnl" class="sb-val">—</span> <span id="riders-meta" class="sb-note"></span></span>
-      <span class="sb-item"><span class="sb-label">Day</span> <span id="trading-day" class="sb-val">—</span></span>
-      <span class="sb-item sb-note" id="run-meta">—</span>
+    <section class="stats" aria-label="Account">
+      <article>
+        <p class="kicker">Cash</p>
+        <p id="cash" class="stat">—</p>
+      </article>
+      <article>
+        <p class="kicker">Equity</p>
+        <p id="equity" class="stat">—</p>
+      </article>
+      <article>
+        <p class="kicker">Total P&amp;L</p>
+        <p id="pnl" class="stat">—</p>
+        <p id="pnl-split" class="meta">Realized and open</p>
+      </article>
+      <article>
+        <p class="kicker">Riders P&amp;L</p>
+        <p id="riders-pnl" class="stat">—</p>
+        <p id="riders-meta" class="meta">No riders yet</p>
+      </article>
+      <article>
+        <p class="kicker">Trading day</p>
+        <p id="trading-day" class="stat day">—</p>
+        <p id="run-meta" class="meta">—</p>
+      </article>
     </section>
     <section id="paper-usdc" class="usdc-sim" aria-label="USDC sweep paper simulation">
       <div class="usdc-sim-tile">

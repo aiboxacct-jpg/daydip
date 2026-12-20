@@ -178,7 +178,7 @@ main {
 
 .pnl-arrow { font-size: 0.58em; margin-right: 4px; vertical-align: 0.3em; }
 .pnl-pct { font-size: 0.52em; font-weight: 500; }
-#pnl { white-space: nowrap; }
+#pnl { font-size: 24px; white-space: nowrap; }
 
 h1, h2, .stat, .clock {
   font-family: "Fraunces", Georgia, serif;
@@ -287,51 +287,36 @@ h2 { font-size: 28px; line-height: 1; }
 
 #listing-updated { margin: 0; white-space: nowrap; }
 
-/* Headline stats bar (Matt's word 2026-12-19): the five stat tiles
-   condensed into one wrapping line — label + value segments separated
-   by middots. Wraps to a second line on narrow screens, never clips. */
-.stats-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  row-gap: 6px;
+.stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
   margin-bottom: 16px;
-  padding: 13px 18px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 40%), var(--card);
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-  font-variant-numeric: tabular-nums;
 }
 
-.sb-item { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; }
-.sb-item:not(:last-child)::after { content: "·"; margin: 0 13px; color: var(--muted); }
-.sb-label {
-  color: var(--lime);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
-}
-.sb-val {
-  font-family: "Fraunces", Georgia, serif;
-  font-weight: 560;
-  letter-spacing: -0.02em;
-  font-size: 15px;
-  line-height: 1.1;
-}
-.sb-note { color: var(--muted); font-size: 13px; }
-.stats-bar .pnl-arrow { font-size: 0.78em; vertical-align: 0.14em; margin-right: 3px; }
-.stats-bar .pnl-pct { font-size: 0.88em; font-weight: 600; }
-
-.card {
+.stats article, .card {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 40%), var(--card);
   border: 1px solid var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow);
 }
+
+.stats article { padding: 16px 12px 14px; }
 
 .stat { font-size: 34px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.stat.day { font-size: 30px; white-space: nowrap; }
+
+/* One-line tile text (Matt's correction 2026-12-19): the tiles stay —
+   every value line and sub-line inside a tile renders on ONE line.
+   Sub-lines drop to 10.5px with a touch of tight tracking so the
+   longest of them ("Listings only · next day Dec 20, 12:00 AM PT",
+   ~192px shaped in Outfit) fits a desktop tile's ~200px content box
+   at the full 1180px layout without clipping; at narrower widths the
+   stats stack into wider tiles before nowrap can overflow (see the
+   1211px and 640px rules near the end). Tile side padding goes
+   18px -> 12px as part of the same fit. */
+.stats .stat, .stats .meta { white-space: nowrap; }
+.stats .meta { font-size: 10.5px; letter-spacing: -0.02em; }
 
 /* Paper-mode USDC sweep rehearsal strip: a display-only overlay under
    the headline stats. Hidden in Live Test mode, where the real sweep
@@ -378,7 +363,7 @@ h2 { font-size: 28px; line-height: 1; }
 }
 
 .grid > *,
-.stats-bar > *,
+.stats > *,
 .card,
 .table-wrap {
   min-width: 0;
@@ -538,9 +523,16 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 #chart { display: block; width: 100%; height: 180px; }
 .chart-times { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
 
+/* Between the phone layout and the full 1180px desktop layout the
+   five-across tiles get too narrow for one-line sub-lines, so stack
+   the stats two-up (tiles stay wide enough for nowrap text). */
+@media (max-width: 1211px) and (min-width: 981px) {
+  .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
 @media (max-width: 980px) {
   h1 { font-size: 48px; }
-  .grid, .grid.bottom { grid-template-columns: minmax(0, 1fr); }
+  .stats, .grid, .grid.bottom { grid-template-columns: minmax(0, 1fr); }
   .top { align-items: flex-start; flex-direction: column; }
   .clock-block { text-align: left; }
   .card-head, .actions { align-items: stretch; flex-direction: column; }
@@ -549,10 +541,14 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 
 @media (max-width: 640px) {
   main { width: min(100% - 20px, 1180px); }
+  /* One-up on phones (was two-up before the one-line tile text): a
+     two-up tile is only ~153px of content here, too narrow for the
+     longest one-line sub-line at any readable size. */
+  .stats { grid-template-columns: minmax(0, 1fr); }
   form { grid-template-columns: minmax(0, 1fr); }
   .stat { font-size: 26px; }
-  .stats-bar { padding: 11px 14px; }
-  .sb-item:not(:last-child)::after { margin: 0 9px; }
+  #pnl { font-size: 19px; }
+  .stat.day { font-size: 18px; }
   table { min-width: 640px; }
   #listing-updated { white-space: normal; }
   .card.picks { margin-bottom: 12px; }
