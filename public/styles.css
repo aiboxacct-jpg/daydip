@@ -388,10 +388,19 @@ h2 { font-size: 28px; line-height: 1; }
    236.4px content box and clip at the tile edge — accepted by Matt
    in the words above. .stats article gains overflow: hidden so
    the cut is a clean slice at the tile's inner edge: no ellipsis,
-   no spill over the border, no layout push. */
-.stats .stat, .stats .meta { white-space: nowrap; }
+   no spill over the border, no layout push.
+   READABILITY (~8:11 PM PT, same evening): Matt on the 15px
+   Fraunces meta: "No its fine to wrap now make it bigger I can't
+   read that font." The meta lines leave the serif entirely: the
+   page's Outfit sans stack at 16px, weight 400, full-strength
+   var(--ink), line-height 1.35, and white-space back to normal —
+   wrapping inside the tile is allowed again (the nowrap rule now
+   covers .stat values only). The -0.10em serif tracking goes with
+   the serif. Tile geometry is untouched (the push73/75 layout
+   above stands); the tile values stay Fraunces 560. */
+.stats .stat { white-space: nowrap; }
 .stats .stat { font-family: "Fraunces", Georgia, serif; font-weight: 560; }
-.stats .meta { font-family: "Fraunces", Georgia, serif; font-size: 15px; font-weight: 400; color: var(--ink-soft); letter-spacing: -0.10em; }
+.stats .meta { font-family: "Outfit", "Avenir Next", "Segoe UI", sans-serif; font-size: 16px; font-weight: 400; color: var(--ink); line-height: 1.35; white-space: normal; }
 .stats .pnl-pct { font-weight: 560; }
 
 @media (min-width: 1212px) {

@@ -832,3 +832,11 @@ Matt on the grown-tile layout from the 8:01 PM build: "you are right the tiles a
 - **Meta stays 15px:** `.stats .meta` keeps Fraunces, regular weight 400, `var(--ink-soft)`, `-0.10em` tracking, nowrap — Matt still wants it big. At the restored geometry the longest sub-lines (listings 265.5px, riders 259.5px at 15px) exceed the ~227.6–236.4px content box and **clip at the tile edge** — explicitly accepted by Matt in the words above.
 - **Clean cut:** `.stats article` gains `overflow: hidden` so an over-long line slices straight at the tile's inner edge — no ellipsis, no spill over the border, no layout push. Values (Fraunces 560 at 34px / #pnl 24px / day 30px) and the sans/lime labels are unchanged, and the Fraunces 400 font instance in index.html stays.
 - **Tests:** repo 125/125 — no test asserts tile typography or geometry, so no test changes were needed.
+
+## 2026-12-19 ~8:11 PM PT — Meta lines go sans, 16px, wrapping allowed (Matt's word)
+
+Matt on the 15px Fraunces meta: "No its fine to wrap now make it bigger I can't read that font." The serif sub-lines were hard for him to read, so legibility wins over the one-line rule. Site-only (`public/styles.css`); the runner, app.js and index.html are untouched.
+
+- **Meta sub-lines:** `.stats .meta` switches from Fraunces to the page's **Outfit sans stack** (`"Outfit", "Avenir Next", "Segoe UI", sans-serif` — the same stack the rest of the UI uses) at **16px**, regular weight **400** (his standing "don't make the text below bold"), full-strength **`var(--ink)`** (up from `--ink-soft`), line-height **1.35**, and `white-space: normal` — wrapping inside the tile is allowed again, so nothing clips. The `-0.10em` serif tracking goes with the serif. The combined nowrap rule now covers `.stats .stat` values only.
+- **Untouched:** tile geometry stays exactly the push73/75 layout (base padding 20px 16px 18px; ≥1212px breakout row; two-across 981–1211px; one-across below) — no layout, padding, or breakpoint changes in this build. Tile values stay Fraunces 560 (he likes those big); labels stay sans/lime.
+- **Tests:** repo 125/125 — no test asserts tile typography, so no test changes were needed.
