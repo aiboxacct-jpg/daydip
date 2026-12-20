@@ -787,7 +787,12 @@ function render(state) {
   pnlPct.className = "pnl-pct"
   pnlPct.textContent = ` (${pct((fig.totalPnl / startBalance) * 100)})`
   pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(fig.totalPnl)}`), pnlPct)
-  $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
+  // Potential total (Matt's word 2026-12-20): realized + open summed
+  // on the split line — what the book would stand at if every open
+  // position closed at its current mark. Uses the official state
+  // figures, like the rest of this line (the tile above it is the
+  // sim-adjusted one in paper mode).
+  $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)} · Potential total ${signedMoney(state.realizedPnl + state.unrealizedPnl)}`
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
   ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
