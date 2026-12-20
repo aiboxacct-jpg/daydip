@@ -745,7 +745,7 @@ function render(state) {
   $("cash").textContent = money(state.cash)
   $("equity").textContent = money(state.equity)
   const pnl = $("pnl")
-  pnl.className = `stat ${tone(state.totalPnl)}`
+  pnl.className = `sb-val ${tone(state.totalPnl)}`
   pnl.replaceChildren()
   const pnlArrow = document.createElement("span")
   pnlArrow.className = "pnl-arrow"
@@ -755,13 +755,14 @@ function render(state) {
   const startBalance = state.settings?.startingBalance || 100
   pnlPct.textContent = ` (${pct((state.totalPnl / startBalance) * 100)})`
   pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(state.totalPnl)}`), pnlPct)
-  $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
+  $("pnl-realized").textContent = signedMoney(state.realizedPnl)
+  $("pnl-open").textContent = signedMoney(state.unrealizedPnl)
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
-  ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
+  ridersPnl.className = `sb-val ${tone(rideTop.totalPnlUsd)}`
   ridersPnl.textContent = signedMoney(rideTop.totalPnlUsd)
   $("riders-meta").textContent = rideTop.count
-    ? `${rideTop.count} rider${rideTop.count === 1 ? "" : "s"} · vs ${signedMoney(rideTop.flatLineUsd)} at the flat +8% line`
+    ? `(${rideTop.count} rider${rideTop.count === 1 ? "" : "s"} · flat ${signedMoney(rideTop.flatLineUsd)})`
     : "No riders yet"
   const rawLine = $("raw-line")
   const q = state.quarantinedUsd || 0
