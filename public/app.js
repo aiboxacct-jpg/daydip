@@ -32,6 +32,17 @@ function applyBookPayload(payload) {
     account = payload.state
     serverView = payload.view
   }
+  // The paper USDC sim state lives on the runner now (D1 `papersim`,
+  // served as paperSim on every /book payload — Matt's word
+  // 2026-12-20) so it follows him across devices.
+  if (payload && payload.paperSim) {
+    const sim = payload.paperSim
+    const totalSwept = Number.isFinite(sim.totalSwept) && sim.totalSwept > 0 ? sim.totalSwept : 0
+    const last = sim.last && Number.isFinite(sim.last.amountUsd) && typeof sim.last.at === "string"
+      ? { amountUsd: sim.last.amountUsd, at: sim.last.at }
+      : null
+    paperUsdc = { totalSwept, last }
+  }
 }
 
 async function fetchBook() {
@@ -957,37 +968,16 @@ function showAccount() {
 // had already left it (see simAdjustedFigures in render), so the
 // rehearsal moves the same numbers the live sweep will. In live, a
 // real sweep converts SOL to USDC inside the same wallet, so total
-// value doesn't change there either. State is per-browser localStorage
-// ("daydip-paper-usdc"): the total sim-swept so far and the last
-// sweep. Sweepable is the book's official realized P&L (the /book
-// view's realizedPnl, exit-verification adjusted) minus what the sim
-// already swept; paperSweepableUsd clamps it at $0, so a book reset
-// that drops realized P&L below the swept total just reads $0.
-const PAPER_USDC_KEY = "daydip-paper-usdc"
-let paperUsdc = loadPaperUsdc()
-
-function loadPaperUsdc() {
-  try {
-    const raw = localStorage.getItem(PAPER_USDC_KEY)
-    if (!raw) return { totalSwept: 0, last: null }
-    const parsed = JSON.parse(raw)
-    const totalSwept = parsed && Number.isFinite(parsed.totalSwept) && parsed.totalSwept > 0 ? parsed.totalSwept : 0
-    const last = parsed && parsed.last && Number.isFinite(parsed.last.amount) && typeof parsed.last.at === "string"
-      ? { amount: parsed.last.amount, at: parsed.last.at }
-      : null
-    return { totalSwept, last }
-  } catch {
-    return { totalSwept: 0, last: null }
-  }
-}
-
-function savePaperUsdc() {
-  try {
-    localStorage.setItem(PAPER_USDC_KEY, JSON.stringify(paperUsdc))
-  } catch {
-    // the sim just won't persist in this browser
-  }
-}
+// value doesn't change there either. State lives on the runner (D1
+// `papersim`, moved server-side 2026-12-20 at Matt's word so it
+// follows him across devices): applyBookPayload refreshes it from
+// every /book payload's paperSim field, and the sweep/reset buttons
+// POST sim-sweep / sim-reset intents. Sweepable is the book's
+// official realized P&L (the /book view's realizedPnl,
+// exit-verification adjusted) minus what the sim already swept;
+// paperSweepableUsd clamps it at $0, and a book reset clears the
+// server-side sim back to zero with the fresh book.
+let paperUsdc = { totalSwept: 0, last: null }
 
 // The sweepable total the amount input was last prefilled with;
 // the input re-prefills whenever that total changes (a new trade
@@ -1017,7 +1007,7 @@ function renderPaperUsdc(view) {
   const note = $("paper-usdc-note")
   if (note) {
     note.textContent = paperUsdc.last
-      ? `Swept ${signedMoney(paperUsdc.last.amount)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+      ? `Swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
       : "Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it."
   }
   const reset = $("paper-usdc-reset")
@@ -1041,22 +1031,34 @@ function sweepPaperProfit() {
     return
   }
   if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC? Paper sim — no real money moves.`)) return
-  paperUsdc = {
-    totalSwept: Math.round((paperUsdc.totalSwept + amount) * 100) / 100,
-    last: { amount, at: new Date().toISOString() },
-  }
-  savePaperUsdc()
-  renderPaperUsdc(serverView)
-  // The headline tiles carry the sim adjustment now, so a sweep (or
-  // a reset) re-renders the whole account, not just the strip.
-  showAccount()
+  // The sim state is the runner's now: the sim-sweep intent updates
+  // it server-side and the response's book payload carries the fresh
+  // paperSim back into applyBookPayload.
+  enqueue(async () => {
+    try {
+      const payload = await sendIntent({ type: "sim-sweep", amountUsd: amount })
+      if (payload && payload.message) setMessage(payload.message)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The sim sweep didn't happen.", true)
+    } finally {
+      // The headline tiles carry the sim adjustment now, so a sweep
+      // (or a reset) re-renders the whole account, not just the strip.
+      showAccount()
+    }
+  })
 }
 
 function resetPaperUsdc() {
-  paperUsdc = { totalSwept: 0, last: null }
-  savePaperUsdc()
-  renderPaperUsdc(serverView)
-  showAccount()
+  enqueue(async () => {
+    try {
+      const payload = await sendIntent({ type: "sim-reset" })
+      if (payload && payload.message) setMessage(payload.message)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The sim reset didn't happen.", true)
+    } finally {
+      showAccount()
+    }
+  })
 }
 
 // Paper / Live Test mode toggle (Matt's word 2026-12-19). The runner's
