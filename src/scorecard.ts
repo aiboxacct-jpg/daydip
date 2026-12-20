@@ -235,3 +235,18 @@ export function summarizeTrades(trades: readonly ClosedTrade[]): ScorecardSummar
     worst,
   }
 }
+
+/**
+ * Paper-mode rehearsal of the live "Take profit → USDC" sweep: how
+ * much realized profit could be swept right now. Only realized profit
+ * above what has already been (sim-)swept counts, and the result
+ * clamps at zero — after a book reset, realized P&L can sit below the
+ * swept total, and that is a quiet $0, never a negative or an error.
+ * Non-finite inputs read as 0. The paper book itself is never touched;
+ * this only feeds the simulation tile on the site.
+ */
+export function paperSweepableUsd(realizedPnlUsd: number, alreadySweptUsd: number): number {
+  const realized = Number.isFinite(realizedPnlUsd) ? realizedPnlUsd : 0
+  const swept = Number.isFinite(alreadySweptUsd) && alreadySweptUsd > 0 ? alreadySweptUsd : 0
+  return Math.max(0, roundMoney(realized - swept))
+}

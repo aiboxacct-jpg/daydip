@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { auditTrades, chainLabel, isSuspectPrint, rideLaneSummary, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
+import { auditTrades, chainLabel, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -243,5 +243,35 @@ describe("record split — measured Solana vs unmeasured off-Solana", () => {
     assert.equal(split.official.length, 2)
     assert.equal(split.noExit.length, 1)
     assert.equal(split.suspects.length, 1)
+  })
+})
+
+describe("paper USDC sim sweepable", () => {
+  it("offers the full realized profit when nothing has been swept", () => {
+    assert.equal(paperSweepableUsd(12.01, 0), 12.01)
+  })
+
+  it("offers only the profit above what was already swept", () => {
+    assert.equal(paperSweepableUsd(20, 7.5), 12.5)
+  })
+
+  it("offers nothing once the realized profit is fully swept", () => {
+    assert.equal(paperSweepableUsd(12.01, 12.01), 0)
+  })
+
+  it("clamps to zero when a reset drops realized P&L below the swept total", () => {
+    assert.equal(paperSweepableUsd(3.25, 12.01), 0)
+    assert.equal(paperSweepableUsd(0, 12.01), 0)
+  })
+
+  it("offers nothing at zero or negative realized P&L", () => {
+    assert.equal(paperSweepableUsd(0, 0), 0)
+    assert.equal(paperSweepableUsd(-4.4, 0), 0)
+  })
+
+  it("rounds to cents and shrugs off non-finite inputs", () => {
+    assert.equal(paperSweepableUsd(10.004, 0), 10)
+    assert.equal(paperSweepableUsd(Number.NaN, 0), 0)
+    assert.equal(paperSweepableUsd(12.01, Number.NaN), 12.01)
   })
 })

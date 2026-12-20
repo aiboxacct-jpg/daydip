@@ -1,7 +1,7 @@
 import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
-import { auditTrades, isSuspectPrint, rideLaneSummary, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -807,6 +807,7 @@ function render(state) {
   run.textContent = state.ranToday ? "Today's picks are in" : "Run today's picks"
   fillSettings(state.settings)
   paintMode(state)
+  renderPaperUsdc(state)
   renderTicker(state)
   renderWatch(state)
   renderPicks(state)
@@ -843,6 +844,86 @@ function paintNextBuy() {
 
 function showAccount() {
   if (serverView) render(serverView)
+}
+
+// Paper-mode USDC sweep simulation (Matt's word 2026-12-19): a
+// rehearsal of the live lane's "Take profit → USDC" button, shown
+// only in paper mode so Matt can walk the flow before the live lane
+// is ever armed. Display-only overlay — a sim sweep NEVER touches
+// the paper book (cash, equity, positions, trading); in live, a real
+// sweep converts SOL to USDC inside the same wallet, so total value
+// doesn't change there either. State is per-browser localStorage
+// ("daydip-paper-usdc"): the total sim-swept so far and the last
+// sweep. Sweepable is the book's official realized P&L (the /book
+// view's realizedPnl, exit-verification adjusted) minus what the sim
+// already swept; paperSweepableUsd clamps it at $0, so a book reset
+// that drops realized P&L below the swept total just reads $0.
+const PAPER_USDC_KEY = "daydip-paper-usdc"
+let paperUsdc = loadPaperUsdc()
+
+function loadPaperUsdc() {
+  try {
+    const raw = localStorage.getItem(PAPER_USDC_KEY)
+    if (!raw) return { totalSwept: 0, last: null }
+    const parsed = JSON.parse(raw)
+    const totalSwept = parsed && Number.isFinite(parsed.totalSwept) && parsed.totalSwept > 0 ? parsed.totalSwept : 0
+    const last = parsed && parsed.last && Number.isFinite(parsed.last.amount) && typeof parsed.last.at === "string"
+      ? { amount: parsed.last.amount, at: parsed.last.at }
+      : null
+    return { totalSwept, last }
+  } catch {
+    return { totalSwept: 0, last: null }
+  }
+}
+
+function savePaperUsdc() {
+  try {
+    localStorage.setItem(PAPER_USDC_KEY, JSON.stringify(paperUsdc))
+  } catch {
+    // the sim just won't persist in this browser
+  }
+}
+
+function renderPaperUsdc(view) {
+  const strip = $("paper-usdc")
+  if (!strip) return
+  const realized = view && typeof view.realizedPnl === "number" ? view.realizedPnl : 0
+  const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
+  $("paper-usdc-balance").textContent = money(paperUsdc.totalSwept)
+  const btn = $("paper-usdc-sweep")
+  if (btn) {
+    btn.disabled = sweepable <= 0
+    btn.textContent = sweepable > 0
+      ? `Take profit → USDC (sim) (${money(sweepable)})`
+      : "Take profit → USDC (sim)"
+  }
+  const note = $("paper-usdc-note")
+  if (note) {
+    note.textContent = paperUsdc.last
+      ? `Swept ${signedMoney(paperUsdc.last.amount)} · ${when(paperUsdc.last.at)} — rehearsal only: a sim sweep never moves cash, equity, or positions in the paper book.`
+      : "Rehearsal only: a sim sweep never moves cash, equity, or positions in the paper book."
+  }
+  const reset = $("paper-usdc-reset")
+  if (reset) reset.hidden = !(paperUsdc.totalSwept > 0 || paperUsdc.last)
+}
+
+function sweepPaperProfit() {
+  const realized = serverView && typeof serverView.realizedPnl === "number" ? serverView.realizedPnl : 0
+  const amount = paperSweepableUsd(realized, paperUsdc.totalSwept)
+  if (amount <= 0) return
+  if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC? Paper sim — no real money moves.`)) return
+  paperUsdc = {
+    totalSwept: Math.round((paperUsdc.totalSwept + amount) * 100) / 100,
+    last: { amount, at: new Date().toISOString() },
+  }
+  savePaperUsdc()
+  renderPaperUsdc(serverView)
+}
+
+function resetPaperUsdc() {
+  paperUsdc = { totalSwept: 0, last: null }
+  savePaperUsdc()
+  renderPaperUsdc(serverView)
 }
 
 // Paper / Live Test mode toggle (Matt's word 2026-12-19). The runner's
@@ -896,6 +977,10 @@ function paintMode(view) {
   if (banner) banner.hidden = !live
   const card = $("live-test-card")
   if (card) card.hidden = !live
+  // The USDC sweep rehearsal is the paper-mode mirror of the live
+  // sweep button: visible only in paper mode.
+  const sim = $("paper-usdc")
+  if (sim) sim.hidden = live
   if (live) maybeFetchLiveBook()
 }
 
@@ -1575,6 +1660,14 @@ if (modePaperBtn && modeLiveBtn) {
   modeLiveBtn.addEventListener("click", () => setMode("live"))
   paintMode(serverView)
 }
+
+// Paper USDC sim wiring — the sweep and reset-sim buttons on the
+// rehearsal strip under the headline stats.
+const paperSweepBtn = $("paper-usdc-sweep")
+if (paperSweepBtn) paperSweepBtn.addEventListener("click", sweepPaperProfit)
+const paperUsdcResetBtn = $("paper-usdc-reset")
+if (paperUsdcResetBtn) paperUsdcResetBtn.addEventListener("click", resetPaperUsdc)
+renderPaperUsdc(serverView)
 
 const themeToggle = $("theme-toggle")
 function paintThemeButton() {
