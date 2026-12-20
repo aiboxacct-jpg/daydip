@@ -1,7 +1,7 @@
 import { updateSettings } from "/lib/settings.js"
 import { eraSummary, formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
-import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -745,19 +745,30 @@ function drawChart(state) {
 function render(state) {
   lastState = state
   $("strategy").textContent = state.strategy || ""
-  $("cash").textContent = money(state.cash)
-  $("equity").textContent = money(state.equity)
+  // Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
+  // sim drop the cash tile when I sweep"): in paper mode the Cash,
+  // Equity and Total P&L tiles show the book AS IF the profit the
+  // USDC sim has swept had already left it, so a sim sweep visibly
+  // moves money out of the tiles. The paper engine and the runner's
+  // state are untouched — the equity chart and the footer raw line
+  // below keep the official un-swept record. In Live Test mode the
+  // sim is hidden and no adjustment applies.
+  const startBalance = state.settings?.startingBalance || 100
+  const fig = resolveMode(state.mode) === "live"
+    ? { cash: state.cash, equity: state.equity, totalPnl: state.totalPnl }
+    : simAdjustedFigures({ cash: state.cash, equity: state.equity, startingBalance: startBalance }, paperUsdc.totalSwept)
+  $("cash").textContent = money(fig.cash)
+  $("equity").textContent = money(fig.equity)
   const pnl = $("pnl")
-  pnl.className = `stat ${tone(state.totalPnl)}`
+  pnl.className = `stat ${tone(fig.totalPnl)}`
   pnl.replaceChildren()
   const pnlArrow = document.createElement("span")
   pnlArrow.className = "pnl-arrow"
-  pnlArrow.textContent = state.totalPnl > 0 ? "▲" : state.totalPnl < 0 ? "▼" : "•"
+  pnlArrow.textContent = fig.totalPnl > 0 ? "▲" : fig.totalPnl < 0 ? "▼" : "•"
   const pnlPct = document.createElement("span")
   pnlPct.className = "pnl-pct"
-  const startBalance = state.settings?.startingBalance || 100
-  pnlPct.textContent = ` (${pct((state.totalPnl / startBalance) * 100)})`
-  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(state.totalPnl)}`), pnlPct)
+  pnlPct.textContent = ` (${pct((fig.totalPnl / startBalance) * 100)})`
+  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(fig.totalPnl)}`), pnlPct)
   $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
@@ -807,7 +818,7 @@ function render(state) {
       ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
       : `Not run yet · next ${when(state.nextDayStart)}`
   try {
-    const era = eraSummary(state.equityCurve || [], state.equity, new Date())
+    const era = eraSummary(state.equityCurve || [], fig.equity, new Date())
     $("era-meta").textContent = era.todayPnl === null
       ? `Today — · Since ${era.eraStartLabel} · Day ${era.eraDay}`
       : `Today ${signedMoney(era.todayPnl)} · Since ${era.eraStartLabel} · Day ${era.eraDay}`
@@ -870,10 +881,13 @@ function showAccount() {
 // Paper-mode USDC sweep simulation (Matt's word 2026-12-19): a
 // rehearsal of the live lane's "Take profit → USDC" button, shown
 // only in paper mode so Matt can walk the flow before the live lane
-// is ever armed. Display-only overlay — a sim sweep NEVER touches
-// the paper book (cash, equity, positions, trading); in live, a real
-// sweep converts SOL to USDC inside the same wallet, so total value
-// doesn't change there either. State is per-browser localStorage
+// is ever armed. The paper engine is never touched — but since
+// 2026-12-20 (Matt's word, "Make the sim drop the cash tile when I
+// sweep") the headline tiles show the book as if the swept profit
+// had already left it (see simAdjustedFigures in render), so the
+// rehearsal moves the same numbers the live sweep will. In live, a
+// real sweep converts SOL to USDC inside the same wallet, so total
+// value doesn't change there either. State is per-browser localStorage
 // ("daydip-paper-usdc"): the total sim-swept so far and the last
 // sweep. Sweepable is the book's official realized P&L (the /book
 // view's realizedPnl, exit-verification adjusted) minus what the sim
@@ -933,8 +947,8 @@ function renderPaperUsdc(view) {
   const note = $("paper-usdc-note")
   if (note) {
     note.textContent = paperUsdc.last
-      ? `Swept ${signedMoney(paperUsdc.last.amount)} · ${when(paperUsdc.last.at)} — rehearsal only: a sim sweep never moves cash, equity, or positions in the paper book.`
-      : "Rehearsal only: a sim sweep never moves cash, equity, or positions in the paper book."
+      ? `Swept ${signedMoney(paperUsdc.last.amount)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+      : "Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it."
   }
   const reset = $("paper-usdc-reset")
   if (reset) reset.hidden = !(paperUsdc.totalSwept > 0 || paperUsdc.last)
@@ -963,12 +977,16 @@ function sweepPaperProfit() {
   }
   savePaperUsdc()
   renderPaperUsdc(serverView)
+  // The headline tiles carry the sim adjustment now, so a sweep (or
+  // a reset) re-renders the whole account, not just the strip.
+  showAccount()
 }
 
 function resetPaperUsdc() {
   paperUsdc = { totalSwept: 0, last: null }
   savePaperUsdc()
   renderPaperUsdc(serverView)
+  showAccount()
 }
 
 // Paper / Live Test mode toggle (Matt's word 2026-12-19). The runner's

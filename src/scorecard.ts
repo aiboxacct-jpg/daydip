@@ -271,3 +271,47 @@ export function clampSweepAmountUsd(requestedUsd: number, sweepableUsd: number):
   if (!Number.isFinite(requestedUsd) || requestedUsd <= 0 || sweepable <= 0) return 0
   return Math.max(0, roundMoney(Math.min(requestedUsd, sweepable)))
 }
+
+export interface SimAdjustedFigures {
+  /** Cash tile value with the sim sweep taken out. */
+  cash: number
+  /** Equity tile value with the sim sweep taken out. */
+  equity: number
+  /** Total P&L recomputed from the adjusted equity, so the tile row reconciles. */
+  totalPnl: number
+  /** How much of the swept total the clamp actually took out of the tiles. */
+  sweptShown: number
+}
+
+/**
+ * Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
+ * sim drop the cash tile when I sweep"): the headline tiles show the
+ * book AS IF the profit the paper USDC sim has swept had already
+ * left it — cash and equity drop by the same swept amount, and total
+ * P&L is recomputed from the adjusted equity (equity = starting
+ * balance + total P&L) so the row still reconciles. One clamp —
+ * sweptShown = min(totalSwept, cash) — is applied identically to both
+ * tiles, so the identity equity − cash (the open positions' value)
+ * never changes and no tile can go negative. A zero, negative, or
+ * non-finite swept total is the identity: the untouched book figures.
+ * Display only — the paper engine, its state, and its trading are
+ * never touched; the equity chart and the footer raw line keep the
+ * official un-swept record.
+ */
+export function simAdjustedFigures(
+  book: { cash: number; equity: number; startingBalance: number },
+  totalSwept: number,
+): SimAdjustedFigures {
+  const cash = Number.isFinite(book.cash) ? book.cash : 0
+  const equity = Number.isFinite(book.equity) ? book.equity : 0
+  const start = Number.isFinite(book.startingBalance) && book.startingBalance > 0 ? book.startingBalance : 100
+  const swept = Number.isFinite(totalSwept) && totalSwept > 0 ? totalSwept : 0
+  const sweptShown = roundMoney(Math.min(swept, Math.max(0, cash)))
+  const adjustedEquity = roundMoney(equity - sweptShown)
+  return {
+    cash: roundMoney(cash - sweptShown),
+    equity: adjustedEquity,
+    totalPnl: roundMoney(adjustedEquity - start),
+    sweptShown,
+  }
+}

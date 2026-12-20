@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { auditTrades, chainLabel, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
+import { auditTrades, chainLabel, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -327,5 +327,59 @@ describe("partial sweep amount clamp", () => {
   it("rounds the swept amount to cents", () => {
     assert.equal(clampSweepAmountUsd(10.004, 116.27), 10)
     assert.equal(clampSweepAmountUsd(10.006, 116.27), 10.01)
+  })
+})
+
+describe("sim-adjusted headline figures", () => {
+  const book = { cash: 116.76, equity: 263.25, startingBalance: 100 }
+
+  it("passes the book through unchanged when nothing has been swept", () => {
+    assert.deepEqual(simAdjustedFigures(book, 0), {
+      cash: 116.76,
+      equity: 263.25,
+      totalPnl: 163.25,
+      sweptShown: 0,
+    })
+  })
+
+  it("drops cash and equity by the swept amount and total P&L follows", () => {
+    assert.deepEqual(simAdjustedFigures(book, 25), {
+      cash: 91.76,
+      equity: 238.25,
+      totalPnl: 138.25,
+      sweptShown: 25,
+    })
+  })
+
+  it("keeps the tile identity: equity − cash (open positions value) never moves", () => {
+    const fig = simAdjustedFigures(book, 25)
+    assert.equal(Math.round((fig.equity - fig.cash) * 100) / 100, 146.49)
+    assert.equal(fig.equity, Math.round((100 + fig.totalPnl) * 100) / 100)
+  })
+
+  it("clamps the shown sweep at the cash on hand so no tile goes negative", () => {
+    const fig = simAdjustedFigures({ cash: 40, equity: 90, startingBalance: 100 }, 250)
+    assert.equal(fig.sweptShown, 40)
+    assert.equal(fig.cash, 0)
+    assert.equal(fig.equity, 50)
+    assert.equal(fig.totalPnl, -50)
+  })
+
+  it("treats a negative or non-finite swept total as no sweep", () => {
+    for (const swept of [-5, Number.NaN, Number.POSITIVE_INFINITY]) {
+      const fig = simAdjustedFigures(book, swept)
+      assert.equal(fig.sweptShown, 0)
+      assert.equal(fig.cash, 116.76)
+      assert.equal(fig.equity, 263.25)
+      assert.equal(fig.totalPnl, 163.25)
+    }
+  })
+
+  it("rounds the adjusted figures to cents", () => {
+    const fig = simAdjustedFigures({ cash: 50.07, equity: 80.13, startingBalance: 100 }, 10.02)
+    assert.equal(fig.sweptShown, 10.02)
+    assert.equal(fig.cash, 40.05)
+    assert.equal(fig.equity, 70.11)
+    assert.equal(fig.totalPnl, -29.89)
   })
 })
