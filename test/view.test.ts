@@ -119,10 +119,69 @@ describe("guarded open marks", () => {
     assert.equal(dash.equity, 100)
   })
 
-  it("guardedMark passes a clean position through at lastPrice", () => {
-    const mark = guardedMark(position({ lastPrice: 0.2 }))
+  it("guardedMark passes a clean confirmed position through at lastPrice", () => {
+    const mark = guardedMark(position({ lastPrice: 0.2, recentMarks: [0.1, 0.2] }))
     assert.equal(mark.markSuspect, false)
+    assert.equal(mark.markUnconfirmed, false)
     assert.equal(mark.price, 0.2)
     assert.equal(mark.rawUnrealizedPnl, 10)
+  })
+})
+
+describe("first-mark confirmation", () => {
+  it("values a brand-new position at cost while its first mark is unconfirmed", () => {
+    // Bought this tick: no trail yet, and the first print is +300% —
+    // under the +500% suspect line, so only the confirmation rule can
+    // hold it out. The headline must not flash the +$30.
+    const dash = present(book([position({ lastPrice: 0.4 })]), now)
+    const view = dash.positions[0]
+    assert.equal(view.markUnconfirmed, true)
+    assert.equal(view.markSuspect, false)
+    assert.equal(view.effectivePrice, 0.1)
+    assert.equal(view.valueUsd, 10)
+    assert.equal(view.unrealizedPnl, 0)
+    assert.equal(view.rawUnrealizedPnl, 30)
+    assert.equal(dash.positionsValue, 10)
+    assert.equal(dash.equity, 100)
+    assert.equal(dash.unrealizedPnl, 0)
+  })
+
+  it("still values at cost when the trail holds only the entry-side mark", () => {
+    const dash = present(book([position({ lastPrice: 0.4, recentMarks: [0.1] })]), now)
+    const view = dash.positions[0]
+    assert.equal(view.markUnconfirmed, true)
+    assert.equal(view.effectivePrice, 0.1)
+    assert.equal(view.valueUsd, 10)
+  })
+
+  it("values normally once a second mark confirms the first", () => {
+    const dash = present(book([position({ lastPrice: 0.4, recentMarks: [0.1, 0.4] })]), now)
+    const view = dash.positions[0]
+    assert.equal(view.markUnconfirmed, false)
+    assert.equal(view.markSuspect, false)
+    assert.equal(view.effectivePrice, 0.4)
+    assert.equal(view.valueUsd, 40)
+    assert.equal(view.unrealizedPnl, 30)
+    assert.equal(dash.equity, 130)
+  })
+
+  it("holds a crashed first print at cost too — confirmation cuts both ways", () => {
+    const dash = present(book([position({ lastPrice: 0.05 })]), now)
+    const view = dash.positions[0]
+    assert.equal(view.markUnconfirmed, true)
+    assert.equal(view.effectivePrice, 0.1)
+    assert.equal(view.valueUsd, 10)
+    assert.equal(view.unrealizedPnl, 0)
+    assert.equal(view.rawUnrealizedPnl, -5)
+  })
+
+  it("a suspect first print still flags suspect, not unconfirmed", () => {
+    const dash = present(book([position({ lastPrice: 50 })]), now)
+    const view = dash.positions[0]
+    assert.equal(view.markSuspect, true)
+    assert.equal(view.markUnconfirmed, false)
+    assert.equal(view.effectivePrice, 0.1)
+    assert.equal(view.valueUsd, 10)
+    assert.equal(dash.markSuspectCount, 1)
   })
 })

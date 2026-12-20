@@ -30,6 +30,8 @@ export interface GuardedMark {
   price: number
   /** True when the raw last price was a suspect print and got held out. */
   markSuspect: boolean
+  /** True when the mark is a first print not yet confirmed by a second mark, valued at cost. */
+  markUnconfirmed: boolean
   /** Unrealized P&L at the raw last price — what the headline is suppressing. */
   rawUnrealizedPnl: number
 }
@@ -42,22 +44,38 @@ export interface GuardedMark {
  * trail (recentMarks, newest last), falling back to entry price when
  * the trail holds no trusted mark. Display only — exits and the spike
  * guard keep using the raw feed exactly as before.
+ *
+ * A position whose mark has not yet been confirmed by a second mark
+ * (trail shorter than 2) is valued at entry price too, flagged
+ * markUnconfirmed rather than markSuspect — see the note in the body.
  */
 export function guardedMark(position: Position): GuardedMark {
   const rawUnrealizedPnl = position.qty * position.lastPrice - position.costUsd
   const pctAt = (price: number) =>
     position.costUsd ? ((position.qty * price - position.costUsd) / position.costUsd) * 100 : 0
-  if (!isSuspectMarkPct(pctAt(position.lastPrice))) {
-    return { price: position.lastPrice, markSuspect: false, rawUnrealizedPnl }
-  }
   const trail = position.recentMarks ?? []
+  if (!isSuspectMarkPct(pctAt(position.lastPrice))) {
+    // First-mark confirmation (Matt's word 2026-12-19, the SAMSUNG /
+    // LIPREADER flash): the trail seeds with the entry-side mark and
+    // gains one entry per later tick mark, so a trail shorter than 2
+    // means no second, independent mark has corroborated the first
+    // print since entry. A lone first print — hot or crashed — is
+    // valued at cost in the headline until the next tick confirms it,
+    // the view-layer twin of the book's 2-tick spike guard. (Books
+    // under the current engine always carry a trail once ticked, so a
+    // missing/short trail in the view means genuinely new.)
+    if (trail.length < 2) {
+      return { price: position.entryPrice, markSuspect: false, markUnconfirmed: true, rawUnrealizedPnl }
+    }
+    return { price: position.lastPrice, markSuspect: false, markUnconfirmed: false, rawUnrealizedPnl }
+  }
   for (let i = trail.length - 1; i >= 0; i--) {
     const mark = trail[i]
     if (mark > 0 && !isSuspectMarkPct(pctAt(mark))) {
-      return { price: mark, markSuspect: true, rawUnrealizedPnl }
+      return { price: mark, markSuspect: true, markUnconfirmed: false, rawUnrealizedPnl }
     }
   }
-  return { price: position.entryPrice, markSuspect: true, rawUnrealizedPnl }
+  return { price: position.entryPrice, markSuspect: true, markUnconfirmed: false, rawUnrealizedPnl }
 }
 
 /** Total P&L carried by suspect prints — the amount quarantined out of the headline numbers. */
