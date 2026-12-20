@@ -1,7 +1,7 @@
 import { updateSettings } from "/lib/settings.js"
 import { eraSummary, formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
-import { auditTrades, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -905,11 +905,23 @@ function savePaperUsdc() {
   }
 }
 
+// The sweepable total the amount input was last prefilled with;
+// the input re-prefills whenever that total changes (a new trade
+// banked more profit, or a sweep took some) — except while Matt is
+// typing in it, so an edit is never clobbered mid-keystroke.
+let paperUsdcPrefillFor = null
+
 function renderPaperUsdc(view) {
   const strip = $("paper-usdc")
   if (!strip) return
   const realized = view && typeof view.realizedPnl === "number" ? view.realizedPnl : 0
   const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
+  const amountInput = $("paper-usdc-amount")
+  if (amountInput && paperUsdcPrefillFor !== sweepable && document.activeElement !== amountInput) {
+    paperUsdcPrefillFor = sweepable
+    amountInput.value = sweepable > 0 ? sweepable.toFixed(2) : ""
+    amountInput.classList.remove("invalid")
+  }
   $("paper-usdc-balance").textContent = money(paperUsdc.totalSwept)
   const btn = $("paper-usdc-sweep")
   if (btn) {
@@ -930,8 +942,20 @@ function renderPaperUsdc(view) {
 
 function sweepPaperProfit() {
   const realized = serverView && typeof serverView.realizedPnl === "number" ? serverView.realizedPnl : 0
-  const amount = paperSweepableUsd(realized, paperUsdc.totalSwept)
-  if (amount <= 0) return
+  const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
+  if (sweepable <= 0) return
+  // Partial amounts (Matt's word 2026-12-19): sweep what the amount
+  // input says, clamped to the sweepable total — never silently all
+  // of it. An empty/invalid amount just flags the input.
+  const amountInput = $("paper-usdc-amount")
+  const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, sweepable)
+  if (amount <= 0) {
+    if (amountInput) {
+      amountInput.classList.add("invalid")
+      amountInput.focus()
+    }
+    return
+  }
   if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC? Paper sim — no real money moves.`)) return
   paperUsdc = {
     totalSwept: Math.round((paperUsdc.totalSwept + amount) * 100) / 100,
@@ -1052,13 +1076,29 @@ async function fetchLiveBook() {
 // Take profit → USDC: confirm the amount, POST the sweep intent
 // with the stored book key, then re-fetch /livebook and show the
 // outcome (swept amount + short tx note, or the refusal/failure
-// message) in the section via liveSweepNote.
-async function sweepLiveProfit(button, sweepable) {
+// message) in the section via liveSweepNote. The amount comes from
+// the amount input beside the button (Matt's word 2026-12-19):
+// a partial amount leaves the rest of the profit in the wallet to
+// trade with; the runner clamps it to the sweepable total, and an
+// invalid amount just flags the input instead of sweeping.
+async function sweepLiveProfit(button, amountInput, sweepable) {
   if (button.disabled) return
-  if (sweepable > 0 && !window.confirm(`Sweep ${money(sweepable)} of realized profit from SOL to USDC?`)) return
+  let amountUsd
+  if (sweepable > 0) {
+    const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, sweepable)
+    if (amount <= 0) {
+      if (amountInput) {
+        amountInput.classList.add("invalid")
+        amountInput.focus()
+      }
+      return
+    }
+    if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC?`)) return
+    amountUsd = amount
+  }
   button.disabled = true
   try {
-    const payload = await sendIntent({ type: "sweep-usdc" })
+    const payload = await sendIntent(amountUsd ? { type: "sweep-usdc", amountUsd } : { type: "sweep-usdc" })
     const parts = [payload && payload.message ? payload.message : "The sweep didn't happen."]
     if (payload && payload.sweep && payload.sweep.txSig) {
       parts.push(`Tx ${String(payload.sweep.txSig).slice(0, 8)}… · ${money(Number(payload.sweep.usdcAmount) || 0)} USDC received.`)
@@ -1119,11 +1159,27 @@ function renderLiveBook(payload) {
   // this armed branch — disarmed payloads keep the plain note above
   // and never offer a working button.
   const sweepable = typeof payload.sweepableUsd === "number" ? payload.sweepableUsd : 0
+  const sweepRow = document.createElement("div")
+  sweepRow.className = "sweep-row"
+  const sweepAmountLabel = document.createElement("label")
+  sweepAmountLabel.className = "sweep-amount-label"
+  sweepAmountLabel.textContent = "Amount $ "
+  const sweepAmountInput = document.createElement("input")
+  sweepAmountInput.type = "number"
+  sweepAmountInput.min = "0"
+  sweepAmountInput.step = "0.01"
+  sweepAmountInput.inputMode = "decimal"
+  sweepAmountInput.className = "sweep-amount-input"
+  sweepAmountInput.setAttribute("aria-label", "Sweep amount in USD")
+  sweepAmountInput.value = sweepable > 0 ? sweepable.toFixed(2) : ""
+  sweepAmountInput.addEventListener("input", () => sweepAmountInput.classList.remove("invalid"))
+  sweepAmountLabel.append(sweepAmountInput)
   const sweepBtn = document.createElement("button")
   sweepBtn.type = "button"
   sweepBtn.textContent = sweepable > 0 ? `Take profit → USDC (${money(sweepable)})` : "Take profit → USDC"
-  sweepBtn.addEventListener("click", () => sweepLiveProfit(sweepBtn, sweepable))
-  body.append(sweepBtn)
+  sweepBtn.addEventListener("click", () => sweepLiveProfit(sweepBtn, sweepAmountInput, sweepable))
+  sweepRow.append(sweepAmountLabel, sweepBtn)
+  body.append(sweepRow)
   if (liveSweepNote) {
     const note = document.createElement("p")
     note.className = "meta"
@@ -1686,6 +1742,10 @@ if (modePaperBtn && modeLiveBtn) {
 // rehearsal strip under the headline stats.
 const paperSweepBtn = $("paper-usdc-sweep")
 if (paperSweepBtn) paperSweepBtn.addEventListener("click", sweepPaperProfit)
+const paperUsdcAmountInput = $("paper-usdc-amount")
+if (paperUsdcAmountInput) {
+  paperUsdcAmountInput.addEventListener("input", () => paperUsdcAmountInput.classList.remove("invalid"))
+}
 const paperUsdcResetBtn = $("paper-usdc-reset")
 if (paperUsdcResetBtn) paperUsdcResetBtn.addEventListener("click", resetPaperUsdc)
 renderPaperUsdc(serverView)

@@ -256,3 +256,18 @@ export function paperSweepableUsd(realizedPnlUsd: number, alreadySweptUsd: numbe
   const swept = Number.isFinite(alreadySweptUsd) && alreadySweptUsd > 0 ? alreadySweptUsd : 0
   return Math.max(0, roundMoney(realized - swept))
 }
+
+/**
+ * Partial sweep amounts (Matt's word 2026-12-19): how much of the
+ * sweepable profit a typed-in amount actually takes. A valid amount
+ * (finite, > 0) sweeps exactly that much, clamped to the sweepable
+ * total and rounded to cents — the rest stays in the wallet as
+ * trading funds. An empty/invalid/non-positive amount, or nothing
+ * sweepable, reads as 0, which callers treat as "no sweep — flag
+ * the input" rather than silently sweeping everything.
+ */
+export function clampSweepAmountUsd(requestedUsd: number, sweepableUsd: number): number {
+  const sweepable = Number.isFinite(sweepableUsd) && sweepableUsd > 0 ? sweepableUsd : 0
+  if (!Number.isFinite(requestedUsd) || requestedUsd <= 0 || sweepable <= 0) return 0
+  return Math.max(0, roundMoney(Math.min(requestedUsd, sweepable)))
+}

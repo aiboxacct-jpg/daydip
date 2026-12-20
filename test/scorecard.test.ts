@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { auditTrades, chainLabel, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
+import { auditTrades, chainLabel, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -294,5 +294,38 @@ describe("paper USDC sim sweepable", () => {
     assert.equal(paperSweepableUsd(10.004, 0), 10)
     assert.equal(paperSweepableUsd(Number.NaN, 0), 0)
     assert.equal(paperSweepableUsd(12.01, Number.NaN), 12.01)
+  })
+})
+
+describe("partial sweep amount clamp", () => {
+  it("takes a partial amount exactly, leaving the rest sweepable", () => {
+    assert.equal(clampSweepAmountUsd(10, 116.27), 10)
+    assert.equal(clampSweepAmountUsd(0.01, 116.27), 0.01)
+  })
+
+  it("takes the full amount when it matches the sweepable total", () => {
+    assert.equal(clampSweepAmountUsd(116.27, 116.27), 116.27)
+  })
+
+  it("clamps an amount above the sweepable total down to it", () => {
+    assert.equal(clampSweepAmountUsd(500, 116.27), 116.27)
+  })
+
+  it("reads empty, zero, negative, and non-finite amounts as no sweep", () => {
+    assert.equal(clampSweepAmountUsd(0, 116.27), 0)
+    assert.equal(clampSweepAmountUsd(-5, 116.27), 0)
+    assert.equal(clampSweepAmountUsd(Number.NaN, 116.27), 0)
+    assert.equal(clampSweepAmountUsd(Number.POSITIVE_INFINITY, 116.27), 0)
+  })
+
+  it("reads any amount as no sweep when nothing is sweepable", () => {
+    assert.equal(clampSweepAmountUsd(10, 0), 0)
+    assert.equal(clampSweepAmountUsd(10, -3), 0)
+    assert.equal(clampSweepAmountUsd(10, Number.NaN), 0)
+  })
+
+  it("rounds the swept amount to cents", () => {
+    assert.equal(clampSweepAmountUsd(10.004, 116.27), 10)
+    assert.equal(clampSweepAmountUsd(10.006, 116.27), 10.01)
   })
 })

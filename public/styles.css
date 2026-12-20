@@ -442,6 +442,17 @@ h2 { font-size: 28px; line-height: 1; }
   margin-left: auto;
 }
 .usdc-sim-side .meta { margin: 0; flex-basis: 100%; order: 3; }
+/* Partial sweep amount entry (sim strip + live test section) */
+.sweep-amount-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+input[type="number"].sweep-amount-input { width: 110px; height: 40px; }
+input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral); outline-offset: 1px; }
+.sweep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
 .text-link {
   background: none;
   border: 0;
