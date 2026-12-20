@@ -373,22 +373,42 @@ h2 { font-size: 28px; line-height: 1; }
    worst 221.3px, riders worst 216.3px, pnl-split worst 186.3px;
    value worst "+$1,234.56" @34px/560 = 160.8px; day "2026-12-19"
    @30px = 141.9px; #pnl composite worst = 205.0px (arrow in its
-   DejaVu fallback face, as before). One-line rule intact. */
+   DejaVu fallback face, as before). One-line rule intact.
+   BIGGER STILL (~8:01 PM PT, same evening): Matt: "Still looks so
+   small make it bigger please" — offered a fork (15px with wrap vs
+   14px one-line), he answered: "Do the 15 px bigger make the tiles
+   bigger to fit." So the meta goes to 15px (Fraunces 400, -0.10em
+   tracking, ink-soft, nowrap — all unchanged but the size) and the
+   TILES grow instead of the text wrapping. The 1400px cap on the
+   stats row is gone (the row runs to 100vw - 16px) and five-across
+   now applies only where each tile's content box is >= ~285px:
+   at the base gap 12px / side padding 16px that is a >=1660px
+   viewport (content 285.2px there, growing ~0.2px per extra
+   viewport px). Below that, 981-1659px runs THREE-across (3 + 2)
+   inside the main column with side padding trimmed to 10px:
+   content 286.3px at a 981px viewport, 363.3px once the column
+   caps at 1180px. One-up tiers are unchanged (<=980px), plus a
+   <=400px side-padding trim so small phones keep the fit (278px
+   content at a 320px viewport). Measured at 15px by HarfBuzz in
+   the served Fraunces woff2 (wght 400, opsz 15, conservative
+   letter-spacing count): listings worst 265.5px, riders worst
+   259.5px, pnl-split worst 223.5px — every tier's content box
+   clears the longest line with margin (tightest is five-across
+   at 1660px: 285.2px box vs the 265.5px line). Values unchanged;
+   their worst case (#pnl composite 205.0px) fits every tier.
+   One-line rule intact everywhere: nowrap, no ellipsis, no
+   clipped numbers. */
 .stats .stat, .stats .meta { white-space: nowrap; }
 .stats .stat { font-family: "Fraunces", Georgia, serif; font-weight: 560; }
-.stats .meta { font-family: "Fraunces", Georgia, serif; font-size: 12.5px; font-weight: 400; color: var(--ink-soft); letter-spacing: -0.10em; }
+.stats .meta { font-family: "Fraunces", Georgia, serif; font-size: 15px; font-weight: 400; color: var(--ink-soft); letter-spacing: -0.10em; }
 .stats .pnl-pct { font-weight: 560; }
 
-@media (min-width: 1212px) {
+@media (min-width: 1660px) {
   .stats {
-    width: min(1400px, calc(100vw - 16px));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    width: calc(100vw - 16px);
     margin-left: 50%;
     transform: translateX(-50%);
-    gap: clamp(2px, calc(2px + (100vw - 1212px) * 0.0455), 12px);
-  }
-  .stats article {
-    padding-left: clamp(4px, calc(4px + (100vw - 1212px) * 0.0545), 16px);
-    padding-right: clamp(4px, calc(4px + (100vw - 1212px) * 0.0545), 16px);
   }
 }
 
@@ -597,11 +617,14 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 #chart { display: block; width: 100%; height: 180px; }
 .chart-times { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
 
-/* Between the phone layout and the full 1180px desktop layout the
-   five-across tiles get too narrow for one-line sub-lines, so stack
-   the stats two-up (tiles stay wide enough for nowrap text). */
-@media (max-width: 1211px) and (min-width: 981px) {
-  .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+/* Between the phone layout and the five-across desktop layout the
+   tiles get too narrow for the 15px one-line sub-lines, so run the
+   stats three-across (3 + 2) with trimmed side padding — tiles stay
+   wide enough for nowrap text. See the long note at the .stats
+   rules above for the measurements behind the breakpoints. */
+@media (min-width: 981px) and (max-width: 1659px) {
+  .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stats article { padding-left: 10px; padding-right: 10px; }
 }
 
 @media (max-width: 980px) {
@@ -626,6 +649,13 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   table { min-width: 640px; }
   #listing-updated { white-space: normal; }
   .card.picks { margin-bottom: 12px; }
+}
+
+/* Small phones: trim tile side padding so the 15px sub-lines keep
+   their one-line fit one-up (content 278px at a 320px viewport vs
+   the 265.5px longest line). */
+@media (max-width: 400px) {
+  .stats article { padding-left: 10px; padding-right: 10px; }
 }
 
 /* Manual-buys collapsible (Today's cheap picks) */
