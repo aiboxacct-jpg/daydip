@@ -1,7 +1,7 @@
 import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
-import { auditTrades, isSuspectPrint, summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, isSuspectPrint, rideLaneSummary, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -499,7 +499,12 @@ function renderTrades(state) {
 function renderRideLane(state) {
   const el = $("ride-lane")
   if (!el) return
-  const ride = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
+  // Scorecard record line only (2026-12-19, Matt's word): recompute the
+  // ride lane from the trades so the official line is Solana-only —
+  // off-Solana riders are unmeasured and ride in the UNMEASURED line
+  // instead. The headline Riders P&L tile still reads the runner's
+  // pooled view.rideLane, the book's true totals.
+  const ride = rideLaneSummary(splitRecord(state.trades || []).official)
   el.replaceChildren()
   const label = document.createElement("span")
   label.className = "badge riding"
@@ -536,6 +541,11 @@ function renderScorecard(state) {
     empty.textContent = "No closed trades yet — your first scorecard lands with the first sell."
     wrap.append(empty)
     more.textContent = ""
+    const staleUnmeasured = $("score-unmeasured")
+    if (staleUnmeasured) {
+      staleUnmeasured.hidden = true
+      staleUnmeasured.textContent = ""
+    }
     return
   }
   const stats = summarizeTrades(trades)
@@ -551,11 +561,37 @@ function renderScorecard(state) {
   if (stats.worst && stats.worst !== stats.best) parts.push(`worst ${stats.worst.symbol} ${pct(stats.worst.pnlPct)}`)
   const audit = auditTrades(trades)
   summary.textContent = parts.join(" · ")
-  const unverified = trades.filter((trade) => trade.flipReal === false && !isSuspectPrint(trade))
-  if (audit.flagged.length || unverified.length) {
-    const clean = summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade) && trade.flipReal !== false))
-    const excluded = [audit.flagged.length ? "suspect prints" : null, unverified.length ? "no-exit trades" : null].filter(Boolean).join(" and ")
+  // Official record = Solana only (2026-12-19, Matt's word): the entry
+  // screen and exit verification are Solana-only, so off-Solana closes
+  // are unmeasured and split out below instead of blending in.
+  const split = splitRecord(trades)
+  const unverified = split.noExit
+  if (audit.flagged.length || unverified.length || split.unmeasured.length) {
+    const clean = summarizeTrades(split.official)
+    const excluded = [
+      audit.flagged.length ? "suspect prints" : null,
+      unverified.length ? "no-exit trades" : null,
+      split.unmeasured.length ? "unmeasured off-Solana trades" : null,
+    ].filter(Boolean).join(", ")
     summary.textContent += ` — Official record (${excluded} excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
+  }
+  let unmeasuredEl = $("score-unmeasured")
+  if (!unmeasuredEl) {
+    unmeasuredEl = document.createElement("p")
+    unmeasuredEl.id = "score-unmeasured"
+    unmeasuredEl.className = "meta"
+    summary.after(unmeasuredEl)
+  }
+  if (split.unmeasured.length) {
+    const u = summarizeTrades(split.unmeasured)
+    const uRide = rideLaneSummary(split.unmeasured)
+    let line = `UNMEASURED — ${split.unmeasuredChains.join("/")}: ${u.count} closed · ${signedMoney(u.totalPnlUsd)} · not in the official record (no exit verification off Solana yet)`
+    if (uRide.count) line += ` · including ${uRide.count} rider${uRide.count === 1 ? "" : "s"} ${signedMoney(uRide.totalPnlUsd)}`
+    unmeasuredEl.textContent = line
+    unmeasuredEl.hidden = false
+  } else {
+    unmeasuredEl.hidden = true
+    unmeasuredEl.textContent = ""
   }
   const autoIds = new Set(state.seenListingIds || [])
   const shown = trades.slice(0, 24)

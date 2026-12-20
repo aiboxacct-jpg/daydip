@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { auditTrades, isSuspectPrint, rideLaneSummary, summarizeTrades, tradeLane } from "../src/scorecard.ts"
+import { auditTrades, chainLabel, isSuspectPrint, rideLaneSummary, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -166,5 +166,82 @@ describe("scorecard summary", () => {
     assert.equal(sold.sold, true)
     assert.equal(sold.state.trades[0].source, "new-listing-auto")
     assert.equal(tradeLane(sold.state.trades[0], new Set(sold.state.seenListingIds)), "New listing")
+  })
+})
+
+describe("record split — measured Solana vs unmeasured off-Solana", () => {
+  // Mixed-chain fixture (2026-12-19): the official record is Solana-only;
+  // suspects quarantine on any chain; off-Solana closes are unmeasured.
+  const solTp = trade({ coinId: "solana:AAA", symbol: "AAA", pnlUsd: 0.8, pnlPct: 8 })
+  const solRide = trade({ coinId: "solana:BBB", symbol: "BBB", ride: true, costUsd: 10, pnlUsd: 0.9, pnlPct: 9, peakPct: 30 })
+  const solNoExit = { ...trade({ coinId: "solana:CCC", symbol: "CCC", ride: true, costUsd: 10, pnlUsd: 0.8, pnlPct: 8, peakPct: 20 }), flipReal: false }
+  const solSuspect = trade({ coinId: "solana:DDD", symbol: "DDD", pnlUsd: 60, pnlPct: 600 })
+  const bscRide = trade({ coinId: "bsc:0x111", symbol: "SHEEP", ride: true, costUsd: 10, pnlUsd: 7.51, pnlPct: 75.1, peakPct: 94.53 })
+  const ethTp = trade({ coinId: "eth:0x222", symbol: "MEH", pnlUsd: 0.8, pnlPct: 8 })
+  const bscSuspect = trade({ coinId: "bsc:0x333", symbol: "MOON", pnlUsd: 70, pnlPct: 700 })
+  const all = [solTp, solRide, solNoExit, solSuspect, bscRide, ethTp, bscSuspect]
+
+  it("reads the network from the coinId prefix", () => {
+    assert.equal(tradeNetwork(solTp), "solana")
+    assert.equal(tradeNetwork(bscRide), "bsc")
+    assert.equal(tradeNetwork(trade({ coinId: "bitcoin" })), "bitcoin")
+    assert.equal(chainLabel("bsc"), "BSC")
+    assert.equal(chainLabel("eth"), "ETH")
+    assert.equal(chainLabel("base"), "Base")
+    assert.equal(chainLabel("robinhood"), "Robinhood")
+    assert.equal(chainLabel("solana"), "Solana")
+  })
+
+  it("partitions the buckets with the right counts and sums", () => {
+    const split = splitRecord(all)
+    assert.equal(split.official.length, 2)
+    assert.equal(summarizeTrades(split.official).totalPnlUsd, 1.7)
+    assert.equal(split.noExit.length, 1)
+    assert.equal(split.noExit[0].symbol, "CCC")
+    assert.equal(summarizeTrades(split.noExit).totalPnlUsd, 0.8)
+    // Suspects quarantine on any chain — the BSC moon print is NOT unmeasured.
+    assert.equal(split.suspects.length, 2)
+    assert.equal(summarizeTrades(split.suspects).totalPnlUsd, 130)
+    assert.equal(split.unmeasured.length, 2)
+    assert.equal(summarizeTrades(split.unmeasured).totalPnlUsd, 8.31)
+    assert.deepEqual(split.unmeasuredChains, ["BSC", "ETH"])
+  })
+
+  it("reconciles: the four buckets cover every trade exactly once", () => {
+    const split = splitRecord(all)
+    const buckets = [split.official, split.noExit, split.suspects, split.unmeasured]
+    assert.equal(buckets.reduce((n, bucket) => n + bucket.length, 0), all.length)
+    const bucketPnl = buckets.reduce((sum, bucket) => sum + summarizeTrades(bucket).totalPnlUsd, 0)
+    assert.equal(Math.round(bucketPnl * 100) / 100, Math.round(summarizeTrades(all).totalPnlUsd * 100) / 100)
+    // No trade object appears in two buckets.
+    const seen = new Set<unknown>()
+    for (const bucket of buckets) for (const t of bucket) {
+      assert.equal(seen.has(t), false)
+      seen.add(t)
+    }
+  })
+
+  it("keeps the official ride line Solana-only and folds EVM riders into unmeasured", () => {
+    const split = splitRecord(all)
+    const officialRide = rideLaneSummary(split.official)
+    // The Solana NO EXIT rider is held out of the official ride line too,
+    // matching the runner's exit-verified ride lane.
+    assert.equal(officialRide.count, 1)
+    assert.equal(officialRide.totalPnlUsd, 0.9)
+    assert.equal(officialRide.flatLineUsd, 0.8)
+    assert.equal(officialRide.bestPeakPct, 30)
+    const unmeasuredRide = rideLaneSummary(split.unmeasured)
+    assert.equal(unmeasuredRide.count, 1)
+    assert.equal(unmeasuredRide.totalPnlUsd, 7.51)
+    assert.equal(unmeasuredRide.bestPeakPct, 94.53)
+  })
+
+  it("splits an all-Solana book exactly like the old pooled record", () => {
+    const split = splitRecord([solTp, solRide, solNoExit, solSuspect])
+    assert.equal(split.unmeasured.length, 0)
+    assert.deepEqual(split.unmeasuredChains, [])
+    assert.equal(split.official.length, 2)
+    assert.equal(split.noExit.length, 1)
+    assert.equal(split.suspects.length, 1)
   })
 })

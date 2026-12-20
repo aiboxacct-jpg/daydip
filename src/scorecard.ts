@@ -94,6 +94,73 @@ export function auditTrades(trades: readonly ClosedTrade[]): TradeAudit {
   return { flagged, clean: summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade))) }
 }
 
+/** A closed trade as the site's view carries it — the runner's exit verification adds flipReal. */
+export type ViewClosedTrade = ClosedTrade & { flipReal?: boolean }
+
+/** The network a trade's coin lives on — the coinId prefix before ":". */
+export function tradeNetwork(trade: ClosedTrade): string {
+  const colon = trade.coinId.indexOf(":")
+  return (colon === -1 ? trade.coinId : trade.coinId.slice(0, colon)).toLowerCase()
+}
+
+const CHAIN_LABELS: Record<string, string> = {
+  solana: "Solana",
+  bsc: "BSC",
+  eth: "ETH",
+  base: "Base",
+  robinhood: "Robinhood",
+}
+
+/** Display name for a network prefix ("bsc" → "BSC"). */
+export function chainLabel(network: string): string {
+  return CHAIN_LABELS[network] ?? (network.charAt(0).toUpperCase() + network.slice(1))
+}
+
+/** Stable display order for the chains the unmeasured line can name. */
+const UNMEASURED_CHAIN_ORDER = ["bsc", "eth", "base", "robinhood"]
+
+export interface RecordSplit {
+  /** Solana trades that count in the official record (not suspect, exit not failed). */
+  official: ViewClosedTrade[]
+  /** Solana NO EXIT trades — held out of the official record by exit verification. */
+  noExit: ViewClosedTrade[]
+  /** Suspect prints on any chain — quarantined out of every record line. */
+  suspects: ViewClosedTrade[]
+  /** Non-Solana, non-suspect trades — real paper closes, but unscreened and unmeasured. */
+  unmeasured: ViewClosedTrade[]
+  /** Display labels for the chains present in the unmeasured bucket, in stable order. */
+  unmeasuredChains: string[]
+}
+
+/**
+ * Partition the closed trades for the Scorecard's record lines
+ * (2026-12-19, Matt's word): exit verification exists only on Solana
+ * (Jupiter quotes), so off-Solana paper results are UNMEASURED and must
+ * never blend into the verified record. Suspect prints are quarantined
+ * first, on any chain — the same bucket the headline quarantine uses —
+ * then the rest splits by network: Solana trades divide into the
+ * official record and the NO EXIT holdout exactly as before, and every
+ * other chain lands in unmeasured. The four buckets are disjoint and
+ * cover every closed trade.
+ */
+export function splitRecord(trades: readonly ViewClosedTrade[]): RecordSplit {
+  const suspects = trades.filter(isSuspectPrint)
+  const rest = trades.filter((trade) => !isSuspectPrint(trade))
+  const solana = rest.filter((trade) => tradeNetwork(trade) === "solana")
+  const present = new Set(rest.filter((trade) => tradeNetwork(trade) !== "solana").map(tradeNetwork))
+  const ordered = [
+    ...UNMEASURED_CHAIN_ORDER.filter((network) => present.has(network)),
+    ...[...present].filter((network) => !UNMEASURED_CHAIN_ORDER.includes(network)),
+  ]
+  return {
+    official: solana.filter((trade) => trade.flipReal !== false),
+    noExit: solana.filter((trade) => trade.flipReal === false),
+    suspects,
+    unmeasured: rest.filter((trade) => tradeNetwork(trade) !== "solana"),
+    unmeasuredChains: ordered.map(chainLabel),
+  }
+}
+
 export interface RideLaneSummary {
   /** Closed trades that rode past their take-profit line. */
   count: number
