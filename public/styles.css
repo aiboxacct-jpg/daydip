@@ -309,24 +309,36 @@ h2 { font-size: 28px; line-height: 1; }
 /* One-line tile text (Matt's correction 2026-12-19): the tiles stay —
    every value line and sub-line inside a tile renders on ONE line.
    Sub-lines started at 10.5px muted; Matt then asked for them bigger
-   and standing out (2026-12-19 ~7:25 PM PT), so they are now 12.5px /
-   weight 600 / ink-soft with -0.06em tracking. Fit, shaped in Outfit
-   SemiBold with HarfBuzz: the longest sub-line ("Listings only · next
-   day Dec 20, 12:00 AM PT") measures 210.9px; the desktop five-across
-   content box is widened from 202.4px to 215.2px by the
-   min-width:1212px rule below (stats grid gap 12px -> 6px, tile side
-   padding 12px -> 8px), so it fits with ~4px to spare; the worst-case
-   pnl-split (181.1px) and riders (192.4px) sub-lines fit with 20px+.
+   and standing out (2026-12-19 ~7:25 PM PT): 12.5px / weight 600 /
+   ink-soft. Then (~7:32 PM PT) he sent a screenshot of the tiles in a
+   serif face and said "I like this font for the text in the tile so
+   return it with that and try to fit in the box": tile VALUES and
+   META sub-lines are now Georgia serif (labels stay sans .kicker).
+   Scoped to .stats so the USDC sim strip's .stat (Fraunces) and
+   everything else on the page keep their fonts. Georgia has no 600,
+   so the meta's weight 600 renders as Georgia Bold on real systems —
+   the fit below is measured in that face (Gelasio, Georgia's metric
+   clone, shaped with HarfBuzz). Serif runs wide, so the meta comes
+   down to 11.5px with -0.10em tracking (still clearly bigger than
+   the old 10.5px fine print) and the min-width:1212px rule below
+   widens the five-across content box to 218.8px (gap 12px -> 4px,
+   tile side padding 12px -> 6px). Measured fits at 218.8px: value
+   worst "+$1,234.56" @34px bold = 182.5px; day "2026-12-19" @30px
+   = 160.3px; #pnl composite worst "+$1,234.56 (+1234.56%)" @24px
+   = 214.7px (screenshot shape "+$726.98 (+726.98%)" = 191.8px);
+   meta worst "Listings only · next day Dec 20, 12:00 AM PT"
+   @11.5px = 211.0px, riders worst 194.3px, pnl-split worst 180.3px.
    Stacked layouts under 1212px keep the original spacing — their
    tiles are far wider. (The picks-on "Ran ... · next ..." run-meta
    variant never fit one line, even at 10.5px; daily picks are retired
    in the standing config, so that line never renders.) */
 .stats .stat, .stats .meta { white-space: nowrap; }
-.stats .meta { font-size: 12.5px; font-weight: 600; color: var(--ink-soft); letter-spacing: -0.06em; }
+.stats .stat { font-family: Georgia, "Times New Roman", Times, serif; font-weight: 700; }
+.stats .meta { font-family: Georgia, "Times New Roman", Times, serif; font-size: 11.5px; font-weight: 600; color: var(--ink-soft); letter-spacing: -0.10em; }
 
 @media (min-width: 1212px) {
-  .stats { gap: 6px; }
-  .stats article { padding-left: 8px; padding-right: 8px; }
+  .stats { gap: 4px; }
+  .stats article { padding-left: 6px; padding-right: 6px; }
 }
 
 /* Paper-mode USDC sweep rehearsal strip: a display-only overlay under
