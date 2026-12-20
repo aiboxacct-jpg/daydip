@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { auditTrades, chainLabel, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
+import { auditTrades, chainLabel, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, solEquivalent, splitRecord, summarizeTrades, tradeLane, tradeNetwork } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -381,5 +381,27 @@ describe("sim-adjusted headline figures", () => {
     assert.equal(fig.cash, 40.05)
     assert.equal(fig.equity, 70.11)
     assert.equal(fig.totalPnl, -29.89)
+  })
+})
+
+describe("SOL equivalent of a dollar figure", () => {
+  it("converts at the given SOL price", () => {
+    assert.equal(solEquivalent(118.46, 59.23), 2)
+    assert.equal(solEquivalent(59.23, 59.23), 1)
+    assert.equal(solEquivalent(0, 59.23), 0)
+  })
+
+  it("tracks the price: the same dollars read as more SOL when SOL falls", () => {
+    const atHigh = solEquivalent(310.15, 62)
+    const atLow = solEquivalent(310.15, 31)
+    assert.ok(atHigh !== null && atLow !== null && atLow > atHigh)
+  })
+
+  it("reads as null with no usable SOL price", () => {
+    assert.equal(solEquivalent(310.15, 0), null)
+    assert.equal(solEquivalent(310.15, -59.23), null)
+    assert.equal(solEquivalent(310.15, Number.NaN), null)
+    assert.equal(solEquivalent(310.15, Number.POSITIVE_INFINITY), null)
+    assert.equal(solEquivalent(Number.NaN, 59.23), null)
   })
 })

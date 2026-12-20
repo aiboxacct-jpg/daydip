@@ -1,7 +1,7 @@
 import { updateSettings } from "/lib/settings.js"
 import { eraSummary, formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
-import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, solEquivalent, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -759,6 +759,24 @@ function render(state) {
     : simAdjustedFigures({ cash: state.cash, equity: state.equity, startingBalance: startBalance }, paperUsdc.totalSwept)
   $("cash").textContent = money(fig.cash)
   $("equity").textContent = money(fig.equity)
+  // SOL readings under Cash and Equity (Matt's word 2026-12-20:
+  // "attach my amount in cash and equity to the SOL price as well so
+  // get a fair assessment"). The dollar tiles drift with SOL's price
+  // because a live bankroll sits in SOL; the same figures in SOL
+  // strip that drift out. Computed from the DISPLAYED figures (the
+  // sim-adjusted ones in paper mode) so the line always agrees with
+  // the tile above it, priced off the watchlist SOL quote the ticker
+  // strip uses. No usable SOL price → the line stays blank.
+  const solCoin = (state.watchlist || []).find((coin) => coin.symbol === "SOL")
+  const solPrice = solCoin ? solCoin.price : Number.NaN
+  const paintSol = (id, usd) => {
+    const el = $(id)
+    if (!el) return
+    const sol = solEquivalent(usd, solPrice)
+    el.textContent = sol === null ? "" : `≈ ${sol >= 1 ? sol.toFixed(2) : sol.toFixed(4)} SOL @ $${px(solPrice)}`
+  }
+  paintSol("cash-sol", fig.cash)
+  paintSol("equity-sol", fig.equity)
   const pnl = $("pnl")
   pnl.className = `stat ${tone(fig.totalPnl)}`
   pnl.replaceChildren()

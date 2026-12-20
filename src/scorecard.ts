@@ -315,3 +315,19 @@ export function simAdjustedFigures(
     sweptShown,
   }
 }
+
+/**
+ * SOL-denominated reading of a dollar figure (Matt's word 2026-12-20:
+ * "attach my amount in cash and equity to the SOL price as well so
+ * get a fair assessment"). In a live flip the bankroll sits in SOL,
+ * so the dollar tiles drift with SOL's price even when nothing
+ * trades; the same figure expressed in SOL strips that drift out —
+ * if the SOL amount grows, the book actually earned. Returns null
+ * when there is no usable SOL price (missing, non-finite, or not
+ * positive) so the site can leave the line blank instead of printing
+ * a made-up number. Display only; nothing here touches the book.
+ */
+export function solEquivalent(usd: number, solPriceUsd: number): number | null {
+  if (!Number.isFinite(usd) || !Number.isFinite(solPriceUsd) || solPriceUsd <= 0) return null
+  return usd / solPriceUsd
+}
