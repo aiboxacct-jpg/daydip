@@ -244,6 +244,27 @@ describe("record split — measured Solana vs unmeasured off-Solana", () => {
     assert.equal(split.noExit.length, 1)
     assert.equal(split.suspects.length, 1)
   })
+
+  it("holds a pending-verification Solana trade out of the official record until its check lands", () => {
+    // Banked realized (2026-12-19): the runner flags a Solana trade
+    // whose sell quote has not landed yet with verifyPending — it is
+    // neither official nor NO EXIT, and the buckets still cover every
+    // trade exactly once.
+    const solPending = { ...trade({ coinId: "solana:EEE", symbol: "EEE", pnlUsd: 0.8, pnlPct: 8 }), verifyPending: true }
+    const split = splitRecord([...all, solPending])
+    assert.equal(split.pending.length, 1)
+    assert.equal(split.pending[0].symbol, "EEE")
+    assert.equal(summarizeTrades(split.pending).totalPnlUsd, 0.8)
+    assert.equal(split.official.length, 2)
+    assert.equal(summarizeTrades(split.official).totalPnlUsd, 1.7)
+    const buckets = [split.official, split.noExit, split.pending, split.suspects, split.unmeasured]
+    assert.equal(buckets.reduce((n, bucket) => n + bucket.length, 0), all.length + 1)
+    const seen = new Set<unknown>()
+    for (const bucket of buckets) for (const t of bucket) {
+      assert.equal(seen.has(t), false)
+      seen.add(t)
+    }
+  })
 })
 
 describe("paper USDC sim sweepable", () => {

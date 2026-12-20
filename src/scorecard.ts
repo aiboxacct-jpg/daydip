@@ -94,8 +94,8 @@ export function auditTrades(trades: readonly ClosedTrade[]): TradeAudit {
   return { flagged, clean: summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade))) }
 }
 
-/** A closed trade as the site's view carries it — the runner's exit verification adds flipReal. */
-export type ViewClosedTrade = ClosedTrade & { flipReal?: boolean }
+/** A closed trade as the site's view carries it — the runner's exit verification adds flipReal / verifyPending. */
+export type ViewClosedTrade = ClosedTrade & { flipReal?: boolean; verifyPending?: boolean }
 
 /** The network a trade's coin lives on — the coinId prefix before ":". */
 export function tradeNetwork(trade: ClosedTrade): string {
@@ -120,10 +120,13 @@ export function chainLabel(network: string): string {
 const UNMEASURED_CHAIN_ORDER = ["bsc", "eth", "base", "robinhood"]
 
 export interface RecordSplit {
-  /** Solana trades that count in the official record (not suspect, exit not failed). */
+  /** Solana trades that count in the official record (not suspect, exit not failed, verification landed). */
   official: ViewClosedTrade[]
   /** Solana NO EXIT trades — held out of the official record by exit verification. */
   noExit: ViewClosedTrade[]
+  /** Solana trades whose exit check has not landed yet (banked realized, 2026-12-19) —
+   * held out of the official record until the runner's quote resolves them. */
+  pending: ViewClosedTrade[]
   /** Suspect prints on any chain — quarantined out of every record line. */
   suspects: ViewClosedTrade[]
   /** Non-Solana, non-suspect trades — real paper closes, but unscreened and unmeasured. */
@@ -139,9 +142,11 @@ export interface RecordSplit {
  * never blend into the verified record. Suspect prints are quarantined
  * first, on any chain — the same bucket the headline quarantine uses —
  * then the rest splits by network: Solana trades divide into the
- * official record and the NO EXIT holdout exactly as before, and every
- * other chain lands in unmeasured. The four buckets are disjoint and
- * cover every closed trade.
+ * official record, the NO EXIT holdout, and the pending-verification
+ * holdout (banked realized, 2026-12-19 — a trade whose exit check has
+ * not landed yet is out of the official tallies until it resolves),
+ * and every other chain lands in unmeasured. The buckets are disjoint
+ * and cover every closed trade.
  */
 export function splitRecord(trades: readonly ViewClosedTrade[]): RecordSplit {
   const suspects = trades.filter(isSuspectPrint)
@@ -153,8 +158,9 @@ export function splitRecord(trades: readonly ViewClosedTrade[]): RecordSplit {
     ...[...present].filter((network) => !UNMEASURED_CHAIN_ORDER.includes(network)),
   ]
   return {
-    official: solana.filter((trade) => trade.flipReal !== false),
+    official: solana.filter((trade) => trade.flipReal !== false && trade.verifyPending !== true),
     noExit: solana.filter((trade) => trade.flipReal === false),
+    pending: solana.filter((trade) => trade.flipReal !== false && trade.verifyPending === true),
     suspects,
     unmeasured: rest.filter((trade) => tradeNetwork(trade) !== "solana"),
     unmeasuredChains: ordered.map(chainLabel),

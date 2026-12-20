@@ -568,11 +568,12 @@ function renderScorecard(state) {
   // are unmeasured and split out below instead of blending in.
   const split = splitRecord(trades)
   const unverified = split.noExit
-  if (audit.flagged.length || unverified.length || split.unmeasured.length) {
+  if (audit.flagged.length || unverified.length || split.pending.length || split.unmeasured.length) {
     const clean = summarizeTrades(split.official)
     const excluded = [
       audit.flagged.length ? "suspect prints" : null,
       unverified.length ? "no-exit trades" : null,
+      split.pending.length ? "trades still being checked" : null,
       split.unmeasured.length ? "unmeasured off-Solana trades" : null,
     ].filter(Boolean).join(", ")
     summary.textContent += ` — Official record (${excluded} excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
@@ -770,10 +771,12 @@ function render(state) {
   const heldOut = state.markSuspectExcludedUsd || 0
   const u = state.unroutableUsd || 0
   const uCount = state.unroutableCount || 0
-  if (q || heldOut || uCount) {
+  const p = state.pendingVerifyUsd || 0
+  const pCount = state.pendingVerifyCount || 0
+  if (q || heldOut || uCount || pCount) {
     rawLine.hidden = false
     const parts = [
-      `Including everything the paper book booked: cash ${money(state.cash + q + u)} · equity ${money(state.equity + q + heldOut + u)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u)}`,
+      `Including everything the paper book booked: cash ${money(state.cash + q + u + p)} · equity ${money(state.equity + q + heldOut + u + p)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u + p)}`,
     ]
     if (q) {
       parts.push(`${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}`)
@@ -784,7 +787,14 @@ function render(state) {
     if (heldOut) {
       parts.push(`${signedMoney(heldOut)} of suspect open marks held out of equity on ${state.markSuspectCount} position${state.markSuspectCount === 1 ? "" : "s"} — valued at the last trusted mark instead`)
     }
-    rawLine.textContent = `${parts.join(" — ")}. The headline numbers above are the official record.`
+    let line = parts.join(" — ")
+    if (pCount) {
+      // Banked realized (2026-12-19): money whose exit check has not
+      // landed yet is not in the headline numbers — it sits here,
+      // visible, until the check resolves it in or out.
+      line += ` · ${signedMoney(p)} in ${pCount} trade${pCount === 1 ? "" : "s"} still being checked`
+    }
+    rawLine.textContent = `${line}. The headline numbers above are the official record.`
   } else {
     rawLine.hidden = true
     rawLine.textContent = ""
