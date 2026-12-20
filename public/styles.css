@@ -308,15 +308,26 @@ h2 { font-size: 28px; line-height: 1; }
 
 /* One-line tile text (Matt's correction 2026-12-19): the tiles stay —
    every value line and sub-line inside a tile renders on ONE line.
-   Sub-lines drop to 10.5px with a touch of tight tracking so the
-   longest of them ("Listings only · next day Dec 20, 12:00 AM PT",
-   ~192px shaped in Outfit) fits a desktop tile's ~200px content box
-   at the full 1180px layout without clipping; at narrower widths the
-   stats stack into wider tiles before nowrap can overflow (see the
-   1211px and 640px rules near the end). Tile side padding goes
-   18px -> 12px as part of the same fit. */
+   Sub-lines started at 10.5px muted; Matt then asked for them bigger
+   and standing out (2026-12-19 ~7:25 PM PT), so they are now 12.5px /
+   weight 600 / ink-soft with -0.06em tracking. Fit, shaped in Outfit
+   SemiBold with HarfBuzz: the longest sub-line ("Listings only · next
+   day Dec 20, 12:00 AM PT") measures 210.9px; the desktop five-across
+   content box is widened from 202.4px to 215.2px by the
+   min-width:1212px rule below (stats grid gap 12px -> 6px, tile side
+   padding 12px -> 8px), so it fits with ~4px to spare; the worst-case
+   pnl-split (181.1px) and riders (192.4px) sub-lines fit with 20px+.
+   Stacked layouts under 1212px keep the original spacing — their
+   tiles are far wider. (The picks-on "Ran ... · next ..." run-meta
+   variant never fit one line, even at 10.5px; daily picks are retired
+   in the standing config, so that line never renders.) */
 .stats .stat, .stats .meta { white-space: nowrap; }
-.stats .meta { font-size: 10.5px; letter-spacing: -0.02em; }
+.stats .meta { font-size: 12.5px; font-weight: 600; color: var(--ink-soft); letter-spacing: -0.06em; }
+
+@media (min-width: 1212px) {
+  .stats { gap: 6px; }
+  .stats article { padding-left: 8px; padding-right: 8px; }
+}
 
 /* Paper-mode USDC sweep rehearsal strip: a display-only overlay under
    the headline stats. Hidden in Live Test mode, where the real sweep
