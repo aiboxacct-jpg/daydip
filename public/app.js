@@ -857,6 +857,7 @@ function showAccount() {
 let siteMode = "paper"
 let liveBookInFlight = false
 let liveBookFetchedAt = 0
+let liveSweepNote = ""
 
 function storedMode() {
   try {
@@ -942,6 +943,29 @@ async function fetchLiveBook() {
   }
 }
 
+// Take profit → USDC: confirm the amount, POST the sweep intent
+// with the stored book key, then re-fetch /livebook and show the
+// outcome (swept amount + short tx note, or the refusal/failure
+// message) in the section via liveSweepNote.
+async function sweepLiveProfit(button, sweepable) {
+  if (button.disabled) return
+  if (sweepable > 0 && !window.confirm(`Sweep ${money(sweepable)} of realized profit from SOL to USDC?`)) return
+  button.disabled = true
+  try {
+    const payload = await sendIntent({ type: "sweep-usdc" })
+    const parts = [payload && payload.message ? payload.message : "The sweep didn't happen."]
+    if (payload && payload.sweep && payload.sweep.txSig) {
+      parts.push(`Tx ${String(payload.sweep.txSig).slice(0, 8)}… · ${money(Number(payload.sweep.usdcAmount) || 0)} USDC received.`)
+    }
+    liveSweepNote = parts.join(" ")
+  } catch (error) {
+    liveSweepNote = error instanceof Error ? error.message : "The sweep didn't happen."
+  } finally {
+    liveBookFetchedAt = 0
+    await fetchLiveBook()
+  }
+}
+
 // The live book counts as armed only when the runner returns a real
 // book shape; a 404, an error, or an empty/not-armed payload all land
 // on the same "not armed" line and never break the rest of the page.
@@ -979,7 +1003,26 @@ function renderLiveBook(payload) {
     if (typeof payload.cashSol === "number") cashBits.push(`${qty(payload.cashSol)} SOL`)
     if (typeof payload.cashUsd === "number") cashBits.push(money(payload.cashUsd))
     else if (typeof payload.cash === "number") cashBits.push(money(payload.cash))
-    summary.textContent = `${cashBits.length ? `Live cash ${cashBits.join(" · ")} · ` : ""}${positions.length} open · ${trades.length} closed · real P&L ${signedMoney(realized)}`
+    const sweptBit = typeof payload.totalSweptUsd === "number" && payload.totalSweptUsd > 0
+      ? ` · Swept to USDC: ${money(payload.totalSweptUsd)} total`
+      : ""
+    summary.textContent = `${cashBits.length ? `Live cash ${cashBits.join(" · ")} · ` : ""}${positions.length} open · ${trades.length} closed · real P&L ${signedMoney(realized)}${sweptBit}`
+  }
+  // Take profit sweep: converts realized live profit from SOL to
+  // USDC on demand (runner intent "sweep-usdc"). Rendered only in
+  // this armed branch — disarmed payloads keep the plain note above
+  // and never offer a working button.
+  const sweepable = typeof payload.sweepableUsd === "number" ? payload.sweepableUsd : 0
+  const sweepBtn = document.createElement("button")
+  sweepBtn.type = "button"
+  sweepBtn.textContent = sweepable > 0 ? `Take profit → USDC (${money(sweepable)})` : "Take profit → USDC"
+  sweepBtn.addEventListener("click", () => sweepLiveProfit(sweepBtn, sweepable))
+  body.append(sweepBtn)
+  if (liveSweepNote) {
+    const note = document.createElement("p")
+    note.className = "meta"
+    note.textContent = liveSweepNote
+    body.append(note)
   }
   if (!positions.length && !trades.length) {
     const note = document.createElement("p")
