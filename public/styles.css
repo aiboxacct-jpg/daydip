@@ -301,7 +301,7 @@ h2 { font-size: 28px; line-height: 1; }
   box-shadow: var(--shadow);
 }
 
-.stats article { padding: 16px 12px 14px; }
+.stats article { padding: 20px 16px 18px; }
 
 .stat { font-size: 34px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .stat.day { font-size: 30px; white-space: nowrap; }
@@ -331,14 +331,37 @@ h2 { font-size: 28px; line-height: 1; }
    Stacked layouts under 1212px keep the original spacing — their
    tiles are far wider. (The picks-on "Ran ... · next ..." run-meta
    variant never fit one line, even at 10.5px; daily picks are retired
-   in the standing config, so that line never renders.) */
+   in the standing config, so that line never renders.)
+   Matt's follow-up (~7:38 PM PT): "don't make the text bold below
+   and maybe make it bigger but make the tiles bigger?" — meta drops
+   to regular weight (400) at 13px / -0.08em, and instead of squeezing
+   further the TILES grow: base tile padding is up (20px 16px 18px)
+   and in the five-across zone the .stats row breaks out of the
+   1180px main column to min(1400px, 100vw - 32px), centered on the
+   column. Gap and side padding scale fluidly with viewport width so
+   the content box never drops below today's 218.8px (1212px
+   viewport: gap 4px / sides 6px, exactly the old squeeze) and grows
+   to 236.4px once the row reaches its 1400px cap (>=1432px
+   viewport: gap 12px / sides 16px). Meta fits at 13px regular,
+   HarfBuzz/Gelasio-400 measured: listings worst 212.1px, riders
+   193.8px, pnl-split 181.4px — 6.7px spare at the narrow end,
+   24.3px at full width. Values unchanged (bold Georgia); the #pnl
+   composite worst (214.7px) still fits the 218.8px floor. */
 .stats .stat, .stats .meta { white-space: nowrap; }
 .stats .stat { font-family: Georgia, "Times New Roman", Times, serif; font-weight: 700; }
-.stats .meta { font-family: Georgia, "Times New Roman", Times, serif; font-size: 11.5px; font-weight: 600; color: var(--ink-soft); letter-spacing: -0.10em; }
+.stats .meta { font-family: Georgia, "Times New Roman", Times, serif; font-size: 13px; font-weight: 400; color: var(--ink-soft); letter-spacing: -0.08em; }
 
 @media (min-width: 1212px) {
-  .stats { gap: 4px; }
-  .stats article { padding-left: 6px; padding-right: 6px; }
+  .stats {
+    width: min(1400px, calc(100vw - 32px));
+    margin-left: 50%;
+    transform: translateX(-50%);
+    gap: clamp(4px, calc(4px + (100vw - 1212px) * 0.0364), 12px);
+  }
+  .stats article {
+    padding-left: clamp(6px, calc(6px + (100vw - 1212px) * 0.0455), 16px);
+    padding-right: clamp(6px, calc(6px + (100vw - 1212px) * 0.0455), 16px);
+  }
 }
 
 /* Paper-mode USDC sweep rehearsal strip: a display-only overlay under
