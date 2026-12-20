@@ -156,6 +156,105 @@ const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
  * keeps its first point when trimmed). An empty curve yields todayPnl null
  * and a Day 1 era starting today, so the caller can render a placeholder.
  */
+export interface LedgerTradeInput {
+  closedAt: string
+  pnlUsd: number
+  ride?: boolean | null
+}
+
+export interface DailyLedgerRow {
+  /** Pacific date key, "2026-12-20". */
+  dateKey: string
+  /** "Sat, Dec 20" style label. */
+  dateLabel: string
+  /** 1-based day number counting from the era's first day. */
+  eraDay: number
+  /** Official equity change across the day (curve-based). */
+  dayPnl: number
+  /** Official equity at the day's last curve point (carried forward on point-less days). */
+  endEquity: number
+  closed: number
+  wins: number
+  losses: number
+  realizedPnl: number
+  riders: number
+  riderPnl: number
+}
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+/**
+ * Per-day ledger for the Daily record section (Matt's word 2026-12-20:
+ * "make a tab that records each days data like P/L ... by dates").
+ * One row per Pacific calendar day from the curve's first point
+ * through today, newest first. Day P&L and end equity come from the
+ * official (adjusted) equity curve: a day's P&L is its last point
+ * minus the previous day's last point, and the first day measures
+ * from the curve's first point (the book's starting equity). Days
+ * with no curve points carry the last equity forward at $0 P&L, so
+ * the rows always sum to the era's total move. The trades passed in
+ * are bucketed by the Pacific date of their close — the CALLER
+ * passes only official trades (no suspects, no NO EXIT, no
+ * still-being-checked), so the counts and realized figures are the
+ * official record, matching the Scorecard. Wins/losses use the same
+ * half-cent band as the site's signed-money formatting; a flat trade
+ * counts as neither. An empty curve yields no rows.
+ */
+export function dailyLedger(curve: EquityCurvePoint[], trades: LedgerTradeInput[], now: Date): DailyLedgerRow[] {
+  if (!curve.length) return []
+  const lastEquityByDay = new Map<string, number>()
+  for (const point of curve) {
+    const parts = pacificParts(new Date(point.t))
+    lastEquityByDay.set(dayKey(parts.year, parts.month, parts.day), point.equity)
+  }
+  const firstParts = pacificParts(new Date(curve[0].t))
+  const todayParts = pacificParts(now)
+  const byDay = new Map<string, DailyLedgerRow>()
+  const rows: DailyLedgerRow[] = []
+  let prevEquity = curve[0].equity
+  let cursor = { year: firstParts.year, month: firstParts.month, day: firstParts.day }
+  let eraDay = 0
+  for (;;) {
+    eraDay += 1
+    const key = dayKey(cursor.year, cursor.month, cursor.day)
+    const endEquity = lastEquityByDay.has(key) ? (lastEquityByDay.get(key) as number) : prevEquity
+    const weekday = WEEKDAY_SHORT[new Date(Date.UTC(cursor.year, cursor.month - 1, cursor.day)).getUTCDay()]
+    const row: DailyLedgerRow = {
+      dateKey: key,
+      dateLabel: `${weekday}, ${MONTH_SHORT[cursor.month - 1]} ${cursor.day}`,
+      eraDay,
+      dayPnl: endEquity - prevEquity,
+      endEquity,
+      closed: 0,
+      wins: 0,
+      losses: 0,
+      realizedPnl: 0,
+      riders: 0,
+      riderPnl: 0,
+    }
+    byDay.set(key, row)
+    rows.push(row)
+    prevEquity = endEquity
+    if (cursor.year === todayParts.year && cursor.month === todayParts.month && cursor.day === todayParts.day) break
+    cursor = shiftDate(cursor.year, cursor.month, cursor.day, 1)
+    if (eraDay > 3660) break // safety: never spin forever on a bad clock
+  }
+  for (const trade of trades) {
+    const parts = pacificParts(new Date(trade.closedAt))
+    const row = byDay.get(dayKey(parts.year, parts.month, parts.day))
+    if (!row) continue
+    row.closed += 1
+    if (trade.pnlUsd > 0.004) row.wins += 1
+    else if (trade.pnlUsd < -0.004) row.losses += 1
+    row.realizedPnl += trade.pnlUsd
+    if (trade.ride) {
+      row.riders += 1
+      row.riderPnl += trade.pnlUsd
+    }
+  }
+  return rows.reverse()
+}
+
 export function eraSummary(curve: EquityCurvePoint[], currentEquity: number, now: Date): EraSummary {
   const today = pacificParts(now)
   const label = (parts: PacificParts) => `${MONTH_SHORT[parts.month - 1]} ${parts.day}`

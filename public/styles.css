@@ -708,3 +708,11 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+
+/* Daily record ledger (Matt's word 2026-12-20) */
+.daily-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.daily-row:first-child { border-top: none; padding-top: 2px; }
+.daily-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.daily-date { font-weight: 700; font-size: 16px; }
+.daily-pnl { font-weight: 700; font-size: 16px; }
+.daily-meta { color: var(--ink-soft); font-size: 14.5px; margin-top: 2px; }

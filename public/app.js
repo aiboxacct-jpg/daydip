@@ -1,5 +1,5 @@
 import { updateSettings } from "/lib/settings.js"
-import { eraSummary, formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
+import { dailyLedger, eraSummary, formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
 import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, solEquivalent, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
@@ -742,6 +742,52 @@ function drawChart(state) {
   $("chart-meta").textContent = `Official equity ${money(lastPoint.equity)} · started at ${money(firstPoint.equity)} · ${signedMoney(change)} (${pct(changePct)}) all-time · High ${money(rawMax)} · Low ${money(rawMin)}`
 }
 
+// Daily record section (Matt's word 2026-12-20: "make a tab that
+// records each days data like P/L ... by dates"). One row per Pacific
+// day from the official equity curve + the day's official closes —
+// suspects, NO EXIT trades, and still-being-checked trades are left
+// out of the counts and realized figures, matching the Scorecard.
+function renderDaily(state) {
+  const body = $("daily-body")
+  if (!body) return
+  const official = (state.trades || []).filter(
+    (trade) => !isSuspectPrint(trade) && trade.flipReal !== false && !trade.verifyPending,
+  )
+  const rows = dailyLedger(state.equityCurve || [], official, new Date())
+  body.replaceChildren()
+  if (!rows.length) {
+    const p = document.createElement("p")
+    p.className = "meta"
+    p.textContent = "No days recorded yet."
+    body.append(p)
+    return
+  }
+  for (const row of rows) {
+    const wrap = document.createElement("div")
+    wrap.className = "daily-row"
+    const head = document.createElement("div")
+    head.className = "daily-head"
+    const date = document.createElement("span")
+    date.className = "daily-date"
+    date.textContent = `${row.dateLabel} · Day ${row.eraDay}`
+    const pnl = document.createElement("span")
+    pnl.className = `daily-pnl ${tone(row.dayPnl)}`
+    pnl.textContent = signedMoney(row.dayPnl)
+    head.append(date, pnl)
+    const meta = document.createElement("p")
+    meta.className = "daily-meta"
+    const bits = [
+      `End equity ${money(row.endEquity)}`,
+      `${row.closed} closed · ${row.wins}W–${row.losses}L`,
+      `realized ${signedMoney(row.realizedPnl)}`,
+    ]
+    if (row.riders) bits.push(`${row.riders} rider${row.riders === 1 ? "" : "s"} ${signedMoney(row.riderPnl)}`)
+    meta.textContent = bits.join(" · ")
+    wrap.append(head, meta)
+    body.append(wrap)
+  }
+}
+
 function render(state) {
   lastState = state
   $("strategy").textContent = state.strategy || ""
@@ -869,6 +915,7 @@ function render(state) {
   renderTrades(state)
   renderScorecard(state)
   drawChart(state)
+  renderDaily(state)
   paintNextBuy()
   renderListings()
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import { eraSummary } from "../src/tradingDay.ts"
+import { dailyLedger, eraSummary } from "../src/tradingDay.ts"
 
 // Saturday Dec 19, 2026, 8:15 PM PT. Today's Pacific midnight is 2026-12-19T08:00:00Z.
 const now = new Date("2026-12-20T04:15:00Z")
@@ -54,5 +54,67 @@ describe("eraSummary", () => {
     assert.equal(era.todayPnl, -27)
     assert.equal(era.eraStartLabel, "Nov 30")
     assert.equal(era.eraDay, 3)
+  })
+})
+
+describe("dailyLedger", () => {
+  // Sunday Dec 20, 2026, 9:00 AM PT.
+  const ledgerNow = new Date("2026-12-20T17:00:00Z")
+  const curve = [
+    { t: "2026-12-19T20:00:00Z", equity: 100 }, // Dec 19, 12:00 PM PT — book start
+    { t: "2026-12-20T04:00:00Z", equity: 130 }, // Dec 19, 8:00 PM PT
+    { t: "2026-12-20T09:00:00Z", equity: 125 }, // Dec 20, 1:00 AM PT
+  ]
+
+  it("returns no rows for an empty curve", () => {
+    assert.deepEqual(dailyLedger([], [], ledgerNow), [])
+  })
+
+  it("splits the curve into per-day P&L, newest first, with era day numbers", () => {
+    const rows = dailyLedger(curve, [], ledgerNow)
+    assert.equal(rows.length, 2)
+    assert.equal(rows[0].dateKey, "2026-12-20")
+    assert.equal(rows[0].dateLabel, "Sun, Dec 20")
+    assert.equal(rows[0].eraDay, 2)
+    assert.equal(rows[0].endEquity, 125)
+    assert.equal(rows[0].dayPnl, -5)
+    assert.equal(rows[1].dateKey, "2026-12-19")
+    assert.equal(rows[1].dateLabel, "Sat, Dec 19")
+    assert.equal(rows[1].eraDay, 1)
+    assert.equal(rows[1].endEquity, 130)
+    assert.equal(rows[1].dayPnl, 30) // measured from the first point, the $100 start
+  })
+
+  it("buckets trades by the Pacific date of their close, riders included", () => {
+    const trades = [
+      { closedAt: "2026-12-20T05:30:00Z", pnlUsd: 0.8 }, // Dec 19, 9:30 PM PT
+      { closedAt: "2026-12-20T07:15:00Z", pnlUsd: -0.4 }, // Dec 19, 11:15 PM PT
+      { closedAt: "2026-12-20T10:00:00Z", pnlUsd: 12.29, ride: true }, // Dec 20, 2:00 AM PT
+      { closedAt: "2026-12-20T11:00:00Z", pnlUsd: 0 }, // flat counts as neither win nor loss
+    ]
+    const rows = dailyLedger(curve, trades, ledgerNow)
+    assert.equal(rows[1].closed, 2)
+    assert.equal(rows[1].wins, 1)
+    assert.equal(rows[1].losses, 1)
+    assert.equal(rows[1].realizedPnl, 0.4)
+    assert.equal(rows[0].closed, 2)
+    assert.equal(rows[0].wins, 1)
+    assert.equal(rows[0].losses, 0)
+    assert.equal(rows[0].realizedPnl, 12.29)
+    assert.equal(rows[0].riders, 1)
+    assert.equal(rows[0].riderPnl, 12.29)
+  })
+
+  it("carries equity forward across a point-less day at $0 P&L", () => {
+    const sparse = [
+      { t: "2026-12-18T20:00:00Z", equity: 100 }, // Dec 18, 12:00 PM PT
+      { t: "2026-12-20T09:00:00Z", equity: 110 }, // Dec 20, 1:00 AM PT — nothing on Dec 19
+    ]
+    const rows = dailyLedger(sparse, [], ledgerNow)
+    assert.equal(rows.length, 3)
+    assert.equal(rows[1].dateKey, "2026-12-19")
+    assert.equal(rows[1].endEquity, 100)
+    assert.equal(rows[1].dayPnl, 0)
+    assert.equal(rows[0].dayPnl, 10)
   })
 })
