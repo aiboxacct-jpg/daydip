@@ -23,6 +23,12 @@ export interface Settings {
   newListingFreshCatch: boolean
   newListingFreshMaxAgeHours: number
   newListingFreshMinLiquidityUsd: number
+  // Survivor rule (2026-12-20, Matt's word): the fresh-catch lane
+  // only buys listings at least this many minutes old — pools that
+  // die usually die in their first minutes, so a listing still alive
+  // and liquid past the minimum has survived the kill window. 0 (the
+  // code default) turns the minimum off; the live book runs 30.
+  newListingFreshMinAgeMinutes: number
   // Chains the auto-buyer may buy on (2026-12-17, Matt's word): SOL
   // only — the book auto-buys only chains the real-money flip can
   // actually trade, starting with Solana. Other chains stay on the

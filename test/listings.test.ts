@@ -200,6 +200,45 @@ describe("fresh-catch lane", () => {
     const kept = filterListings([newborn], { ...freshFilters, freshCatch: false }, now)
     assert.deepEqual(kept, [])
   })
+
+  it("survivor rule: a fresh coin younger than the minimum age is not eligible yet", () => {
+    const young = { ...newborn, listedAt: "2026-12-14T11:31:00Z" } // 29 min old
+    const kept = filterListings([young], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
+    assert.deepEqual(kept, [])
+  })
+
+  it("survivor rule: a fresh coin at exactly the minimum age is eligible", () => {
+    // newborn listed at 11:30, now is 12:00 — exactly 30 minutes old.
+    const kept = filterListings([newborn], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
+    assert.deepEqual(kept.map((row) => row.symbol), ["NEWBORN"])
+  })
+
+  it("survivor rule: the fresh max age still applies above the minimum", () => {
+    const older = { ...newborn, listedAt: "2026-12-14T09:00:00Z" } // 3h old, past the 2h window
+    const kept = filterListings([older], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
+    assert.deepEqual(kept, [])
+  })
+
+  it("survivor rule: a minimum of 0 leaves the lane exactly as it was", () => {
+    const justBorn = { ...newborn, listedAt: "2026-12-14T11:59:00Z" } // 1 min old
+    const kept = filterListings([justBorn], { ...freshFilters, freshMinAgeMinutes: 0 }, now)
+    assert.deepEqual(kept.map((row) => row.symbol), ["NEWBORN"])
+    const keptDefault = filterListings([justBorn], freshFilters, now)
+    assert.deepEqual(keptDefault.map((row) => row.symbol), ["NEWBORN"])
+  })
+
+  it("survivor rule: the standard lane is untouched by the fresh minimum", () => {
+    const standardCoin = {
+      ...newborn,
+      id: "solana:STANDARD",
+      symbol: "STANDARD",
+      listedAt: "2026-12-14T11:55:00Z", // 5 min old
+      liquidityUsd: 60_000,
+      volume24hUsd: 20_000,
+    }
+    const kept = filterListings([standardCoin], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
+    assert.deepEqual(kept.map((row) => row.symbol), ["STANDARD"])
+  })
 })
 
 describe("paper buys of new listings", () => {

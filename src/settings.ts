@@ -119,6 +119,11 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Fresh catch minimum liquidity must be zero or a positive amount." }
     next.newListingFreshMinLiquidityUsd = Math.round(n * 100) / 100
   }
+  if ("newListingFreshMinAgeMinutes" in body) {
+    const n = integer(body.newListingFreshMinAgeMinutes)
+    if (n == null || n < 0 || n > 4320) return { error: "Fresh catch minimum age must be a whole number of minutes from 0 to 4320." }
+    next.newListingFreshMinAgeMinutes = n
+  }
   if ("newListingAutoBuyChains" in body) {
     const rawChains = body.newListingAutoBuyChains
     if (!Array.isArray(rawChains) || rawChains.some((c) => typeof c !== "string")) {

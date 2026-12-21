@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingFreshCatch: true,
   newListingFreshMaxAgeHours: 2,
   newListingFreshMinLiquidityUsd: 5_000,
+  newListingFreshMinAgeMinutes: 0,
   newListingAutoBuyChains: ["solana"],
   newListingMinCashReserveUsd: 20,
   mode: "paper",

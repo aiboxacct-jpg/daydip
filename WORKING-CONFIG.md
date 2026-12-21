@@ -962,3 +962,13 @@ Matt, after watching realized bleed on NO EXIT corpses: "Stamp liquidity on ever
 - **Never fabricated:** a field is stamped only when the value is actually known and sane (finite, ≥ 0; a `listedAt` in the future yields no age stamp). Missing data stays absent, not zero.
 - **Measurement only:** no trading rule, floor, screen threshold, or setting reads these fields. The dataset they build is what the fresh-catch floor decision gets made from.
 - **Tests:** repo suite 159/159 — new test/entryStamp.test.ts (6 tests: stamp lands on position, carries onto the closing trade, absent without listing data, unusable values stamp nothing, auto-buy path stamps, normalize round-trip). Runner harnesses all green (tick, intent, shadow, stops, screen, exitverify 93/93, fliptest, live, watchdog, evm 15/15).
+
+## Survivor rule — fresh lane buys only listings aged 30+ minutes (2026-12-20, Matt's word ~6:58 PM PT)
+
+Matt: "Buy survivors only — fresh lane buys listings aged 30 min+." Rationale: pools that die do so in their first minutes; a listing still alive and liquid at 30+ minutes has survived the kill window. The entry stamps (previous section) will measure whether it works.
+
+- **Setting:** `newListingFreshMinAgeMinutes` (Settings, following the newListingFresh* family). **Code default 0 = no minimum** (tests and other books unaffected); **the live book is set to 30** via settings intent after the deploy, verified in /book.
+- **Enforcement:** `passesFreshLane` in src/listings.ts — fresh-lane eligibility now requires age ≥ minimum AND age ≤ the existing 2h max. With a minimum set, a listing whose listedAt is still in the future (age unconfirmable) is not eligible. The runner's `listingFilters()` maps the setting through. **Standard lane untouched; manual buys untouched (never gated); entry screen and one-shot rule unchanged.**
+- **Expected effect:** eligible fresh coins thin out — the refill to the 10-holdings floor may slow or pause while the book waits for listings to cross 30 minutes. That is the rule working, not a stall.
+- **Tests:** repo suite 164/164 — five new boundary cases in test/listings.test.ts (29 min excluded, exactly 30 min included, above-max still excluded, minimum 0 = old behavior byte-for-byte, standard lane unaffected). Runner harnesses all green (tick, intent, shadow, stops, screen, exitverify, fliptest, live, watchdog, evm).
+- **Live verification at ship:** deployed ~7:04 PM PT; /book settings show newListingFreshMinAgeMinutes 30; /livebook disarmed, wallet intact; health ok, lastError null, tick advancing.
