@@ -140,6 +140,16 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 0 || n > 1_000_000) return { error: "Cash reserve must be between 0 and 1,000,000." }
     next.newListingMinCashReserveUsd = Math.round(n * 100) / 100
   }
+  if ("newListingRebuyVerifiedWinners" in body) {
+    const n = boolean(body.newListingRebuyVerifiedWinners)
+    if (n == null) return { error: "Re-buy of verified winners must be true or false." }
+    next.newListingRebuyVerifiedWinners = n
+  }
+  if ("newListingRebuyCooldownMinutes" in body) {
+    const n = integer(body.newListingRebuyCooldownMinutes)
+    if (n == null || n < 0 || n > 4320) return { error: "Re-buy cooldown must be a whole number of minutes from 0 to 4320." }
+    next.newListingRebuyCooldownMinutes = n
+  }
   if ("mode" in body) {
     // Only the two known modes persist; anything else is rejected so
     // a typo can never half-arm the live lane. "live" here only asks

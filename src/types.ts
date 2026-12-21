@@ -44,6 +44,19 @@ export interface Settings {
   // floor. The floor yields to the reserve (the book may sit below
   // target while it waits for a sell). 0 turns the reserve off.
   newListingMinCashReserveUsd: number
+  // Re-buys (2026-12-21, Matt's word): the one-shot rule normally
+  // bars a coin forever after its first buy. With this on, a coin
+  // whose single prior trade closed as a VERIFIED winner (the runner
+  // stamped flipVerified true on the stored trade — a real exit route
+  // existed) becomes eligible for exactly ONE re-buy, after the
+  // cooldown below, and only by passing the lane filters and the
+  // entry screen again like any new buy. A NO EXIT or unverified
+  // winner can never be re-bought. Code default off; the live book
+  // runs it on.
+  newListingRebuyVerifiedWinners: boolean
+  // Minutes after a verified winner's close before its one re-buy
+  // may fire (2026-12-21, Matt's pick: 30).
+  newListingRebuyCooldownMinutes: number
   // Paper / Live Test mode (2026-12-19, Matt's word): "paper" is the
   // book exactly as it has always run. "live" asks the runner's live
   // test lane to mirror paper trades with real SOL swaps — but the
@@ -124,6 +137,8 @@ export interface Position {
   entryLiquidityUsd?: number
   entryVolume24hUsd?: number
   entryAgeMinutes?: number
+  /** Re-buy (2026-12-21): this position is the one allowed second buy of a verified winner. */
+  rebuy?: boolean
 }
 
 export type PositionSource = "daily" | "manual" | "new-listing-auto"
@@ -155,6 +170,16 @@ export interface ClosedTrade {
   entryLiquidityUsd?: number
   entryVolume24hUsd?: number
   entryAgeMinutes?: number
+  /** Re-buy (2026-12-21): copied from the position at close (see Position). */
+  rebuy?: boolean
+  /**
+   * Exit-verification verdict (2026-12-20): stamped onto the stored
+   * trade by the runner's settle step — true when the exit quote
+   * confirmed a real route out, false when the exit was a NO EXIT.
+   * Absent while unmeasured or still pending. The re-buy rule reads
+   * it; the repo engine itself never sets it.
+   */
+  flipVerified?: boolean
 }
 
 export interface EquityPoint {

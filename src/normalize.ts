@@ -69,6 +69,8 @@ function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[]
         typeof row.entryAgeMinutes === "number" && Number.isFinite(row.entryAgeMinutes) && row.entryAgeMinutes >= 0
           ? row.entryAgeMinutes
           : undefined,
+      // Re-buy flag (2026-12-21), additive like the stamps.
+      rebuy: row.rebuy === true ? true : undefined,
     })
   }
   return positions

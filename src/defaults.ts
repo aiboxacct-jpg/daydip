@@ -23,6 +23,8 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingFreshMinAgeMinutes: 0,
   newListingAutoBuyChains: ["solana"],
   newListingMinCashReserveUsd: 20,
+  newListingRebuyVerifiedWinners: false,
+  newListingRebuyCooldownMinutes: 30,
   mode: "paper",
   liveTestBuyUsd: 2,
 }

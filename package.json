@@ -8,7 +8,7 @@
     "build": "node scripts/bundle-browser.mjs",
     "prestart": "node scripts/bundle-browser.mjs",
     "start": "node --experimental-strip-types src/server.ts",
-    "test": "node scripts/bundle-browser.mjs && node --experimental-strip-types --test test/rank.test.ts test/paper.test.ts test/ride.test.ts test/market.test.ts test/client.test.ts test/marketRoute.test.ts test/server.test.ts test/bundle.test.ts test/function.test.ts test/listings.test.ts test/picks.test.ts test/scorecard.test.ts test/view.test.ts test/modeToggle.test.ts test/tradingDay.test.ts test/entryStamp.test.ts"
+    "test": "node scripts/bundle-browser.mjs && node --experimental-strip-types --test test/rank.test.ts test/paper.test.ts test/ride.test.ts test/market.test.ts test/client.test.ts test/marketRoute.test.ts test/server.test.ts test/bundle.test.ts test/function.test.ts test/listings.test.ts test/picks.test.ts test/scorecard.test.ts test/view.test.ts test/modeToggle.test.ts test/tradingDay.test.ts test/entryStamp.test.ts test/rebuy.test.ts"
   },
   "engines": {
     "node": ">=22"

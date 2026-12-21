@@ -164,6 +164,33 @@ function entryStamp(coin: ListingBuy, now: Date): Pick<Position, "entryLiquidity
   return stamp
 }
 
+/**
+ * Re-buy eligibility (2026-12-21, Matt's word): a coin may be bought
+ * a second time — exactly once — when ALL of these hold:
+ *  - the setting is on;
+ *  - the coin has exactly ONE prior closed trade in this book (so a
+ *    re-buy that already happened and closed bars a third buy);
+ *  - that trade was a winner (pnlUsd > 0) whose exit was VERIFIED
+ *    real — the runner stamped flipVerified true on the stored trade.
+ *    A NO EXIT winner (flipVerified false) or an unmeasured winner
+ *    (no stamp) never qualifies;
+ *  - the cooldown since that close has passed.
+ * The candidate still passes the lane filters and the runner's entry
+ * screen before the buy, exactly like a first buy.
+ */
+export function rebuyEligible(state: AppState, coinId: string, now: Date): boolean {
+  if (!state.settings.newListingRebuyVerifiedWinners) return false
+  const prior = state.trades.filter((trade) => trade.coinId === coinId)
+  if (prior.length !== 1) return false
+  const trade = prior[0]
+  if (!(trade.pnlUsd > 0)) return false
+  if (trade.flipVerified !== true) return false
+  const closedAt = Date.parse(trade.closedAt)
+  if (!Number.isFinite(closedAt)) return false
+  const cooldownMs = (state.settings.newListingRebuyCooldownMinutes ?? 30) * 60_000
+  return now.getTime() - closedAt >= cooldownMs
+}
+
 export function buyNewListing(
   state: AppState,
   coin: ListingBuy,
@@ -176,7 +203,8 @@ export function buyNewListing(
   if (state.positions.some((position) => position.coinId === coin.coinId)) {
     return { state, bought: false, message: `${coin.symbol} is already in the paper book.` }
   }
-  if ((state.seenListingIds ?? []).includes(coin.coinId) && coin.source === "new-listing-auto") {
+  const isRebuy = (state.seenListingIds ?? []).includes(coin.coinId)
+  if (isRebuy && coin.source === "new-listing-auto" && !rebuyEligible(state, coin.coinId, now)) {
     return { state, bought: false, message: `${coin.symbol} was already bought.` }
   }
   const budget = roundMoney(Math.min(quoteUsd, state.cash))
@@ -211,6 +239,7 @@ export function buyNewListing(
     exchange: coin.exchange,
     priceStale: false,
     ...entryStamp(coin, now),
+    ...(isRebuy && coin.source === "new-listing-auto" ? { rebuy: true } : {}),
   }
   return {
     state: {
@@ -277,7 +306,7 @@ export function autoBuyNewListings(
     // prefix before ":". Manual buys never pass through here.
     const autoBuyChains = state.settings.newListingAutoBuyChains
     if (autoBuyChains && autoBuyChains.length > 0 && !autoBuyChains.includes(coin.coinId.split(":")[0])) continue
-    if (seen.has(coin.coinId)) continue
+    if (seen.has(coin.coinId) && !rebuyEligible(next, coin.coinId, now)) continue
     const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, next.settings.newListingBuyUsd, now, id, router)
     if (!result.bought) {
       if (result.message.startsWith("No cash")) break
@@ -343,6 +372,7 @@ function closePosition(
     ...(position.entryLiquidityUsd !== undefined ? { entryLiquidityUsd: position.entryLiquidityUsd } : {}),
     ...(position.entryVolume24hUsd !== undefined ? { entryVolume24hUsd: position.entryVolume24hUsd } : {}),
     ...(position.entryAgeMinutes !== undefined ? { entryAgeMinutes: position.entryAgeMinutes } : {}),
+    ...(position.rebuy ? { rebuy: true } : {}),
   }
   // Quarantine: a suspect print's P&L never lands in spendable cash. The
   // trade stays in the ledger (flagged on the Scorecard); only its money
