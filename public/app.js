@@ -911,10 +911,12 @@ function render(state) {
       ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
       : `Not run yet · next ${when(state.nextDayStart)}`
   try {
-    const era = eraSummary(state.equityCurve || [], fig.equity, new Date())
+    const era = eraSummary(state.equityCurve || [], fig.equity, new Date(), fig.totalPnl)
     $("era-meta").textContent = era.todayPnl === null
       ? `Today — · Since ${era.eraStartLabel} · Day ${era.eraDay}`
-      : `Today ${signedMoney(era.todayPnl)} · Since ${era.eraStartLabel} · Day ${era.eraDay}`
+      : era.todayEchoesTotal
+        ? `Since ${era.eraStartLabel} · Day ${era.eraDay}`
+        : `Today ${signedMoney(era.todayPnl)} · Since ${era.eraStartLabel} · Day ${era.eraDay}`
   } catch {
     const todayLabel = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" }).format(new Date())
     $("era-meta").textContent = `Today — · Since ${todayLabel} · Day 1`

@@ -138,6 +138,14 @@ export interface EquityCurvePoint {
 export interface EraSummary {
   /** Official equity change since today's Pacific midnight; null when the curve is empty. */
   todayPnl: number | null
+  /**
+   * True when today's P&L is the same figure, to the cent, as the book's
+   * total P&L the caller passed in — on Day 1 of an era the two are always
+   * identical, so the era line can drop its "Today" segment instead of
+   * repeating the Total P&L tile (Matt's word 2026-12-20: "I see a double
+   * $34" → "Hide the era line's 'Today' when it matches the tile").
+   */
+  todayEchoesTotal: boolean
   /** Era start label like "Dec 19" — the Pacific date of the first curve point. */
   eraStartLabel: string
   /** Calendar days from the era start to today inclusive — the start day is Day 1. */
@@ -255,11 +263,11 @@ export function dailyLedger(curve: EquityCurvePoint[], trades: LedgerTradeInput[
   return rows.reverse()
 }
 
-export function eraSummary(curve: EquityCurvePoint[], currentEquity: number, now: Date): EraSummary {
+export function eraSummary(curve: EquityCurvePoint[], currentEquity: number, now: Date, totalPnl?: number): EraSummary {
   const today = pacificParts(now)
   const label = (parts: PacificParts) => `${MONTH_SHORT[parts.month - 1]} ${parts.day}`
   if (!curve.length) {
-    return { todayPnl: null, eraStartLabel: label(today), eraDay: 1 }
+    return { todayPnl: null, todayEchoesTotal: false, eraStartLabel: label(today), eraDay: 1 }
   }
   const dayStartMs = pacificCivilToUtc(today.year, today.month, today.day, 0, 0).getTime()
   let baseline = curve[0]
@@ -271,8 +279,13 @@ export function eraSummary(curve: EquityCurvePoint[], currentEquity: number, now
   const dayDiff = Math.round(
     (Date.UTC(today.year, today.month - 1, today.day) - Date.UTC(first.year, first.month - 1, first.day)) / 86_400_000,
   )
+  const todayPnl = currentEquity - baseline.equity
   return {
-    todayPnl: currentEquity - baseline.equity,
+    todayPnl,
+    todayEchoesTotal:
+      typeof totalPnl === "number" &&
+      Number.isFinite(totalPnl) &&
+      Math.round(todayPnl * 100) === Math.round(totalPnl * 100),
     eraStartLabel: label(first),
     eraDay: Math.max(1, dayDiff + 1),
   }

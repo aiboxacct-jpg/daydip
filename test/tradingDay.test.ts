@@ -44,6 +44,15 @@ describe("eraSummary", () => {
     assert.equal(era.eraDay, 2)
   })
 
+  it("flags today as echoing the total when it matches the passed total P&L to the cent", () => {
+    const curve = [{ t: "2026-12-20T00:06:35.036Z", equity: 100 }] // book started today (Dec 19 PT)
+    assert.equal(eraSummary(curve, 205, now, 105).todayEchoesTotal, true)
+    assert.equal(eraSummary(curve, 205, now, 105.004).todayEchoesTotal, true) // same displayed cent
+    assert.equal(eraSummary(curve, 205, now, 40).todayEchoesTotal, false)
+    assert.equal(eraSummary(curve, 205, now).todayEchoesTotal, false) // no total passed
+    assert.equal(eraSummary([], 100, now, 0).todayEchoesTotal, false) // empty curve never echoes
+  })
+
   it("counts era days across a month boundary and allows a negative today", () => {
     const dec2 = new Date("2026-12-02T20:00:00Z") // Dec 2, 12:00 PM PT
     const curve = [
