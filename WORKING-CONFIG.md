@@ -1030,3 +1030,13 @@ Matt, after CHEESE banked +$11.01: "we need more Cheese! whatever that looks lik
 - **Tests:** test-watchlist 12/12 — THIN ($3K) is remembered but matures and is NOT bought at $3K re-check liquidity; DUST ($1.5K) is never remembered; YOUNG still bought off-feed at the DexScreener price. All 11 runner harnesses green. No repo changes (182/182 stands).
 - **Live at deploy (~1:05 PM PT):** watchlist count jumped to 60 entries within ~2 minutes (9 under the $5K intake earlier that day) — the wider net is catching. Book flat at deploy: equity $206.04, realized +$6.04.
 - Also live from the same hour: CHEESE (Solana) is a verified winner closed 12:52 PM PT, so it is re-buy eligible once at $15 from ~1:22 PM PT if the listing resurfaces and passes the screen.
+
+## Pipeline strip in My holdings (2026-12-21, Matt's word ~1:27 PM PT)
+
+Matt, with the book flat: "can we get an area so I know how many are being prescreened? like pending... maybe in the My holdings area." Built as a one-line strip at the top of My holdings (public/index.html `#pipeline-note` + public/app.js `fetchPipeline`/`renderPipeline`, refreshed on the same 20s book poll):
+
+"Pipeline: watching N young listings · A still aging to the 30-min floor · M matured and in the re-check pool · screen last hour: R refused · D deferred"
+
+- Data: the runner's public GET /watchlist (items carry ageMinutes) and GET /screen (last-hour verdicts counted client-side by `at`). Floor age read from the book's own settings. Hidden when the fresh lane is off or a fetch fails — best-effort, never blocks the book render.
+- No runner or engine changes. Repo tests 182/182.
+- Live at ship: watchlist count was 118 and climbing under the $2K intake.

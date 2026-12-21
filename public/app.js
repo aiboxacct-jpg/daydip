@@ -46,6 +46,51 @@ function applyBookPayload(payload) {
   }
 }
 
+// Pipeline strip (2026-12-21, Matt's word): when holdings are empty
+// the book looks idle even while the prescreen pipeline is working.
+// The strip lives in My holdings and reports the watchlist size, how
+// many remembered listings are still aging to the fresh floor, how
+// many have matured into the re-check pool, and the entry screen's
+// last-hour verdicts \u2014 all from the runner's public /watchlist and
+// /screen docs. Best-effort: any fetch failure just hides the strip.
+let pipelineData = { watchlist: null, screen: null }
+
+async function fetchPipeline() {
+  const get = (path) =>
+    fetch(`${RUNNER}${path}`, { headers: { accept: "application/json" } })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+  const [watchlist, screen] = await Promise.all([get("/watchlist"), get("/screen")])
+  pipelineData = { watchlist, screen }
+  renderPipeline()
+}
+
+function renderPipeline() {
+  const el = $("pipeline-note")
+  if (!el) return
+  const wl = pipelineData.watchlist
+  const settings = (lastState && lastState.settings) || {}
+  if (!wl || !Array.isArray(wl.items) || settings.newListingFreshCatch !== true) {
+    el.hidden = true
+    return
+  }
+  const floorAge = Number(settings.newListingFreshMinAgeMinutes) || 30
+  const watching = wl.items.length
+  const aging = wl.items.filter((i) => (i.ageMinutes ?? 0) < floorAge).length
+  const matured = watching - aging
+  let text = `Pipeline: watching ${watching} young listing${watching === 1 ? "" : "s"} \u00b7 ${aging} still aging to the ${floorAge}-min floor \u00b7 ${matured} matured and in the re-check pool`
+  const sc = pipelineData.screen
+  if (sc && Array.isArray(sc.items)) {
+    const hourAgo = Date.now() - 3_600_000
+    const recent = sc.items.filter((i) => Date.parse(i.at) >= hourAgo)
+    const refused = recent.filter((i) => i.verdict === "refuse").length
+    const deferred = recent.filter((i) => i.verdict === "defer").length
+    if (recent.length) text += ` \u00b7 screen last hour: ${refused} refused \u00b7 ${deferred} deferred`
+  }
+  el.textContent = text
+  el.hidden = false
+}
+
 async function fetchBook() {
   const response = await fetch(`${RUNNER}/book`, { headers: { accept: "application/json" } })
   if (!response.ok) throw new Error("Couldn't reach the DayDip book.")
@@ -1572,6 +1617,7 @@ async function refreshBook(options = {}) {
   try {
     if (refreshListings) listingsOk = await fetchListings()
     await fetchBook()
+    void fetchPipeline()
     showAccount()
     if (refreshListings && listingsOk) stampListingsUpdated()
     if (announce) setMessage("")
