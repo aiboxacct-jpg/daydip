@@ -11,6 +11,7 @@ const REASONS = {
   end_of_day: "End of day",
   manual: "Sold",
   max_hold: "Max hold",
+  exit_watchdog: "Exit watchdog",
 }
 
 let settingsDirty = false
