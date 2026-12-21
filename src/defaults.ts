@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingMinCashReserveUsd: 20,
   newListingRebuyVerifiedWinners: false,
   newListingRebuyCooldownMinutes: 30,
+  newListingRebuyBuyUsd: 10,
   mode: "paper",
   liveTestBuyUsd: 2,
 }

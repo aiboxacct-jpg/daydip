@@ -134,3 +134,38 @@ describe("re-buys of verified winners (2026-12-21)", () => {
     assert.equal(reloaded.positions[0].rebuy, true)
   })
 })
+
+describe("re-buy stake (2026-12-21: $15 re-buys, Matt's word)", () => {
+  const afterCooldown = new Date(T0.getTime() + 31 * 60_000)
+
+  it("a re-buy stakes newListingRebuyBuyUsd, not the standard buy size", () => {
+    const book = bookWith(winnerTrade(T0), { newListingRebuyBuyUsd: 15 })
+    const { state, bought } = autoBuyNewListings(book, [listing], afterCooldown, ids(), router)
+    assert.deepEqual(bought, ["WINNER"])
+    assert.equal(state.positions.length, 1)
+    assert.equal(state.positions[0].costUsd, 15)
+    assert.equal(state.positions[0].rebuy, true)
+    assert.equal(state.cash, 185)
+  })
+
+  it("a first buy still stakes the standard size while the re-buy size is set higher", () => {
+    const book = bookWith(winnerTrade(T0), { newListingRebuyBuyUsd: 15 })
+    const fresh = { ...listing, coinId: "solana:FRESH", symbol: "FRESH" }
+    const { state, bought } = autoBuyNewListings(book, [fresh], afterCooldown, ids(), router)
+    assert.deepEqual(bought, ["FRESH"])
+    assert.equal(state.positions[0].costUsd, 10)
+    assert.equal(state.positions[0].rebuy, undefined)
+  })
+
+  it("the cash reserve is checked against the re-buy stake", () => {
+    // Cash $34, reserve $20: a $15 re-buy would land on $19 — refused.
+    const book = { ...bookWith(winnerTrade(T0), { newListingRebuyBuyUsd: 15 }), cash: 34 }
+    const { state, bought } = autoBuyNewListings(book, [listing], afterCooldown, ids(), router)
+    assert.deepEqual(bought, [])
+    assert.equal(state.positions.length, 0)
+    // At the standard $10 the same cash would have bought.
+    const book10 = { ...bookWith(winnerTrade(T0), { newListingRebuyBuyUsd: 10 }), cash: 34 }
+    const again = autoBuyNewListings(book10, [listing], afterCooldown, ids(), router)
+    assert.deepEqual(again.bought, ["WINNER"])
+  })
+})

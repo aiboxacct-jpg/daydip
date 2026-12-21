@@ -59,6 +59,11 @@ export interface Settings {
   // Minutes after a verified winner's close before its one re-buy
   // may fire (2026-12-21, Matt's pick: 30).
   newListingRebuyCooldownMinutes: number
+  // Stake for the one re-buy of a verified winner (2026-12-21,
+  // Matt's word: $15 — one notch above the standard buy, because a
+  // re-buy is the best-filtered entry in the book: proven winner,
+  // verified exit, screened twice. First buys keep newListingBuyUsd.)
+  newListingRebuyBuyUsd: number
   // Paper / Live Test mode (2026-12-19, Matt's word): "paper" is the
   // book exactly as it has always run. "live" asks the runner's live
   // test lane to mirror paper trades with real SOL swaps — but the

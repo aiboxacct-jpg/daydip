@@ -297,7 +297,6 @@ export function autoBuyNewListings(
     // waits for a sell, instead of draining to zero under the floor.
     // A reserve of 0 reduces this to the old "can fund a full buy"
     // check (cash - buy < 0).
-    if (next.cash - next.settings.newListingBuyUsd < (next.settings.newListingMinCashReserveUsd ?? 0)) break
     if (confirmedIds && !confirmedIds.has(coin.coinId)) continue
     // Chain gate (2026-12-17, Matt's word): the auto-buyer only buys
     // chains the real flip can trade — SOL only for now. A coin on any
@@ -307,7 +306,23 @@ export function autoBuyNewListings(
     const autoBuyChains = state.settings.newListingAutoBuyChains
     if (autoBuyChains && autoBuyChains.length > 0 && !autoBuyChains.includes(coin.coinId.split(":")[0])) continue
     if (seen.has(coin.coinId) && !rebuyEligible(next, coin.coinId, now)) continue
-    const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, next.settings.newListingBuyUsd, now, id, router)
+    // Stake for this candidate: the one re-buy of a verified winner
+    // stakes newListingRebuyBuyUsd (2026-12-21, Matt's word: $15 on
+    // the live book); a first buy stakes newListingBuyUsd.
+    const stake = seen.has(coin.coinId)
+      ? (next.settings.newListingRebuyBuyUsd ?? next.settings.newListingBuyUsd)
+      : next.settings.newListingBuyUsd
+    // Cash reserve (2026-12-17, Matt's word): never let a buy take
+    // cash below the reserve — with the reserve at $20 the book stops
+    // buying at $30 cash (one $10 buy would land exactly on $20) and
+    // waits for a sell, instead of draining to zero under the floor.
+    // A reserve of 0 reduces this to the old "can fund a full buy"
+    // check (cash - buy < 0). Checked per candidate with that
+    // candidate's stake, and as a skip rather than a break, so an
+    // unaffordable $15 re-buy never blocks an affordable $10 first
+    // buy later in the same list.
+    if (next.cash - stake < (next.settings.newListingMinCashReserveUsd ?? 0)) continue
+    const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, stake, now, id, router)
     if (!result.bought) {
       if (result.message.startsWith("No cash")) break
       continue

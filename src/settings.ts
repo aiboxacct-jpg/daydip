@@ -79,6 +79,11 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 1 || n > 100_000) return { error: "Paper buy size must be between $1 and $100,000." }
     next.newListingBuyUsd = Math.round(n * 100) / 100
   }
+  if ("newListingRebuyBuyUsd" in body) {
+    const n = decimal(body.newListingRebuyBuyUsd)
+    if (n == null || n < 1 || n > 100_000) return { error: "Re-buy size must be between $1 and $100,000." }
+    next.newListingRebuyBuyUsd = Math.round(n * 100) / 100
+  }
   if ("newListingMinLiquidityUsd" in body) {
     const n = decimal(body.newListingMinLiquidityUsd)
     if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Minimum liquidity must be zero or a positive amount." }
