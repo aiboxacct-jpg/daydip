@@ -584,11 +584,17 @@ function renderScorecard(state) {
     const clean = summarizeTrades(split.official)
     const excluded = [
       audit.flagged.length ? "suspect prints" : null,
-      unverified.length ? "no-exit trades" : null,
       split.pending.length ? "trades still being checked" : null,
       split.unmeasured.length ? "unmeasured off-Solana trades" : null,
     ].filter(Boolean).join(", ")
     summary.textContent += ` — Official record (${excluded} excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
+    if (unverified.length) {
+      // Stuck-loss accounting (2026-12-20, Matt's word): no-exit
+      // trades are IN the official record above, each counted at
+      // its full stake — a real flip loses the whole buy-in.
+      const stuck = unverified.reduce((sum, trade) => sum + trade.costUsd, 0)
+      summary.textContent += ` · including ${unverified.length} no-exit trade${unverified.length === 1 ? "" : "s"} counted at full stake (${signedMoney(-stuck)})`
+    }
   }
   let unmeasuredEl = $("score-unmeasured")
   if (!unmeasuredEl) {
@@ -654,7 +660,7 @@ function renderScorecard(state) {
     notes.push(`${audit.flagged.length} card${audit.flagged.length === 1 ? "" : "s"} flagged SUSPECT PRINT (beyond +500% / −99%) — a feed print, not a market move. Flagged trades stay visible but are excluded from the official record in the summary above.`)
   }
   if (unverified.length) {
-    notes.push(`${unverified.length} card${unverified.length === 1 ? "" : "s"} flagged NO EXIT — the trade's own Jupiter quotes show it couldn't have happened in a live flip (no route in or out, or a real sell returns under 10¢ on the dollar). Flagged trades stay visible but are excluded from the official record in the summary above.`)
+    notes.push(`${unverified.length} card${unverified.length === 1 ? "" : "s"} flagged NO EXIT — the trade's own Jupiter quotes show it couldn't have happened in a live flip (no route in or out, or a real sell returns under 10¢ on the dollar). Flagged trades stay visible and count in the official record at full stake — the whole buy-in is lost, because there was no real buyer at the exit.`)
   }
   if (trades.length > shown.length) {
     notes.push(`Showing the latest ${shown.length} of ${trades.length} closed trades — the full ledger is in Closed trades below.`)
@@ -757,14 +763,16 @@ function drawChart(state) {
 // Daily record section (Matt's word 2026-12-20: "make a tab that
 // records each days data like P/L ... by dates"). One row per Pacific
 // day from the official equity curve + the day's official closes —
-// suspects, NO EXIT trades, and still-being-checked trades are left
-// out of the counts and realized figures, matching the Scorecard.
+// suspects and still-being-checked trades are left out of the counts
+// and realized figures; NO EXIT trades are IN, counted at full stake
+// (−costUsd, −100%) per stuck-loss accounting (2026-12-20), matching
+// the Scorecard and the headline.
 function renderDaily(state) {
   const body = $("daily-body")
   if (!body) return
-  const official = (state.trades || []).filter(
-    (trade) => !isSuspectPrint(trade) && trade.flipReal !== false && !trade.verifyPending,
-  )
+  const official = (state.trades || [])
+    .filter((trade) => !isSuspectPrint(trade) && !trade.verifyPending)
+    .map((trade) => (trade.flipReal === false ? { ...trade, pnlUsd: -trade.costUsd, pnlPct: -100 } : trade))
   const rows = dailyLedger(state.equityCurve || [], official, new Date())
   body.replaceChildren()
   if (!rows.length) {
@@ -863,18 +871,22 @@ function render(state) {
   const heldOut = state.markSuspectExcludedUsd || 0
   const u = state.unroutableUsd || 0
   const uCount = state.unroutableCount || 0
+  const uLoss = state.unroutableLossUsd || 0
   const p = state.pendingVerifyUsd || 0
   const pCount = state.pendingVerifyCount || 0
   if (q || heldOut || uCount || pCount) {
     rawLine.hidden = false
+    // Raw reconstruction: the headline subtracts the failed trades'
+    // paper P&L (u) AND their full stakes (uLoss), plus pending (p),
+    // so the "booked" figures add all of it back.
     const parts = [
-      `Including everything the paper book booked: cash ${money(state.cash + q + u + p)} · equity ${money(state.equity + q + heldOut + u + p)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u + p)}`,
+      `Including everything the paper book booked: cash ${money(state.cash + q + u + uLoss + p)} · equity ${money(state.equity + q + heldOut + u + uLoss + p)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u + uLoss + p)}`,
     ]
     if (q) {
       parts.push(`${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}`)
     }
     if (uCount) {
-      parts.push(`${signedMoney(u)} held out from ${uCount} no-exit trade${uCount === 1 ? "" : "s"} — no real buyer at the exit quote`)
+      parts.push(`${uCount} no-exit trade${uCount === 1 ? "" : "s"} counted as full-stake losses (${signedMoney(-uLoss)}; paper had booked ${signedMoney(u)}) — no real buyer at the exit quote`)
     }
     if (heldOut) {
       parts.push(`${signedMoney(heldOut)} of suspect open marks held out of equity on ${state.markSuspectCount} position${state.markSuspectCount === 1 ? "" : "s"} — valued at the last trusted mark instead`)

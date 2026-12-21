@@ -194,8 +194,10 @@ describe("record split — measured Solana vs unmeasured off-Solana", () => {
 
   it("partitions the buckets with the right counts and sums", () => {
     const split = splitRecord(all)
-    assert.equal(split.official.length, 2)
-    assert.equal(summarizeTrades(split.official).totalPnlUsd, 1.7)
+    // Stuck-loss accounting (2026-12-20): the NO EXIT trade is IN the
+    // official record at −costUsd, so official is 3 trades / −$8.30.
+    assert.equal(split.official.length, 3)
+    assert.equal(summarizeTrades(split.official).totalPnlUsd, -8.3)
     assert.equal(split.noExit.length, 1)
     assert.equal(split.noExit[0].symbol, "CCC")
     assert.equal(summarizeTrades(split.noExit).totalPnlUsd, 0.8)
@@ -207,17 +209,40 @@ describe("record split — measured Solana vs unmeasured off-Solana", () => {
     assert.deepEqual(split.unmeasuredChains, ["BSC", "ETH"])
   })
 
-  it("reconciles: the four buckets cover every trade exactly once", () => {
+  it("counts a failed trade at −costUsd in the official bucket", () => {
+    // Stuck-loss accounting (2026-12-20, Matt's word): CCC papered
+    // +$0.80 but its exit had no route — in a real flip the whole
+    // $10 stake is lost, so official tallies it at −$10 / −100%.
     const split = splitRecord(all)
-    const buckets = [split.official, split.noExit, split.suspects, split.unmeasured]
+    const counted = split.official.find((t) => t.symbol === "CCC")
+    assert.ok(counted)
+    assert.equal(counted.pnlUsd, -10)
+    assert.equal(counted.pnlPct, -100)
+    assert.equal(counted.flipReal, false)
+    const summary = summarizeTrades(split.official)
+    assert.equal(summary.wins, 2)
+    assert.equal(summary.losses, 1)
+    // The noExit bucket keeps the same trade at its raw paper figures.
+    assert.equal(split.noExit[0].pnlUsd, 0.8)
+  })
+
+  it("reconciles: the partition buckets cover every trade exactly once", () => {
+    const split = splitRecord(all)
+    // noExit is a subset view of official (same trades, raw figures),
+    // not a partition bucket of its own.
+    assert.ok(split.noExit.every((t) => split.official.some((o) => o.coinId === t.coinId)))
+    const buckets = [split.official, split.suspects, split.unmeasured]
     assert.equal(buckets.reduce((n, bucket) => n + bucket.length, 0), all.length)
+    // P&L reconciles up to the stuck-loss adjustment: the failed
+    // trade's paper P&L (+0.8) plus its full stake (10) come out.
     const bucketPnl = buckets.reduce((sum, bucket) => sum + summarizeTrades(bucket).totalPnlUsd, 0)
-    assert.equal(Math.round(bucketPnl * 100) / 100, Math.round(summarizeTrades(all).totalPnlUsd * 100) / 100)
-    // No trade object appears in two buckets.
-    const seen = new Set<unknown>()
+    const pooled = summarizeTrades(all).totalPnlUsd
+    assert.equal(Math.round(bucketPnl * 100) / 100, Math.round((pooled - 10.8) * 100) / 100)
+    // No trade appears in two partition buckets.
+    const seen = new Set<string>()
     for (const bucket of buckets) for (const t of bucket) {
-      assert.equal(seen.has(t), false)
-      seen.add(t)
+      assert.equal(seen.has(t.coinId), false)
+      seen.add(t.coinId)
     }
   })
 
@@ -240,7 +265,7 @@ describe("record split — measured Solana vs unmeasured off-Solana", () => {
     const split = splitRecord([solTp, solRide, solNoExit, solSuspect])
     assert.equal(split.unmeasured.length, 0)
     assert.deepEqual(split.unmeasuredChains, [])
-    assert.equal(split.official.length, 2)
+    assert.equal(split.official.length, 3)
     assert.equal(split.noExit.length, 1)
     assert.equal(split.suspects.length, 1)
   })
@@ -255,14 +280,14 @@ describe("record split — measured Solana vs unmeasured off-Solana", () => {
     assert.equal(split.pending.length, 1)
     assert.equal(split.pending[0].symbol, "EEE")
     assert.equal(summarizeTrades(split.pending).totalPnlUsd, 0.8)
-    assert.equal(split.official.length, 2)
-    assert.equal(summarizeTrades(split.official).totalPnlUsd, 1.7)
-    const buckets = [split.official, split.noExit, split.pending, split.suspects, split.unmeasured]
+    assert.equal(split.official.length, 3)
+    assert.equal(summarizeTrades(split.official).totalPnlUsd, -8.3)
+    const buckets = [split.official, split.pending, split.suspects, split.unmeasured]
     assert.equal(buckets.reduce((n, bucket) => n + bucket.length, 0), all.length + 1)
-    const seen = new Set<unknown>()
+    const seen = new Set<string>()
     for (const bucket of buckets) for (const t of bucket) {
-      assert.equal(seen.has(t), false)
-      seen.add(t)
+      assert.equal(seen.has(t.coinId), false)
+      seen.add(t.coinId)
     }
   })
 })

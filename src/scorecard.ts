@@ -120,9 +120,12 @@ export function chainLabel(network: string): string {
 const UNMEASURED_CHAIN_ORDER = ["bsc", "eth", "base", "robinhood"]
 
 export interface RecordSplit {
-  /** Solana trades that count in the official record (not suspect, exit not failed, verification landed). */
+  /** Solana trades that count in the official record (not suspect, verification landed).
+   * NO EXIT trades are IN here since 2026-12-20 (stuck-loss accounting, Matt's word),
+   * tallied at pnlUsd = −costUsd / pnlPct = −100 — a real flip loses the whole stake. */
   official: ViewClosedTrade[]
-  /** Solana NO EXIT trades — held out of the official record by exit verification. */
+  /** Solana NO EXIT trades at their raw paper figures — a subset of `official`
+   * (which carries them at −costUsd), kept for the explanatory lines. */
   noExit: ViewClosedTrade[]
   /** Solana trades whose exit check has not landed yet (banked realized, 2026-12-19) —
    * held out of the official record until the runner's quote resolves them. */
@@ -142,11 +145,17 @@ export interface RecordSplit {
  * never blend into the verified record. Suspect prints are quarantined
  * first, on any chain — the same bucket the headline quarantine uses —
  * then the rest splits by network: Solana trades divide into the
- * official record, the NO EXIT holdout, and the pending-verification
- * holdout (banked realized, 2026-12-19 — a trade whose exit check has
- * not landed yet is out of the official tallies until it resolves),
- * and every other chain lands in unmeasured. The buckets are disjoint
- * and cover every closed trade.
+ * official record and the pending-verification holdout (banked
+ * realized, 2026-12-19 — a trade whose exit check has not landed yet
+ * is out of the official tallies until it resolves), and every other
+ * chain lands in unmeasured. The partition buckets (official, pending,
+ * suspects, unmeasured) are disjoint and cover every closed trade.
+ *
+ * Stuck-loss accounting (2026-12-20, Matt's word): a NO EXIT trade is
+ * no longer held out of the official record at $0 — in a real flip it
+ * loses the whole stake, so `official` carries it as a copy tallied
+ * at pnlUsd = −costUsd and pnlPct = −100 (a loss). `noExit` keeps the
+ * same trades at their raw paper figures for the explanatory lines.
  */
 export function splitRecord(trades: readonly ViewClosedTrade[]): RecordSplit {
   const suspects = trades.filter(isSuspectPrint)
@@ -158,7 +167,9 @@ export function splitRecord(trades: readonly ViewClosedTrade[]): RecordSplit {
     ...[...present].filter((network) => !UNMEASURED_CHAIN_ORDER.includes(network)),
   ]
   return {
-    official: solana.filter((trade) => trade.flipReal !== false && trade.verifyPending !== true),
+    official: solana
+      .filter((trade) => trade.verifyPending !== true)
+      .map((trade) => (trade.flipReal === false ? { ...trade, pnlUsd: -trade.costUsd, pnlPct: -100 } : trade)),
     noExit: solana.filter((trade) => trade.flipReal === false),
     pending: solana.filter((trade) => trade.flipReal !== false && trade.verifyPending === true),
     suspects,
@@ -182,9 +193,14 @@ export interface RideLaneSummary {
 export const FLAT_TAKE_PROFIT_FRACTION = 0.08
 
 /** Ride-lane totals: did letting winners run beat the flat +8% line?
- * Official record only: suspect prints are quarantined out, same as the headline numbers. */
+ * Official record only: suspect prints are quarantined out, same as the headline numbers.
+ * Exit-failed riders (flipReal === false on view trades) stay out too — the lane
+ * is computed over unfailed trades exactly as before stuck-loss accounting
+ * (2026-12-20); their −costUsd counts in the headline, never in this line. */
 export function rideLaneSummary(trades: readonly ClosedTrade[]): RideLaneSummary {
-  const riders = trades.filter((trade) => trade.ride === true && !isSuspectPrint(trade))
+  const riders = trades.filter(
+    (trade) => trade.ride === true && !isSuspectPrint(trade) && (trade as ViewClosedTrade).flipReal !== false,
+  )
   let bestPeakPct: number | null = null
   for (const trade of riders) {
     const peak = trade.peakPct ?? 0
