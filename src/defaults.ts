@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingFreshMaxAgeHours: 2,
   newListingFreshMinLiquidityUsd: 5_000,
   newListingFreshMinAgeMinutes: 0,
+  newListingMinAgeMinutes: 0,
   newListingAutoBuyChains: ["solana"],
   newListingMinCashReserveUsd: 20,
   newListingRebuyVerifiedWinners: false,

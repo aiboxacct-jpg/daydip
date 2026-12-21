@@ -459,3 +459,49 @@ describe("holdings-floor refill (2026-12-16, Matt's word)", () => {
     assert.equal(above.state.positions.length, 11)
   })
 })
+
+describe("standard-lane minimum age (2026-12-21)", () => {
+  const now = new Date("2026-12-14T12:00:00Z")
+  const stdFilters = {
+    minLiquidityUsd: 50_000,
+    minVolume24hUsd: 10_000,
+    maxAgeDays: 7,
+    freshCatch: false,
+  }
+  const stdCoin = (listedAt: string) => ({
+    id: "solana:STDAGE",
+    symbol: "STDAGE",
+    name: "Std Age",
+    chain: "solana",
+    chainLabel: "Solana",
+    exchange: "Raydium",
+    listedAt,
+    price: 1,
+    change24hPct: 0,
+    liquidityUsd: 60_000,
+    volume24hUsd: 20_000,
+    url: "",
+  })
+
+  it("a standard coin younger than the floor is not eligible yet (the RAILGHO shape)", () => {
+    const kept = filterListings([stdCoin("2026-12-14T11:57:00Z")], { ...stdFilters, minAgeMinutes: 30 }, now) // 3 min old
+    assert.deepEqual(kept, [])
+  })
+
+  it("a standard coin at exactly the floor is eligible", () => {
+    const kept = filterListings([stdCoin("2026-12-14T11:30:00Z")], { ...stdFilters, minAgeMinutes: 30 }, now) // 30 min old
+    assert.deepEqual(kept.map((row) => row.symbol), ["STDAGE"])
+  })
+
+  it("a floor of 0 leaves the standard lane exactly as it was", () => {
+    const kept = filterListings([stdCoin("2026-12-14T11:59:00Z")], { ...stdFilters, minAgeMinutes: 0 }, now) // 1 min old
+    assert.deepEqual(kept.map((row) => row.symbol), ["STDAGE"])
+    const keptDefault = filterListings([stdCoin("2026-12-14T11:59:00Z")], stdFilters, now)
+    assert.deepEqual(keptDefault.map((row) => row.symbol), ["STDAGE"])
+  })
+
+  it("a future listedAt is not eligible while a floor is set", () => {
+    const kept = filterListings([stdCoin("2026-12-14T12:05:00Z")], { ...stdFilters, minAgeMinutes: 30 }, now)
+    assert.deepEqual(kept, [])
+  })
+})

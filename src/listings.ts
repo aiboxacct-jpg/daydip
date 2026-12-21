@@ -23,6 +23,8 @@ export interface ListingFilters {
   freshMinLiquidityUsd?: number
   /** Survivor rule: fresh-lane listings must be at least this many minutes old. 0/absent = no minimum. */
   freshMinAgeMinutes?: number
+  /** Standard-lane survivor floor: standard listings must be at least this many minutes old. 0/absent = no minimum. */
+  minAgeMinutes?: number
 }
 
 const CHAIN_NAMES: Record<string, string> = {
@@ -97,8 +99,14 @@ export function filterListings(listings: NewListing[], filters: ListingFilters, 
     const listed = Date.parse(listing.listedAt)
     if (!Number.isFinite(listed)) return false
     const age = now.getTime() - listed
+    // Standard-lane survivor floor (2026-12-21, Matt's word): with a
+    // minimum age set, a standard listing younger than the minimum —
+    // including a listedAt still in the future — is not eligible yet.
+    // A minimum of 0 keeps the lane exactly as it was.
+    const minAgeMs = (filters.minAgeMinutes ?? 0) * 60 * 1000
     const standard = listing.liquidityUsd >= filters.minLiquidityUsd
       && listing.volume24hUsd >= filters.minVolume24hUsd
+      && (minAgeMs <= 0 || age >= minAgeMs)
       && (age < 0 || age <= maxAgeMs)
     return standard || passesFreshLane(listing, filters, now)
   })

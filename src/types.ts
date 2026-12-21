@@ -29,6 +29,8 @@ export interface Settings {
   // and liquid past the minimum has survived the kill window. 0 (the
   // code default) turns the minimum off; the live book runs 30.
   newListingFreshMinAgeMinutes: number
+  /** Standard-lane survivor floor (2026-12-21, Matt's word after CHCAM + RAILGHO): standard-lane listings must be at least this many minutes old. 0 = no minimum. */
+  newListingMinAgeMinutes: number
   // Chains the auto-buyer may buy on (2026-12-17, Matt's word): SOL
   // only — the book auto-buys only chains the real-money flip can
   // actually trade, starting with Solana. Other chains stay on the
