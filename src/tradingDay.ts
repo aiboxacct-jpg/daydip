@@ -177,6 +177,15 @@ export interface DailyLedgerRow {
   dateLabel: string
   /** 1-based day number counting from the era's first day. */
   eraDay: number
+  /**
+   * The period the row covers, in Pacific clock times (Matt's word
+   * 2026-12-21: "make sure the daily record records the time period"):
+   * the era's first day starts at the book's first curve point (a
+   * mid-day reset is a partial day), a full day reads
+   * "12:00 AM – 11:59 PM PT", and today reads "… · in progress" with
+   * the current time as its end.
+   */
+  periodLabel: string
   /** Official equity change across the day (curve-based). */
   dayPnl: number
   /** Official equity at the day's last curve point (carried forward on point-less days). */
@@ -227,10 +236,25 @@ export function dailyLedger(curve: EquityCurvePoint[], trades: LedgerTradeInput[
     const key = dayKey(cursor.year, cursor.month, cursor.day)
     const endEquity = lastEquityByDay.has(key) ? (lastEquityByDay.get(key) as number) : prevEquity
     const weekday = WEEKDAY_SHORT[new Date(Date.UTC(cursor.year, cursor.month - 1, cursor.day)).getUTCDay()]
+    // Period label: the Pacific day runs midnight to midnight; the
+    // era's first day is partial when the book started mid-day (its
+    // first curve point is the period start), and today is still
+    // open, ending at the current time.
+    const clock = (d: Date) => pacificText(d, { hour: "numeric", minute: "2-digit", hourCycle: "h12" })
+    const dayStart = pacificCivilToUtc(cursor.year, cursor.month, cursor.day, 0, 0)
+    const firstPointMs = Date.parse(curve[0].t)
+    const periodStart = eraDay === 1 && firstPointMs > dayStart.getTime() ? new Date(firstPointMs) : dayStart
+    const isToday = cursor.year === todayParts.year && cursor.month === todayParts.month && cursor.day === todayParts.day
+    const nextDate = shiftDate(cursor.year, cursor.month, cursor.day, 1)
+    const periodEnd = isToday
+      ? now
+      : new Date(pacificCivilToUtc(nextDate.year, nextDate.month, nextDate.day, 0, 0).getTime() - 60_000)
+    const periodLabel = `${clock(periodStart)} – ${clock(periodEnd)} PT${isToday ? " · in progress" : ""}`
     const row: DailyLedgerRow = {
       dateKey: key,
       dateLabel: `${weekday}, ${MONTH_SHORT[cursor.month - 1]} ${cursor.day}`,
       eraDay,
+      periodLabel,
       dayPnl: endEquity - prevEquity,
       endEquity,
       closed: 0,

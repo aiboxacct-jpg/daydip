@@ -114,6 +114,24 @@ describe("dailyLedger", () => {
     assert.equal(rows[0].riderPnl, 12.29)
   })
 
+  it("records the time period each day covers", () => {
+    const rows = dailyLedger(curve, [], ledgerNow)
+    // Era's first day is partial: the book started at 12:00 PM PT.
+    assert.equal(rows[1].periodLabel, "12:00 PM – 11:59 PM PT")
+    // Today is still open: midnight to the current time (9:00 AM PT).
+    assert.equal(rows[0].periodLabel, "12:00 AM – 9:00 AM PT · in progress")
+  })
+
+  it("gives a point-less middle day the full midnight-to-midnight period", () => {
+    const sparse = [
+      { t: "2026-12-18T20:00:00Z", equity: 100 }, // Dec 18, 12:00 PM PT
+      { t: "2026-12-20T09:00:00Z", equity: 110 }, // Dec 20, 1:00 AM PT — nothing on Dec 19
+    ]
+    const rows = dailyLedger(sparse, [], ledgerNow)
+    assert.equal(rows[1].dateKey, "2026-12-19")
+    assert.equal(rows[1].periodLabel, "12:00 AM – 11:59 PM PT")
+  })
+
   it("carries equity forward across a point-less day at $0 P&L", () => {
     const sparse = [
       { t: "2026-12-18T20:00:00Z", equity: 100 }, // Dec 18, 12:00 PM PT

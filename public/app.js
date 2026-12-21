@@ -799,6 +799,7 @@ function renderDaily(state) {
     const meta = document.createElement("p")
     meta.className = "daily-meta"
     const bits = [
+      row.periodLabel,
       `End equity ${money(row.endEquity)}`,
       `${row.closed} closed · ${row.wins}W–${row.losses}L`,
       `realized ${signedMoney(row.realizedPnl)}`,
