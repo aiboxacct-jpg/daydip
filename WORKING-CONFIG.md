@@ -1040,3 +1040,10 @@ Matt, with the book flat: "can we get an area so I know how many are being presc
 - Data: the runner's public GET /watchlist (items carry ageMinutes) and GET /screen (last-hour verdicts counted client-side by `at`). Floor age read from the book's own settings. Hidden when the fresh lane is off or a fetch fails — best-effort, never blocks the book render.
 - No runner or engine changes. Repo tests 182/182.
 - Live at ship: watchlist count was 118 and climbing under the $2K intake.
+
+## Pipeline "alive" count (2026-12-21, Matt's word ~1:39 PM PT)
+
+The Pipeline strip's first version counted "matured" (past the 30-min floor, in the window) — a same-hour live check showed that overstates pending badly: of 42 matured, only 5 still held $5K+, and none was buyable (OOZE on Ink, DECLAUDE just bought, three Base coins refused every tick for no Paraswap route; the real CHEESE's liquidity had hit $0, so its re-buy will not fire). Matt approved adding an alive count.
+
+- **Runner:** watchlist entries now carry `lastLiquidityUsd` + `lastCheckedAt`, stamped in applyWatchlist's merge step from the DexScreener re-check the tick already fetches (0 when the batch answered but has no pair for the token; stamps untouched when a whole batch comes back empty, i.e. the lookup itself failed). Exposed via GET /watchlist (entries are spread into items). test-watchlist asserts the stamps (YOUNG 7000 / THIN 3000). All 11 harnesses green.
+- **Site:** the strip now reads "… · M matured · A alive at $5,000+" where alive = matured AND lastLiquidityUsd ≥ the fresh buy floor AND not already bought (open or closed in the book) AND not refused by the entry screen in the last hour — all computed client-side from /watchlist + /book + /screen, which the strip already fetches.

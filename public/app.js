@@ -75,17 +75,35 @@ function renderPipeline() {
     return
   }
   const floorAge = Number(settings.newListingFreshMinAgeMinutes) || 30
+  const buyFloor = Number(settings.newListingFreshMinLiquidityUsd) || 5000
   const watching = wl.items.length
   const aging = wl.items.filter((i) => (i.ageMinutes ?? 0) < floorAge).length
   const matured = watching - aging
-  let text = `Pipeline: watching ${watching} young listing${watching === 1 ? "" : "s"} \u00b7 ${aging} still aging to the ${floorAge}-min floor \u00b7 ${matured} matured and in the re-check pool`
+  // Alive (2026-12-21, Matt's word): matured alone overstates pending
+  // \u2014 most matured pools drain under the buy floor within the
+  // hour. Alive = matured AND still at/above the buy floor at the
+  // runner's latest re-check AND not already bought AND not refused
+  // by the entry screen in the last hour.
   const sc = pipelineData.screen
-  if (sc && Array.isArray(sc.items)) {
-    const hourAgo = Date.now() - 3_600_000
-    const recent = sc.items.filter((i) => Date.parse(i.at) >= hourAgo)
+  const hourAgo = Date.now() - 3_600_000
+  const recent = sc && Array.isArray(sc.items) ? sc.items.filter((i) => Date.parse(i.at) >= hourAgo) : []
+  const refusedIds = new Set(recent.filter((i) => i.verdict === "refuse").map((i) => i.coinId))
+  const seenIds = new Set(
+    [...((lastState && lastState.positions) || []), ...((lastState && lastState.trades) || [])].map((x) => x.coinId),
+  )
+  const alive = wl.items.filter(
+    (i) =>
+      (i.ageMinutes ?? 0) >= floorAge &&
+      typeof i.lastLiquidityUsd === "number" &&
+      i.lastLiquidityUsd >= buyFloor &&
+      !seenIds.has(i.id) &&
+      !refusedIds.has(i.id),
+  ).length
+  let text = `Pipeline: watching ${watching} young listing${watching === 1 ? "" : "s"} \u00b7 ${aging} still aging to the ${floorAge}-min floor \u00b7 ${matured} matured \u00b7 ${alive} alive at $${buyFloor.toLocaleString("en-US")}+`
+  if (recent.length) {
     const refused = recent.filter((i) => i.verdict === "refuse").length
     const deferred = recent.filter((i) => i.verdict === "defer").length
-    if (recent.length) text += ` \u00b7 screen last hour: ${refused} refused \u00b7 ${deferred} deferred`
+    text += ` \u00b7 screen last hour: ${refused} refused \u00b7 ${deferred} deferred`
   }
   el.textContent = text
   el.hidden = false
