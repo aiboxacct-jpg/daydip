@@ -452,6 +452,13 @@ h2 { font-size: 28px; line-height: 1; }
 }
 input[type="number"].sweep-amount-input { width: 110px; height: 40px; }
 input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral); outline-offset: 1px; }
+/* Sweep button goes green whenever there is an amount to sweep
+   (Matt's word 2026-12-21) — the button is only enabled then, so
+   :not(:disabled) is exactly "sweepable > 0". Never red. */
+#paper-usdc-sweep:not(:disabled) {
+  background: linear-gradient(180deg, #22c55e, #16a34a);
+  color: #fff;
+}
 .sweep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
 .text-link {
   background: none;

@@ -860,7 +860,20 @@ function render(state) {
   // position closed at its current mark. Uses the official state
   // figures, like the rest of this line (the tile above it is the
   // sim-adjusted one in paper mode).
-  $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)} · Potential total ${signedMoney(state.realizedPnl + state.unrealizedPnl)}`
+  // Realized highlighted green/red by sign (Matt's word 2026-12-21):
+  // only the realized amount takes the tone color; the rest of the
+  // split line stays muted.
+  const splitEl = $("pnl-split")
+  splitEl.textContent = ""
+  const realizedSpan = document.createElement("span")
+  realizedSpan.className = tone(state.realizedPnl)
+  realizedSpan.style.fontWeight = "600"
+  realizedSpan.textContent = signedMoney(state.realizedPnl)
+  splitEl.append(
+    "Realized ",
+    realizedSpan,
+    ` · open ${signedMoney(state.unrealizedPnl)} · Potential total ${signedMoney(state.realizedPnl + state.unrealizedPnl)}`,
+  )
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
   ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
