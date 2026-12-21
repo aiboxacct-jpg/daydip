@@ -169,7 +169,7 @@ describe("scorecard summary", () => {
   })
 })
 
-describe("record split — measured Solana vs unmeasured off-Solana", () => {
+describe("record split — measured chains vs unmeasured", () => {
   // Mixed-chain fixture (2026-12-19): the official record is Solana-only;
   // suspects quarantine on any chain; off-Solana closes are unmeasured.
   const solTp = trade({ coinId: "solana:AAA", symbol: "AAA", pnlUsd: 0.8, pnlPct: 8 })
@@ -289,6 +289,27 @@ describe("record split — measured Solana vs unmeasured off-Solana", () => {
       assert.equal(seen.has(t.coinId), false)
       seen.add(t.coinId)
     }
+  })
+
+  it("counts measured-era EVM trades in the official record, legacy EVM stays unmeasured", () => {
+    // EVM verification (2026-12-20): the runner measures the EVM
+    // chains through Paraswap for trades closing at/after
+    // 2026-12-21T02:01:00Z. A measured-era BSC NO EXIT trade joins
+    // the official record at −costUsd like a Solana one; the same
+    // trade closed before the era stays unmeasured.
+    const era = "2026-12-21T03:00:00.000Z"
+    const legacy = "2026-12-20T03:00:00.000Z"
+    const bscNoExitEra = { ...trade({ coinId: "bsc:0x444", symbol: "ERAFAIL", costUsd: 10, pnlUsd: 0.8, pnlPct: 8, closedAt: era }), flipReal: false }
+    const bscTpEra = trade({ coinId: "bsc:0x555", symbol: "ERAOK", costUsd: 10, pnlUsd: 0.8, pnlPct: 8, closedAt: era })
+    const bscLegacy = trade({ coinId: "bsc:0x666", symbol: "LEGACY", costUsd: 10, pnlUsd: 7.51, pnlPct: 75.1, closedAt: legacy })
+    const split = splitRecord([bscNoExitEra, bscTpEra, bscLegacy])
+    assert.equal(split.official.length, 2)
+    assert.equal(summarizeTrades(split.official).totalPnlUsd, -9.2) // −10 stuck stake + 0.8
+    assert.equal(split.noExit.length, 1)
+    assert.equal(split.noExit[0].symbol, "ERAFAIL")
+    assert.equal(split.unmeasured.length, 1)
+    assert.equal(split.unmeasured[0].symbol, "LEGACY")
+    assert.deepEqual(split.unmeasuredChains, ["BSC"])
   })
 })
 

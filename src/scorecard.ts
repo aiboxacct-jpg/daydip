@@ -119,20 +119,43 @@ export function chainLabel(network: string): string {
 /** Stable display order for the chains the unmeasured line can name. */
 const UNMEASURED_CHAIN_ORDER = ["bsc", "eth", "base", "robinhood"]
 
+/** EVM chains the runner measures through Paraswap (2026-12-20). */
+const MEASURED_EVM_NETWORKS = ["bsc", "eth", "base", "robinhood"]
+
+/**
+ * When EVM measurement started — the moment the Paraswap layer
+ * deployed (2026-12-20 ~6:01 PM PT). EVM trades that closed before
+ * it were never quoted, so they stay UNMEASURED forever; trades
+ * closing at or after it carry the runner's verdicts. Must match
+ * EVM_MEASURED_SINCE_MS in the runner's worker.ts.
+ */
+export const EVM_MEASURED_SINCE_MS = Date.parse("2026-12-21T02:01:00.000Z")
+
+/** Whether the runner measures this trade: Solana always; a measured
+ * EVM chain only for trades that closed in the measurement era. */
+export function isMeasuredTrade(trade: ClosedTrade): boolean {
+  const network = tradeNetwork(trade)
+  if (network === "solana") return true
+  if (!MEASURED_EVM_NETWORKS.includes(network)) return false
+  const closedMs = Date.parse(trade.closedAt)
+  return Number.isFinite(closedMs) && closedMs >= EVM_MEASURED_SINCE_MS
+}
+
 export interface RecordSplit {
-  /** Solana trades that count in the official record (not suspect, verification landed).
+  /** Measured-chain trades that count in the official record (not suspect, verification landed).
    * NO EXIT trades are IN here since 2026-12-20 (stuck-loss accounting, Matt's word),
    * tallied at pnlUsd = −costUsd / pnlPct = −100 — a real flip loses the whole stake. */
   official: ViewClosedTrade[]
-  /** Solana NO EXIT trades at their raw paper figures — a subset of `official`
+  /** Measured NO EXIT trades at their raw paper figures — a subset of `official`
    * (which carries them at −costUsd), kept for the explanatory lines. */
   noExit: ViewClosedTrade[]
-  /** Solana trades whose exit check has not landed yet (banked realized, 2026-12-19) —
+  /** Measured trades whose exit check has not landed yet (banked realized, 2026-12-19) —
    * held out of the official record until the runner's quote resolves them. */
   pending: ViewClosedTrade[]
   /** Suspect prints on any chain — quarantined out of every record line. */
   suspects: ViewClosedTrade[]
-  /** Non-Solana, non-suspect trades — real paper closes, but unscreened and unmeasured. */
+  /** Non-measured, non-suspect trades — real paper closes the runner cannot
+   * verify: unmeasured chains, plus EVM trades from before the measurement era. */
   unmeasured: ViewClosedTrade[]
   /** Display labels for the chains present in the unmeasured bucket, in stable order. */
   unmeasuredChains: string[]
@@ -140,16 +163,19 @@ export interface RecordSplit {
 
 /**
  * Partition the closed trades for the Scorecard's record lines
- * (2026-12-19, Matt's word): exit verification exists only on Solana
- * (Jupiter quotes), so off-Solana paper results are UNMEASURED and must
- * never blend into the verified record. Suspect prints are quarantined
- * first, on any chain — the same bucket the headline quarantine uses —
- * then the rest splits by network: Solana trades divide into the
- * official record and the pending-verification holdout (banked
- * realized, 2026-12-19 — a trade whose exit check has not landed yet
- * is out of the official tallies until it resolves), and every other
- * chain lands in unmeasured. The partition buckets (official, pending,
- * suspects, unmeasured) are disjoint and cover every closed trade.
+ * (2026-12-19, Matt's word; widened 2026-12-20): exit verification
+ * covers the MEASURED chains — Solana (Jupiter quotes) and, since the
+ * Paraswap layer landed, the EVM chains for trades closing in the
+ * measurement era (isMeasuredTrade). Everything else is UNMEASURED
+ * and must never blend into the verified record. Suspect prints are
+ * quarantined first, on any chain — the same bucket the headline
+ * quarantine uses — then the rest splits by measurement: measured
+ * trades divide into the official record and the pending-verification
+ * holdout (banked realized, 2026-12-19 — a trade whose exit check has
+ * not landed yet is out of the official tallies until it resolves),
+ * and unmeasured trades land in unmeasured. The partition buckets
+ * (official, pending, suspects, unmeasured) are disjoint and cover
+ * every closed trade.
  *
  * Stuck-loss accounting (2026-12-20, Matt's word): a NO EXIT trade is
  * no longer held out of the official record at $0 — in a real flip it
@@ -160,20 +186,20 @@ export interface RecordSplit {
 export function splitRecord(trades: readonly ViewClosedTrade[]): RecordSplit {
   const suspects = trades.filter(isSuspectPrint)
   const rest = trades.filter((trade) => !isSuspectPrint(trade))
-  const solana = rest.filter((trade) => tradeNetwork(trade) === "solana")
-  const present = new Set(rest.filter((trade) => tradeNetwork(trade) !== "solana").map(tradeNetwork))
+  const measured = rest.filter((trade) => isMeasuredTrade(trade))
+  const present = new Set(rest.filter((trade) => !isMeasuredTrade(trade)).map(tradeNetwork))
   const ordered = [
     ...UNMEASURED_CHAIN_ORDER.filter((network) => present.has(network)),
     ...[...present].filter((network) => !UNMEASURED_CHAIN_ORDER.includes(network)),
   ]
   return {
-    official: solana
+    official: measured
       .filter((trade) => trade.verifyPending !== true)
       .map((trade) => (trade.flipReal === false ? { ...trade, pnlUsd: -trade.costUsd, pnlPct: -100 } : trade)),
-    noExit: solana.filter((trade) => trade.flipReal === false),
-    pending: solana.filter((trade) => trade.flipReal !== false && trade.verifyPending === true),
+    noExit: measured.filter((trade) => trade.flipReal === false),
+    pending: measured.filter((trade) => trade.flipReal !== false && trade.verifyPending === true),
     suspects,
-    unmeasured: rest.filter((trade) => tradeNetwork(trade) !== "solana"),
+    unmeasured: rest.filter((trade) => !isMeasuredTrade(trade)),
     unmeasuredChains: ordered.map(chainLabel),
   }
 }

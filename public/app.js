@@ -575,9 +575,11 @@ function renderScorecard(state) {
   if (stats.worst && stats.worst !== stats.best) parts.push(`worst ${stats.worst.symbol} ${pct(stats.worst.pnlPct)}`)
   const audit = auditTrades(trades)
   summary.textContent = parts.join(" · ")
-  // Official record = Solana only (2026-12-19, Matt's word): the entry
-  // screen and exit verification are Solana-only, so off-Solana closes
-  // are unmeasured and split out below instead of blending in.
+  // Official record = measured chains (2026-12-19, Matt's word;
+  // widened 2026-12-20): the entry screen and exit verification cover
+  // Solana (Jupiter) and the EVM chains (Paraswap) for trades closing
+  // in the measurement era, so unmeasured closes — pre-era EVM trades
+  // and unmeasured chains — split out below instead of blending in.
   const split = splitRecord(trades)
   const unverified = split.noExit
   if (audit.flagged.length || unverified.length || split.pending.length || split.unmeasured.length) {
@@ -585,7 +587,7 @@ function renderScorecard(state) {
     const excluded = [
       audit.flagged.length ? "suspect prints" : null,
       split.pending.length ? "trades still being checked" : null,
-      split.unmeasured.length ? "unmeasured off-Solana trades" : null,
+      split.unmeasured.length ? "unmeasured trades" : null,
     ].filter(Boolean).join(", ")
     summary.textContent += ` — Official record (${excluded} excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
     if (unverified.length) {
@@ -606,7 +608,7 @@ function renderScorecard(state) {
   if (split.unmeasured.length) {
     const u = summarizeTrades(split.unmeasured)
     const uRide = rideLaneSummary(split.unmeasured)
-    let line = `UNMEASURED — ${split.unmeasuredChains.join("/")}: ${u.count} closed · ${signedMoney(u.totalPnlUsd)} · not in the official record (no exit verification off Solana yet)`
+    let line = `UNMEASURED — ${split.unmeasuredChains.join("/")}: ${u.count} closed · ${signedMoney(u.totalPnlUsd)} · not in the official record (closed before EVM verification started, or on an unmeasured chain)`
     if (uRide.count) line += ` · including ${uRide.count} rider${uRide.count === 1 ? "" : "s"} ${signedMoney(uRide.totalPnlUsd)}`
     unmeasuredEl.textContent = line
     unmeasuredEl.hidden = false
