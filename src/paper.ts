@@ -127,6 +127,41 @@ export interface ListingBuy {
   chain?: string
   exchange?: string
   source?: "manual" | "new-listing-auto"
+  /**
+   * Entry-stamp inputs (2026-12-20): the listing's market state at
+   * buy time, when the caller has it. buyNewListing copies what is
+   * usable onto the position as entryLiquidityUsd /
+   * entryVolume24hUsd / entryAgeMinutes. Callers without listing
+   * data leave them off and the position simply carries no stamp.
+   */
+  liquidityUsd?: number
+  volume24hUsd?: number
+  listedAt?: string
+}
+
+/**
+ * Build the entry stamp for a listing buy. Only values that are
+ * actually known are stamped — a missing or unusable field stays
+ * absent rather than becoming a fabricated number. Age is derived
+ * from the listing's listedAt against the buy time; a listedAt in
+ * the future (feed clock skew) yields no age stamp.
+ */
+function entryStamp(coin: ListingBuy, now: Date): Pick<Position, "entryLiquidityUsd" | "entryVolume24hUsd" | "entryAgeMinutes"> {
+  const stamp: Pick<Position, "entryLiquidityUsd" | "entryVolume24hUsd" | "entryAgeMinutes"> = {}
+  if (typeof coin.liquidityUsd === "number" && Number.isFinite(coin.liquidityUsd) && coin.liquidityUsd >= 0) {
+    stamp.entryLiquidityUsd = coin.liquidityUsd
+  }
+  if (typeof coin.volume24hUsd === "number" && Number.isFinite(coin.volume24hUsd) && coin.volume24hUsd >= 0) {
+    stamp.entryVolume24hUsd = coin.volume24hUsd
+  }
+  if (typeof coin.listedAt === "string" && coin.listedAt !== "") {
+    const listed = Date.parse(coin.listedAt)
+    if (Number.isFinite(listed)) {
+      const ageMinutes = (now.getTime() - listed) / 60_000
+      if (ageMinutes >= 0) stamp.entryAgeMinutes = Math.round(ageMinutes * 10) / 10
+    }
+  }
+  return stamp
 }
 
 export function buyNewListing(
@@ -175,6 +210,7 @@ export function buyNewListing(
     chain: coin.chain,
     exchange: coin.exchange,
     priceStale: false,
+    ...entryStamp(coin, now),
   }
   return {
     state: {
@@ -302,6 +338,11 @@ function closePosition(
           peakPct: Math.round((((position.peakPrice ?? position.entryPrice) / position.entryPrice) - 1) * 10000) / 100,
         }
       : {}),
+    // Entry stamps ride onto the closing trade so the floor-decision
+    // dataset survives the close (positions leave the book at sell).
+    ...(position.entryLiquidityUsd !== undefined ? { entryLiquidityUsd: position.entryLiquidityUsd } : {}),
+    ...(position.entryVolume24hUsd !== undefined ? { entryVolume24hUsd: position.entryVolume24hUsd } : {}),
+    ...(position.entryAgeMinutes !== undefined ? { entryAgeMinutes: position.entryAgeMinutes } : {}),
   }
   // Quarantine: a suspect print's P&L never lands in spendable cash. The
   // trade stays in the ledger (flagged on the Scorecard); only its money

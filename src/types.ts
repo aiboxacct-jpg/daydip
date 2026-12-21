@@ -107,6 +107,17 @@ export interface Position {
   rideStartedAt?: string
   /** Consecutive ticks at/past the rider exit line (spike guard: exits need 2). */
   rideTicks?: number
+  /**
+   * Entry stamps (2026-12-20, Matt's word): the listing's market state
+   * at buy time — liquidity, 24h volume, age — recorded so the record
+   * can later test whether thin/young pools die (NO EXIT) more often
+   * and set the fresh-catch floor from data. Measurement only: nothing
+   * reads these to trade. Absent when the buy path carried no listing
+   * data (e.g. daily picks) or on positions opened before the stamp.
+   */
+  entryLiquidityUsd?: number
+  entryVolume24hUsd?: number
+  entryAgeMinutes?: number
 }
 
 export type PositionSource = "daily" | "manual" | "new-listing-auto"
@@ -134,6 +145,10 @@ export interface ClosedTrade {
   ride?: boolean
   /** Ride lane: peak gain over entry, in percent, at the close. */
   peakPct?: number
+  /** Entry stamps, copied from the position at close (see Position). */
+  entryLiquidityUsd?: number
+  entryVolume24hUsd?: number
+  entryAgeMinutes?: number
 }
 
 export interface EquityPoint {
