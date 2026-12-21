@@ -1058,3 +1058,11 @@ Matt, after Declaude: "Watchdog covers riders too — sell the moment a rider's 
 - **Live verification at deploy (~3:29 PM PT):** health ok, lastError null, tick advancing; the only open position, **YOKAI (Solana) riding at +177.9%**, was quoted by the new pass and NOT sold — its real exit is healthy, which is the no-false-fire half of the proof. Watchdog log unchanged (4 historical fires).
 - **Limit (unchanged):** 1-minute cadence, 6 quotes/pass — a pool that cliff-dives from healthy to −100 inside one tick still beats it. What changed is that a *sagging* rider exit is now seen and sold, instead of never being looked at.
 - **Open question it creates:** whether watchdog-sold riders land verified (their sell quotes are in-band by construction, so they should) — first live fire will tell.
+
+## Reset — fresh $200 under the full guard set (2026-12-21, Matt's word ~3:38 PM PT)
+
+Matt, after the YOKAI verified sell turned the day green: "reset the #'s this looks better bank is $200 reset the rest."
+
+- **Era closed (Standard-floor $200 era, 2026-12-21 ~7:10 AM → ~3:38 PM PT):** FINAL realized **+$2.48**, equity $202.48, 28 closes, unroutable 3 / $30. Snapshot (book + fliptest + NOTE) in goal hidden_files `pre-reset-snapshot-2026-12-21-riderwatchdog/`. The book was FLAT at reset (0 open) — nothing wiped mid-hold.
+- **Reset executed ~3:38 PM PT:** cash $200, realized $0, settings carried exactly (both age floors 30, re-buys on at $15, five chains, $20 reserve, paper mode, startingBalance 200); paper sim $0; **flip-test NOT reset** (188 closed, 59W–129L, −$534.09, 100 stuck at snapshot); live lane still disarmed. First post-reset tick refilled immediately (6 open, equity $200 within ~1 min).
+- **What this era measures:** the fully-guarded system end to end — 30-min floors on both lanes, buy-gap refusal, entry screen, exit watchdog covering riders, banked-realized accounting — with no inherited numbers.
