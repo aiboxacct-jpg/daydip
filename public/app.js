@@ -40,7 +40,7 @@ function applyBookPayload(payload) {
     const sim = payload.paperSim
     const totalSwept = Number.isFinite(sim.totalSwept) && sim.totalSwept > 0 ? sim.totalSwept : 0
     const last = sim.last && Number.isFinite(sim.last.amountUsd) && typeof sim.last.at === "string"
-      ? { amountUsd: sim.last.amountUsd, at: sim.last.at }
+      ? { amountUsd: sim.last.amountUsd, at: sim.last.at, ...(sim.last.auto === true ? { auto: true } : {}) }
       : null
     paperUsdc = { totalSwept, last }
   }
@@ -1110,7 +1110,9 @@ function renderPaperUsdc(view) {
   const note = $("paper-usdc-note")
   if (note) {
     note.textContent = paperUsdc.last
-      ? `Swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+      ? paperUsdc.last.auto
+        ? `Auto-swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} (take profit) — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+        : `Swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
       : "Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it."
   }
   const reset = $("paper-usdc-reset")

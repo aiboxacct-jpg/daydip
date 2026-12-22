@@ -121,6 +121,13 @@ discipline as Kalshi.
   suite: refill fires with the old pacing window exhausted, stops at
   the target, stops when cash can't fund a full buy, stops with no
   eligible candidates, no buys at/above the floor).
+  **Cap raised + target 25 (2026-12-21, Matt's word: "Raise holdings
+  to 25 and scale re-buys to $3"):** the settings validation cap on
+  `newListingHoldingsTarget` is now **1–50** (was 1–20; the "Number of
+  picks" cap stays 20), and the live book's target is set to **25** —
+  with $2 first buys that's $50 max deployed across 25 slots, paired
+  with the re-buy rescale to $3 the same evening. Shipped as push108
+  (src/settings.ts) + runner redeploy; verified live on /book.
 - **Filter controls removed from the page (2026-12-16, Matt's word:
   "remove the filter area we don't need that"):** the New listings
   card no longer shows the filter/settings fields (liquidity, volume,
@@ -485,7 +492,7 @@ now instead of guessed at flip time.
   fallback, crash-print guard, un-flagging, normal positions
   unchanged, closed-trade quarantine untouched). Repo suite 97/97.
 
-## Max-hold exit — 4 hours (2026-12-17, Matt's word; shortened from 12h the same evening)
+## Max-hold exit — 4 hours (2026-12-17, Matt's word; shortened from 12h the same evening; cut to 2h on 2026-12-22 — see the last section)
 - Any non-rider position still open 4 hours after entry sells at
   market on the next tick, reason `max_hold`. A clock exit like the
   rider 2h cap: no spike guard, books at the market price.
@@ -1072,3 +1079,35 @@ Matt, after the YOKAI verified sell turned the day green: "reset the #'s this lo
 Matt swept the new era's full realized (+$1.20 at 3:46 PM, +$0.80 at 3:53 PM — total swept $2.00 = all of realized) and caught the P&L tile's split line still reading "Realized +$2.00 · Potential total +$3.21": the Cash/Equity/Total-P&L tiles already drop sim-swept profit (simAdjustedFigures), but the split line used the raw official figures, double-counting swept money on the same tile. Matt: "you need to remove the $2.00 right? since I took it."
 
 - **Site change (public/app.js, split-line render):** in paper mode the line now shows realized **net of the sim's sweptShown** (the same capped figure the tiles use) and the Potential total follows it — currently "Realized +$0.00 · open +$1.21 · Potential total +$1.21". Tone color follows the net figure. Live Test mode unchanged (no sim). The official un-swept record still lives in the footer raw line, the equity curve, and the sim strip's own swept total.
+
+## Standard-lane memory (2026-12-21, Matt's word ~6:43 PM PT)
+
+Matt: "we are going to need to figure out how to make more chances" — funnel diagnosis first (live, ~6:41 PM PT): the fresh lane starves because pools drain before 30 min (26 of 27 matured watchlist entries under $2K, 0 at $5K+), and the screen's refusals are nearly all correct corpse kills. The standard lane is the producing lane (era buys at median age ~19h, median liquidity ~$78K) but it only ever saw the current ~60-listing feed snapshot — ~7 pass its gates at any moment, and loosening the gates buys nothing (the same 7 pass at $25K/$5K as at $50K/$10K). Matt picked the structural fix: "do build standard-lane memory now."
+
+- **Runner-only change (worker.ts `applyStdWatchlist`, called in runTick immediately after `applyWatchlist`; the raw pre-merge feed is passed in as the remember source):** a feed listing is remembered in a SEPARATE D1 doc `stdwatchlist` (cap 300, newest first by listedAt) when its chain is an auto-buy chain, its age is inside the standard window (30 min – 7 days, from settings), liquidity ≥ **$25K** (near-pass buffer under the $50K buy floor) and 24h volume ≥ **$5K** (half the $10K buy floor). Entries keep the ORIGINAL listedAt.
+- **Re-check + merge:** entries no longer in the tick's listings are re-checked via DexScreener tokens/v1 (batched ≤30 addresses/chain, same code path as the fresh watchlist) and merged back with current price/liquidity/volume + original listedAt; the stored entry is stamped `lastLiquidityUsd` / `lastCheckedAt` (0 when the batch answered but has no pair; stamps untouched when a whole batch returns empty). Feed-present entries are never duplicated or merged (the feed copy wins).
+- **Prune:** age past the standard max (7 days), or latest known liquidity < **$10K** (the re-check stamp once one exists, intake liquidity until then).
+- **Buy side unchanged:** a merged candidate is bought only if it passes the full standard gates at buy time ($50K / $10K / age window) plus entry screen, one-shot, reserve and holdings rules. Inert when `newListingAutoBuy` is false. The fresh watchlist doc, GET /watchlist shape and the pipeline strip are untouched — standard entries never leak into /watchlist.
+- **Visibility:** GET /stdwatchlist returns the entries with computed `ageMinutes` + `lastLiquidityUsd`/`lastCheckedAt` (same computed-field style as /watchlist).
+- **Tests:** new harness test-stdwatchlist.mjs, 22/22 — near-pass remembered-not-bought; below-intake rejects ($20K liq, $4K vol, 10 min old, 8 days old); no feed-present duplicates; off-feed merge-back bought at the DexScreener price with the original listedAt (entry age stamp ~180 min); over-age prune; drained re-check ($5K) prune; cap 300 newest-first; /stdwatchlist shape. All 12 runner harnesses green.
+- **Live at deploy (~6:47 PM PT):** /stdwatchlist went 0 → **7 entries within the first tick** (CSM, DAUGHTER, SI, CHEESE ×2, PEPEMAS, SOLC across Robinhood/Ethereum/Solana — the era's traded coins still on the feed, remembered at intake $68K–$286K). All 7 still feed-present at verify time, so no re-check stamps yet — stamps and merge-backs start as entries scroll off the feed. /health ok, lastError null, tick fresh; /watchlist unchanged (47 entries, fresh fields only); /book normal.
+
+## Size-up $5 / re-buy $7.50 + max-hold cut to 2h (2026-12-22, Matt's word ~6:20 AM PT)
+
+Matt, with the $2 era at realized −$10.92 (verified closes +$9.08 on 49, NO EXIT closes 8 / −$20 — 3 of the 8 corpses were 4h max-hold closes whose pools died during the long hold): "we need to be a bit riskier being -10 dollars down doesn't work." He picked the combo from the options card: **size up + cut max-hold to 2h**.
+
+- **Buy size $2 → $5** (`newListingBuyUsd`, settings intent, no code change). New first-buy math: TP **+$0.40** / stop **−$0.20** / NO EXIT **−$5**.
+- **Re-buy stake $3 → $7.50** (`newListingRebuyBuyUsd`, same intent; keeps the 1.5× press ratio). New re-buy math: TP **+$0.60** / stop **−$0.30** / NO EXIT **−$7.50**.
+- **Max-hold 4h → 2h** (code change): `MAX_HOLD_MS = 2 * 3_600_000` in `src/paper.ts` — non-rider positions only; riders keep their separate 2h cap from ride start. Shipped as **push109** (main head `4e55f5b8e4050279085bf13d9b0fe72c5aa886de`; files: src/paper.ts + the three test files below). Runner rebuilt + redeployed the same morning; served site bundle verified carrying the 2h constant.
+- **Test-expectation changes (repo 182/182 after):** the 2h cap pre-empts scenarios the suites used to stage at +3h or at 2h05m, so their timelines moved inside the window — assertions, prices and P&L expectations unchanged. `test/ride.test.ts`: ride-arming ticks T1–T5 moved +3h → +1h after the open, the ride-cap test's absolute times shifted with them, and the max-hold block now stages before/at the 2h cap (rider-exemption scenario converts at +1h and holds past the position's own 2h cap). `test/paper.test.ts`: the TP/stop, spike-guard and suspect-print scenarios moved 15:00Z → 13:00Z (+1h), and both overnight end-of-day scenarios moved their evening buy 06:00Z → 06:30Z so the 08:05Z rollover lands inside the 2h window. `test/picks.test.ts`: the manual-pick rollover scenario got the same 06:00Z → 06:30Z shift. All 12 runner harnesses green with no changes (none asserted the 4h value).
+- **Live verification (~6:25 AM PT):** /book settings buyUsd 5, rebuyBuyUsd 7.5, holdings target still 25, five chains, $20 reserve, mode paper; /health ok, lastError null, tick fresh; /livebook armed false, mode paper, wallet unchanged, 0 live positions/trades.
+- **Book reset to a $100 bank (Matt's word ~6:24 AM PT, executed by the parent right after the settings landed):** startingBalance patched to 100 and a reset intent applied — the $2 era's record (equity $189.21, realized −$10.92 at the settings verify) is closed and off the face. Verified after: cash $100, equity $100, realized $0, 0 open, 0 trades, buy $5 / re-buy $7.50 carried, target 25, five chains, paper sim $0; **flip-test NOT reset** (245 closed, −$532); live lane disarmed. The book began refilling at $5 per buy on the next ticks (3 open, $15 deployed, cash $85 at the final verify).
+- **Deployment ceiling now:** target is 25 holdings, but the $100 bank with the $20 per-candidate reserve binds first — at $5 a first buy, at most ~16 first buys ($80) can be open before the reserve blocks further buys; re-buys at $7.50 draw from the same cash.
+
+## Automatic take-profit sweep (2026-12-22, Matt's word ~7:24 AM PT)
+
+Matt: "automatic sweep when there is any take profit add that in!"
+
+- **Paper sim (runner `autoSweepTakeProfits` in worker.ts):** after exit-verdict settlement on every tick and every intent, closed trades with reason `take_profit` and pnlUsd > 0 that have not been auto-swept yet are swept into the paper USDC sim (`papersim` D1 doc). A measured trade must carry a settled `flipVerified === true` stamp; a trade with `flipVerified === false` (NO EXIT) never sweeps; suspect prints never sweep; pending trades (measured, no verdict yet) never sweep — they become eligible once their verdict lands confirmed. Unmeasured trades count at face, exactly like the manual sim sweep. Each trade's swept amount is capped at the book's net sweepable — official realized P&L (present() + exit verification) minus what the sim already swept — allocated in closedAt order, so verified stops and NO EXIT losses net against take-profits first; a trade is marked processed (`autoSweptTradeIds`, capped at the last 500) only for the amount actually swept, and processing stops when the sweepable runs out. `papersim.last` carries `auto: true` for these sweeps, and the site note reads "Auto-swept $X · <time> (take profit) — rehearsal only: …"; manual sweeps keep the existing wording. Book reset and sim-reset both clear the processed list. This is a display overlay only — it never touches the paper book's cash, positions or trading, same as the manual sim sweep.
+- **Live lane (runner `liveTick`):** the same trigger is wired for real money — when a stored sell event has reason `take_profit`, `liveSweepUsdc` is called for the lane's full sweepable amount. It self-gates on armed (mode "live" + a parseable WALLET_KEY) and never throws, so while the lane is disarmed (as it is today: mode paper) the hook is a complete no-op.
+- **Tests:** new runner harness test-autosweep.mjs — verified TP sweeps exactly its profit with `last.auto` true; a repeat pass sweeps nothing more; NO EXIT TP sweeps nothing; pending TP sweeps nothing; a TP netted against a verified stop sweeps only the net. All runner harnesses green; repo suite unchanged.
