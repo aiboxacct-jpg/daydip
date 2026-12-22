@@ -106,7 +106,7 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
   }
   if ("newListingHoldingsTarget" in body) {
     const n = integer(body.newListingHoldingsTarget)
-    if (n == null || n < 1 || n > 20) return { error: "Holdings target must be a whole number from 1 to 20." }
+    if (n == null || n < 1 || n > 50) return { error: "Holdings target must be a whole number from 1 to 50." }
     next.newListingHoldingsTarget = n
   }
   if ("newListingFreshCatch" in body) {
