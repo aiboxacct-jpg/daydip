@@ -159,7 +159,7 @@ describe("exits and the daily tick", () => {
   }
 
   it("closes at take profit and stop loss once the price holds for two ticks, booked at the line", () => {
-    const at = new Date("2026-12-14T15:00:00Z")
+    const at = new Date("2026-12-14T13:00:00Z")
     const winnerOnce = applyRiskExits(opened(), new Map([["near", 120]]), at, ids(), router)
     assert.equal(winnerOnce.positions.length, 1)
     assert.equal(winnerOnce.trades.length, 0)
@@ -191,7 +191,7 @@ describe("exits and the daily tick", () => {
   })
 
   it("spike guard: a single-tick spike never fills, and the count resets when price falls back", () => {
-    const at = new Date("2026-12-14T15:00:00Z")
+    const at = new Date("2026-12-14T13:00:00Z")
     const spiked = applyRiskExits(opened(), new Map([["near", 100000]]), at, ids(), router)
     assert.equal(spiked.positions.length, 1)
     assert.equal(spiked.trades.length, 0)
@@ -206,7 +206,7 @@ describe("exits and the daily tick", () => {
   })
 
   it("quarantines a suspect print's P&L out of cash when it closes", () => {
-    const at = new Date("2026-12-14T15:00:00Z")
+    const at = new Date("2026-12-14T13:00:00Z")
     const start = opened()
     const cashBefore = start.cash
     // Suspect prints now arrive through market-priced closes: a wild print
@@ -248,9 +248,9 @@ describe("exits and the daily tick", () => {
     const sharedIds = ids()
     const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: true, autoRun: false, startingBalance: 10_000 })
     // Bought late in the Pacific evening so the next-morning rollover
-    // lands inside the 4h max-hold window — this scenario tests the
+    // lands inside the 2h max-hold window — this scenario tests the
     // end-of-day guard, not the cap.
-    const evening = new Date("2026-12-15T06:00:00Z")
+    const evening = new Date("2026-12-15T06:30:00Z")
     const held = buyDaily(start, rankWatchlist(coins, 30), evening, sharedIds, router).state
     const sameDay = applyRiskExits(held, new Map([["near", 100]]), new Date("2026-12-15T07:30:00Z"), sharedIds, router)
     assert.equal(sameDay.positions.length, 1)
@@ -276,9 +276,9 @@ describe("exits and the daily tick", () => {
 
   it("keeps a position open overnight when end-of-day sell is off", () => {
     const start = book(now, { pickCount: 1, dollarsPerDay: 200, endOfDaySell: false, autoRun: false })
-    // Late-evening buy: the overnight tick lands inside the 4h
+    // Late-evening buy: the overnight tick lands inside the 2h
     // max-hold window, so only the (off) end-of-day rule is tested.
-    const held = buyDaily(start, rankWatchlist(coins, 30), new Date("2026-12-15T06:00:00Z"), ids(), router).state
+    const held = buyDaily(start, rankWatchlist(coins, 30), new Date("2026-12-15T06:30:00Z"), ids(), router).state
     const nextMorning = new Date("2026-12-15T08:05:00Z")
     const kept = applyRiskExits(held, new Map([["near", 100]]), nextMorning, ids(), router)
     assert.equal(kept.positions.length, 1)

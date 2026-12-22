@@ -453,9 +453,13 @@ const RIDE_TIME_CAP_MS = 2 * 3_600_000
 // the era record showed prices that park between the stop and target
 // lines have no exit at all; Matt shortened it to 4h the same evening
 // when the fresh book parked again (9 of 10 holdings past 4h, 6 past
-// 8h) — turnover feeds the auto-buyer fresh slots. Like the rider cap
-// this is a clock, not a print: no spike guard, books at market.
-const MAX_HOLD_MS = 4 * 3_600_000
+// 8h) — turnover feeds the auto-buyer fresh slots. Matt cut it again
+// to 2h on 2026-12-22, alongside the $5 size-up: pools that sit parked
+// for hours were dying during the long hold and closing NO EXIT, so
+// the book gets out while a route usually still exists. Like the
+// rider cap this is a clock, not a print: no spike guard, books at
+// market.
+const MAX_HOLD_MS = 2 * 3_600_000
 
 export function applyRiskExits(
   state: AppState,
@@ -569,7 +573,7 @@ export function applyRiskExits(
     }
   }
 
-  // Max-hold pass: any non-rider position at or past the 4h cap
+  // Max-hold pass: any non-rider position at or past the 2h cap
   // sells at market, whatever its price did or didn't do. Riders are
   // exempt — they answer to the ride exits (trail / floor / 2h cap) —
   // including one converted this very tick, whose stored flag the
