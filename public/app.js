@@ -921,22 +921,31 @@ function render(state) {
   pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(fig.totalPnl)}`), pnlPct)
   // Potential total (Matt's word 2026-12-20): realized + open summed
   // on the split line — what the book would stand at if every open
-  // position closed at its current mark. Uses the official state
-  // figures, like the rest of this line (the tile above it is the
-  // sim-adjusted one in paper mode).
+  // position closed at its current mark.
+  // Swept profit leaves this line too (Matt's word 2026-12-21,
+  // "you need to remove the $2.00 right? since I took it"): the
+  // tiles above already drop sim-swept profit via simAdjustedFigures,
+  // but the split line kept showing the full official realized, so
+  // swept money was counted twice on the same tile. In paper mode
+  // the line now shows realized NET of the sim's total swept (and
+  // the Potential total follows it); the official un-swept record
+  // still lives in the footer raw line and the sim strip itself.
+  // Live Test mode: no sim, no adjustment.
   // Realized highlighted green/red by sign (Matt's word 2026-12-21):
   // only the realized amount takes the tone color; the rest of the
   // split line stays muted.
   const splitEl = $("pnl-split")
   splitEl.textContent = ""
+  const simSweptShown = resolveMode(state.mode) === "live" ? 0 : (fig.sweptShown || 0)
+  const shownRealized = Math.round((state.realizedPnl - simSweptShown) * 100) / 100
   const realizedSpan = document.createElement("span")
-  realizedSpan.className = tone(state.realizedPnl)
+  realizedSpan.className = tone(shownRealized)
   realizedSpan.style.fontWeight = "600"
-  realizedSpan.textContent = signedMoney(state.realizedPnl)
+  realizedSpan.textContent = signedMoney(shownRealized)
   splitEl.append(
     "Realized ",
     realizedSpan,
-    ` · open ${signedMoney(state.unrealizedPnl)} · Potential total ${signedMoney(state.realizedPnl + state.unrealizedPnl)}`,
+    ` · open ${signedMoney(state.unrealizedPnl)} · Potential total ${signedMoney(shownRealized + state.unrealizedPnl)}`,
   )
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
