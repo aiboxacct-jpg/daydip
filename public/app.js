@@ -249,11 +249,15 @@ function renderClosedCompact(state) {
 
 // Next picks (Manual Desk, Matt's word 2026-12-23): the runner's
 // route-tested suggestions (GET /picks — Solana upswings quoted in
-// and back out on Jupiter at $10 before they are ever shown). A
-// Buy $10 button exists only on a pick whose route test passed;
-// traps render greyed and dashed with their reason and no button.
-// Buys go through the same book-key intent flow as every other
-// manual buy on the page.
+// and back out on Jupiter at $10 before they are ever shown).
+// There is NO Buy button (Matt's word 2026-12-23 8:14 AM PT: the
+// probe ladder runs automatic): entries happen through the ladder
+// — manually by naming a coin to Everest, or on their own when the
+// ladder is in AUTO mode. A tile whose coin is currently held is
+// highlighted with a HOLDING tag and a Sell button (the same
+// book-key sell intent the open-position strips send); other pass
+// tiles show their ladder step as plain info. Traps render greyed
+// and dashed with their reason.
 let serverPicks = null
 let picksFailed = false
 
@@ -355,6 +359,11 @@ function renderNextPicks() {
   screened.textContent = serverPicks.computedAt
     ? `Screened ${formatPacificClock(new Date(serverPicks.computedAt))}`
     : "Screened just now"
+  // Currently held coins, by coinId — a held pick's tile is
+  // highlighted and carries the Sell button (Matt's word
+  // 2026-12-23: "the tile highlight which ones we have bought
+  // currently with a sell button just in case").
+  const heldByCoinId = new Map((lastState?.positions || []).map((p) => [p.coinId, p]))
   grid.replaceChildren()
   if (!picks.length) {
     const note = document.createElement("p")
@@ -386,24 +395,38 @@ function renderNextPicks() {
       why.className = "np-why"
       why.textContent = pick.why || ""
       tile.append(meta, why)
-      if (pick.ladderBanned) {
+      const held = heldByCoinId.get(pick.coinId)
+      if (held) {
+        // Held right now: highlight the tile, tag it with its
+        // ladder step, and give it a Sell button wired to the same
+        // book-key sell intent as the open-position strips.
+        tile.classList.add("holding")
+        const tag = document.createElement("div")
+        tag.className = "np-holding"
+        const step = typeof held.ladderStepUsd === "number" ? held.ladderStepUsd : null
+        tag.textContent = step !== null && step < 10 ? `HOLDING · probe $${step}` : step !== null ? `HOLDING · $${step}` : "HOLDING"
+        const sell = document.createElement("button")
+        sell.type = "button"
+        sell.className = "np-sell"
+        sell.dataset.sell = held.id
+        sell.textContent = "Sell"
+        tile.append(tag, sell)
+      } else if (pick.ladderBanned) {
         // Probe ladder: a coin that corpsed is banned for the rest
-        // of the book — no button, at any size.
+        // of the book — no entry, at any size, in either mode.
         const banned = document.createElement("div")
         banned.className = "np-banned"
         banned.textContent = "BANNED — corpsed"
         tile.append(banned)
       } else {
-        // Probe ladder: the button names the step the runner will
-        // actually size (it ignores any client amount) — $1 probe
-        // first, up the ladder on counted wins, $10 at the top.
-        const button = document.createElement("button")
-        button.type = "button"
-        button.className = "np-buy"
-        button.dataset.pickBuy = pick.coinId
-        const step = typeof pick.ladderStepUsd === "number" ? pick.ladderStepUsd : 10
-        button.textContent = step === 1 ? "Buy $1 · probe" : `Buy $${step}`
-        tile.append(button)
+        // Not held: the ladder step is information, not a button —
+        // entries are named to Everest (manual mode) or happen on
+        // their own (auto mode).
+        const stepInfo = document.createElement("div")
+        stepInfo.className = "np-step"
+        const step = typeof pick.ladderStepUsd === "number" ? pick.ladderStepUsd : 1
+        stepInfo.textContent = step === 1 ? "Next buy $1 · probe" : step >= 10 ? "Step $10" : `Step $${step} unlocked`
+        tile.append(stepInfo)
       }
     } else {
       const trap = document.createElement("div")
@@ -654,6 +677,15 @@ function render(state) {
   renderPaperUsdc(state)
   renderTicker(state)
   renderQuickSell(state)
+  // Probe ladder mode, plainly in the picks header (Matt's word
+  // 2026-12-23): AUTO when the runner enters picks on its own,
+  // MANUAL when entries are named to Everest one at a time.
+  const npMode = $("np-mode")
+  if (npMode) npMode.textContent = state.settings?.probeAuto ? "Probe ladder: AUTO" : "Probe ladder: MANUAL"
+  const npModeToggle = $("np-mode-toggle")
+  if (npModeToggle) npModeToggle.textContent = state.settings?.probeAuto ? "Switch to manual" : "Switch to auto"
+  // Re-render the picks so HOLDING highlights track the book.
+  renderNextPicks()
   noteClosedTrades(state.trades || [])
   renderClosedCompact(state)
   renderScorecard(state)
@@ -902,23 +934,26 @@ $("quick-sell").addEventListener("click", (event) => {
     .finally(() => showAccount())
 })
 
+// Pick tiles carry no Buy button anymore (the probe ladder owns
+// entries) — the only tile button is Sell on a HOLDING tile, wired
+// to the same book-key sell intent as the open-position strips.
 $("np-grid").addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-pick-buy]")
+  const button = event.target.closest("button[data-sell]")
   if (!button || button.disabled) return
-  const pick = (serverPicks?.picks || []).find((row) => row.coinId === button.dataset.pickBuy)
-  if (!pick) return
   button.disabled = true
-  sendIntent({
-    type: "buy",
-    listing: {
-      id: pick.coinId,
-      symbol: pick.symbol,
-      name: pick.name,
-      price: pick.price,
-    },
-  })
-    .then((payload) => setMessage(payload.message || "Bought."))
-    .catch((error) => setMessage(error instanceof Error ? error.message : "The buy didn't happen.", true))
+  sendIntent({ type: "sell", positionId: button.dataset.sell })
+    .then((payload) => setMessage(payload.message || "Sold."))
+    .catch((error) => setMessage(error instanceof Error ? error.message : "The sale didn't happen.", true))
+    .finally(() => showAccount())
+})
+
+// Probe ladder mode toggle: the existing settings intent, nothing
+// new — probeAuto on the book's settings.
+$("np-mode-toggle").addEventListener("click", () => {
+  const next = !(lastState?.settings?.probeAuto)
+  sendIntent({ type: "settings", patch: { probeAuto: next } })
+    .then((payload) => setMessage(payload.message || "Saved."))
+    .catch((error) => setMessage(error instanceof Error ? error.message : "The mode didn't change.", true))
     .finally(() => showAccount())
 })
 

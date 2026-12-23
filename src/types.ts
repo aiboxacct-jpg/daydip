@@ -14,6 +14,15 @@ export interface Settings {
   newListingMinVolume24hUsd: number
   newListingMaxAgeDays: number
   newListingAutoBuy: boolean
+  // Probe ladder AUTO mode (2026-12-23, Matt's word: "Let's try the
+  // automatic to start I won't be able to do this manually"): when
+  // true, the runner's tick auto-enters picks from the picks doc at
+  // each coin's ladder step ($1 → $2 → $5 → $10) — first probes and
+  // step-up re-entries alike — through the same entry screen and buy
+  // path as manual ladder buys. Default false: the ladder is manual
+  // unless Matt turns auto on. Independent of newListingAutoBuy,
+  // which stays off.
+  probeAuto: boolean
   // Holdings target for the auto-buyer (2026-12-16, Matt's word): the
   // book always refills to this many open positions; there is no daily
   // cap or hourly pace anymore. Stored before 2026-12-16 as

@@ -526,11 +526,15 @@ button.os-sell {
 .np-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .np-why { font-size: 12px; margin-top: 5px; line-height: 1.35; }
 .np-trap { font-size: 12px; margin-top: 5px; line-height: 1.35; font-weight: 600; color: var(--coral); }
-button.np-buy {
+.np-mode { margin: 2px 2px 6px; }
+.np-tile.holding { border: 2px solid var(--mint); box-shadow: 0 0 0 1px var(--mint); }
+.np-holding { font-size: 12px; margin-top: 7px; line-height: 1.35; font-weight: 700; color: var(--mint); }
+button.np-sell {
   margin-top: 7px; background: var(--lime); color: var(--lime-ink);
   border-radius: 7px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
 }
-button.np-buy:disabled { opacity: .55; cursor: default; }
+button.np-sell:disabled { opacity: .55; cursor: default; }
+.np-step { font-size: 12px; margin-top: 7px; line-height: 1.35; font-weight: 600; color: var(--muted); }
 .np-banned { font-size: 12px; margin-top: 7px; line-height: 1.35; font-weight: 700; color: var(--coral); }
 .np-note { margin: 6px 2px 0; font-size: 12px; }
 

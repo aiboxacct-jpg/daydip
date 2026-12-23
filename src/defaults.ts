@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingMinVolume24hUsd: 10_000,
   newListingMaxAgeDays: 7,
   newListingAutoBuy: true,
+  probeAuto: false,
   newListingHoldingsTarget: 10,
   newListingFreshCatch: true,
   newListingFreshMaxAgeHours: 2,

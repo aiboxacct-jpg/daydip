@@ -99,6 +99,11 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null) return { error: "Automatic new-listing buys must be true or false." }
     next.newListingAutoBuy = n
   }
+  if ("probeAuto" in body) {
+    const n = boolean(body.probeAuto)
+    if (n == null) return { error: "Probe ladder auto mode must be true or false." }
+    next.probeAuto = n
+  }
   if ("newListingHoldingsTarget" in body) {
     const n = integer(body.newListingHoldingsTarget)
     if (n == null || n < 1 || n > 20) return { error: "Holdings target must be a whole number from 1 to 20." }

@@ -933,3 +933,71 @@ book): stepIndex into $1 → $2 → $5 → $10, plus a banned flag.
   removed (HTML + render wiring + tile CSS). The Total P&L split
   line still shows realized + open as text, and the Potential tile
   still computes realized + open unrealized from the same fields.
+
+## 2026-12-23 ~8:14 AM PT — Probe ladder AUTO mode + picks capped at 2h + round-trip pass rule (push127 + runner)
+
+Probe ladder AUTO (Matt's word: "Let's try the automatic to start
+I won't be able to do this manually"):
+
+- New setting `probeAuto` (boolean, default FALSE — shipped off;
+  Matt turns it on himself). Settable through the existing settings
+  intent ({type:"settings", patch:{probeAuto:true}}), carried in
+  /book settings, and surfaced as `probeAuto` on GET /health.
+- With probeAuto ON, each tick — after exits, ladder transitions
+  and the picks refresh — runs probeAutoEntries: candidates are
+  the picks doc's pass === true rows, not banned, not already
+  open, highest liquidity first, at most 2 new entries per tick.
+  Each entry is sized by the coin's ladder step and goes through
+  buyNewListing — the SAME path a manual buy intent takes (probe
+  lines under $10, normal lines + riders at $10) — after the
+  entry screen at the step size (screenPickCandidate: no route
+  in, buy gap ≤ −50%, no route back, or round-trip > 25% skips
+  the coin for that tick with no ladder penalty; a quote error
+  defers it; verdicts are logged to the screen doc like the
+  auto-buy screen's). Entries respect the book's own gates: cash
+  after a buy stays ≥ the cash reserve
+  (newListingMinCashReserveUsd, $20) and open positions stay below
+  the holdings target (newListingHoldingsTarget, 10).
+- This covers first probes AND step-up re-entries: a coin whose
+  last ladder close was a counted win re-enters at its unlocked
+  step while it stays in the picks set; a coin that drops out of
+  picks gets no entry until it reappears (ladder state persists);
+  a counted loss already returned it to $1, so it may auto-probe
+  again at $1 while it stays in picks; a corpse banned it — no
+  entries ever. With probeAuto OFF the pass is a no-op and the
+  ladder is exactly the manual ladder of push126. Auto-buy
+  (newListingAutoBuy) stays OFF and untouched, as do TP/stop/
+  rider/watchdog/−stake/sweep.
+- Harness: test-probeauto.mjs (19 checks) — $1 auto entry with no
+  intent, banned coin never enters, clean TP win → auto re-entry
+  at $2 while in picks, probeAuto OFF → no re-entry. All prior
+  harnesses pass unmodified.
+
+Picks changes (same build):
+
+- Picks capped at 2h old — Matt 2026-12-23; standard lane retired
+  from picks. refreshPicks now takes ONLY the fresh lane (age
+  ≤2h, liquidity ≥$5K, change24hPct ≥ +5 unchanged), pass and trap
+  tiles alike, so every pick's ageMinutes ≤ 120 at compute time.
+  The auto ladder's funnel is capped with it, since it eats only
+  from picks.
+- Round-trip ≤25% required to pass — Matt 2026-12-23. The picks
+  pass rule is now: route exists both ways AND buyGapPct > −50
+  AND roundTripPct ≤ 25. A coin failing only the ceiling traps
+  with trapReason "round-trip too costly" (and a why line naming
+  the cost) instead of passing.
+
+Site tiles (push127):
+
+- The Buy button is GONE from pick tiles. A tile whose coin is
+  currently held (coinId match against the book's open positions)
+  gets the .holding highlight (accent border), a "HOLDING ·
+  probe $N" / "HOLDING · $10" tag, and a Sell button wired to the
+  existing book-key sell intent. Non-held pass tiles show the
+  ladder step as plain info ("Next buy $1 · probe" / "Step $2
+  unlocked" / "Step $10"); banned tiles keep "BANNED — corpsed";
+  traps unchanged.
+- The picks header shows the mode plainly — "Probe ladder: AUTO"
+  or "Probe ladder: MANUAL" (from the book's probeAuto setting) —
+  with a small toggle that flips it through the same settings
+  intent.
