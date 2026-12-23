@@ -8,6 +8,7 @@ export type TradeLane = "Daily pick" | "New listing" | "Manual"
 export function tradeLane(trade: ClosedTrade, autoIds: ReadonlySet<string>): TradeLane {
   const source = inferPositionSource(trade.source, trade.coinId, autoIds)
   if (source === "new-listing-auto") return "New listing"
+  if (source === "probe-auto") return "Auto ladder"
   if (source === "manual") return "Manual"
   return "Daily pick"
 }

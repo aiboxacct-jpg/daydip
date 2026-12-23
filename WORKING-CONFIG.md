@@ -1141,3 +1141,6 @@ Site tiles (push127):
   cycle via the incoming ticker's /api/new fetch); RT and gap
   stay frozen as the screen's route-test verdict. Trap tiles
   show no Liq/Vol (verdict line only), unchanged.
+
+## 2026-12-23 ~12:35 PM PT — AUTO LADDER label (push142 + runner deploy)
+Matt caught trade cards reading MANUAL for auto-ladder buys ("What is bought manual? I didn't buy anything manually") and ordered the fix. Ladder buys now carry their own source, "probe-auto": probeAutoEntries stamps it; types/positionSource SOURCES/learn it (else normalize inferred "manual" back); noteListingMarks + endOfDaySell skip + runner isListingHeld treat it exactly like "manual". Site tradeLane labels it "Auto ladder" (regenerated lib). Trade-cards cron maps lane probe-auto to banner "AUTO LADDER" and note "Auto ladder buy". Behavior otherwise identical — verified: runner build clean, full harness suite green (probe 37, probeauto 19, evm2 19, autosweep 57/57, screen/stops/feed-fix/expunge/watchdog pass). Positions opened before the deploy keep their "manual" stamp; only new ladder buys carry the new label.
