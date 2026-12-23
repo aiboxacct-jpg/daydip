@@ -1043,3 +1043,19 @@ Site tiles (push127):
   adds `.np-tile.banned { position: relative; }` so the × sits
   top-right exactly as on traps. View-only: no runner change,
   no intent, no effect on the ban itself or the ladder.
+
+## 2026-12-23 ~10:06 AM PT — Market sliver up top + scorecard removed (push131, site only)
+
+- Market sliver up top — Matt 2026-12-23, with his screenshot of
+  the BTC/ETH/SOL ticker: "add this as a small sliver up top of
+  the page." The existing #market-ticker section (same ids, same
+  app.js rendering, verdict line included) moved from below the
+  closed trades to directly under the page header, and its CSS
+  shrank to a thin strip (padding 7px 14px, price 15px, change
+  13px, verdict 12.5px, radius 10px).
+- Scorecard removed — Matt 2026-12-23: "scorecard shouldn't be
+  there no need for that." The Scorecard article (score cards,
+  ride lane, summary) is deleted from index.html. The compact
+  Closed trades rows and the Record headline tile carry the
+  record now. app.js needs no change: renderScorecard and
+  renderRideLane already guard missing elements and skip.

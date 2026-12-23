@@ -31,6 +31,28 @@
       </div>
     </header>
 
+    <!-- Market sliver (Matt's word 2026-12-23): the BTC/ETH/SOL
+         ticker as a small sliver up top of the page, verdict line
+         included — moved up from below the closed trades. -->
+    <section id="market-ticker" class="ticker" aria-label="Market leaders">
+      <div class="ticker-item">
+        <span class="ticker-symbol">BTC</span>
+        <span id="ticker-btc-price" class="ticker-price">—</span>
+        <span id="ticker-btc-change" class="ticker-change flat">—</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">ETH</span>
+        <span id="ticker-eth-price" class="ticker-price">—</span>
+        <span id="ticker-eth-change" class="ticker-change flat">—</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">SOL</span>
+        <span id="ticker-sol-price" class="ticker-price">—</span>
+        <span id="ticker-sol-change" class="ticker-change flat">—</span>
+      </div>
+      <p id="ticker-verdict" class="ticker-verdict">Market today: waiting for prices…</p>
+    </section>
+
     <p id="message" class="message" role="status"></p>
 
     <!-- Manual Desk (Matt's word 2026-12-23): the first screen is the
@@ -116,25 +138,6 @@
 
     <p id="raw-line" class="meta" hidden></p>
 
-    <section id="market-ticker" class="ticker" aria-label="Market leaders">
-      <div class="ticker-item">
-        <span class="ticker-symbol">BTC</span>
-        <span id="ticker-btc-price" class="ticker-price">—</span>
-        <span id="ticker-btc-change" class="ticker-change flat">—</span>
-      </div>
-      <div class="ticker-item">
-        <span class="ticker-symbol">ETH</span>
-        <span id="ticker-eth-price" class="ticker-price">—</span>
-        <span id="ticker-eth-change" class="ticker-change flat">—</span>
-      </div>
-      <div class="ticker-item">
-        <span class="ticker-symbol">SOL</span>
-        <span id="ticker-sol-price" class="ticker-price">—</span>
-        <span id="ticker-sol-change" class="ticker-change flat">—</span>
-      </div>
-      <p id="ticker-verdict" class="ticker-verdict">Market today: waiting for prices…</p>
-    </section>
-
     <p class="strategy-toggle-row"><button id="strategy-toggle" type="button" class="ghost" aria-expanded="false">Show strategy</button></p>
     <div id="strategy-panel" hidden>
       <p id="strategy" class="strategy">Fetching live prices and ranking the watchlist.</p>
@@ -142,20 +145,10 @@
       <p class="meta exit-note">Exits are checked about every minute, around the clock.</p>
     </div>
 
-    <article class="card">
-      <div class="card-head">
-        <div>
-          <h2>Scorecard</h2>
-          <p id="score-summary" class="meta">Every closed trade as a card: what was bought, what it sold for, and the % up or down.</p>
-        </div>
-        <button type="button" class="ghost" data-collapse="scorecard" aria-expanded="true">Hide</button>
-      </div>
-      <div id="collapse-scorecard">
-      <div id="ride-lane" class="ride-lane"></div>
-      <div id="score-cards" class="score-grid"></div>
-      <p id="score-more" class="meta"></p>
-      </div>
-    </article>
+    <!-- Scorecard removed (Matt's word 2026-12-23: "scorecard
+         shouldn't be there no need for that"). The compact Closed
+         trades rows above carry the record; app.js guards the
+         now-missing scorecard elements and skips rendering it. -->
 
   </main>
   <div id="trade-pops" class="trade-pops" aria-hidden="true"></div>
