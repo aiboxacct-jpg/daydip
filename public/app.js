@@ -262,6 +262,16 @@ function npPct(value) {
   return `${sign}${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`
 }
 
+// Token age from the runner's ageMinutes (listedAt → screen time):
+// "Age 5m" under an hour, "Age 3.2h" under 48h, "Age 2.1d" past
+// that, "Age —" when the runner didn't send one.
+function npAge(ageMinutes) {
+  if (typeof ageMinutes !== "number" || !Number.isFinite(ageMinutes)) return "Age —"
+  if (ageMinutes < 60) return `Age ${Math.round(ageMinutes)}m`
+  if (ageMinutes < 60 * 48) return `Age ${(ageMinutes / 60).toFixed(1)}h`
+  return `Age ${(ageMinutes / (60 * 24)).toFixed(1)}d`
+}
+
 function renderNextPicks() {
   const grid = $("np-grid")
   const screened = $("np-screened")
@@ -307,7 +317,7 @@ function renderNextPicks() {
       meta.className = "np-meta"
       const rt = typeof pick.roundTripPct === "number" ? `${pick.roundTripPct.toFixed(2)}%` : "—"
       const gap = typeof pick.buyGapPct === "number" ? pct(pick.buyGapPct) : "—"
-      meta.textContent = `Liq ${compactUsd(pick.liquidityUsd || 0)} · Vol ${compactUsd(pick.volume24hUsd || 0)} · RT ${rt} · gap ${gap}`
+      meta.textContent = `Liq ${compactUsd(pick.liquidityUsd || 0)} · Vol ${compactUsd(pick.volume24hUsd || 0)} · RT ${rt} · gap ${gap} · ${npAge(pick.ageMinutes)}`
       const why = document.createElement("div")
       why.className = "np-why"
       why.textContent = pick.why || ""
@@ -320,7 +330,7 @@ function renderNextPicks() {
     } else {
       const trap = document.createElement("div")
       trap.className = "np-trap"
-      trap.textContent = `TRAP — ${pick.trapReason || "failed the route test"}. ${pick.why || ""}`
+      trap.textContent = `TRAP — ${pick.trapReason || "failed the route test"} · ${npAge(pick.ageMinutes)}. ${pick.why || ""}`
       tile.append(trap)
     }
     grid.append(tile)

@@ -869,3 +869,19 @@ shownRealized (realized net of the sim sweep, exactly as the line
 computes it) + state.unrealizedPnl — signed and colored by sign
 like the equity tile. Deliberately NOT derived from equity, so
 the tile always matches realized + open to the cent.
+
+## 2026-12-23 ~7:52 AM PT — Token age on Next picks (push125 + runner)
+
+At Matt's word ("can you let me know how long the token has been
+alive so we catch late moons as well") every pick now carries its
+age. Runner: refreshPicks computes `ageMinutes` (listedAt → screen
+time, 1 decimal) on every pick, pass and trap alike, served by
+GET /picks. The `why` template gained a first caveat: when
+change24hPct ≥ +200 AND ageMinutes ≤ 30 it reads "Up +{chg}% in
+its first {n} minute(s) — the moon already happened before it
+reached us."; the older ">+500% = late-stage, $10 only" caveat
+still covers other high-change cases. Site: the Next picks tile
+stats line ends with the age — "Age 5m" under 60 minutes,
+"Age 3.2h" under 48h, "Age 2.1d" past that, "Age —" when the
+runner sent none; trap tiles carry the age in their TRAP line.
+No trading behavior changed.
