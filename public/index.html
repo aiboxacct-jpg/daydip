@@ -78,6 +78,19 @@
         <p id="run-meta" class="meta">—</p>
       </article>
     </section>
+    <section id="paper-usdc" class="usdc-sim" aria-label="USDC sweep paper simulation">
+      <div class="usdc-sim-tile">
+        <p class="kicker">USDC</p>
+        <p id="paper-usdc-balance" class="stat">$0.00</p>
+        <p class="meta">paper sim — not real money</p>
+      </div>
+      <div class="usdc-sim-side">
+        <label class="sweep-amount-label">Amount $ <input id="paper-usdc-amount" class="sweep-amount-input" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Sim sweep amount in USD"></label>
+        <button id="paper-usdc-sweep" type="button" disabled>Take profit → USDC (sim)</button>
+        <p id="paper-usdc-note" class="meta">Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.</p>
+        <button id="paper-usdc-reset" type="button" class="text-link" hidden>reset sim</button>
+      </div>
+    </section>
     <p id="raw-line" class="meta" hidden></p>
 
     <article class="card picks">

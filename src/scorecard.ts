@@ -150,3 +150,79 @@ export function summarizeTrades(trades: readonly ClosedTrade[]): ScorecardSummar
     worst,
   }
 }
+
+/**
+ * Paper-mode rehearsal of the live "Take profit → USDC" sweep: how
+ * much realized profit could be swept right now. Only realized profit
+ * above what has already been (sim-)swept counts, and the result
+ * clamps at zero — after a book reset, realized P&L can sit below the
+ * swept total, and that is a quiet $0, never a negative or an error.
+ * Non-finite inputs read as 0. The paper book itself is never touched;
+ * this only feeds the simulation tile on the site.
+ * (Ported back onto the Dec 18 rollback 2026-12-22 at Matt's word:
+ * "Make sure to keep the sweeping usdc.")
+ */
+export function paperSweepableUsd(realizedPnlUsd: number, alreadySweptUsd: number): number {
+  const realized = Number.isFinite(realizedPnlUsd) ? realizedPnlUsd : 0
+  const swept = Number.isFinite(alreadySweptUsd) && alreadySweptUsd > 0 ? alreadySweptUsd : 0
+  return Math.max(0, roundMoney(realized - swept))
+}
+
+/**
+ * Partial sweep amounts (Matt's word 2026-12-19): how much of the
+ * sweepable profit a typed-in amount actually takes. A valid amount
+ * (finite, > 0) sweeps exactly that much, clamped to the sweepable
+ * total and rounded to cents — the rest stays in the wallet as
+ * trading funds. An empty/invalid/non-positive amount, or nothing
+ * sweepable, reads as 0, which callers treat as "no sweep — flag
+ * the input" rather than silently sweeping everything.
+ */
+export function clampSweepAmountUsd(requestedUsd: number, sweepableUsd: number): number {
+  const sweepable = Number.isFinite(sweepableUsd) && sweepableUsd > 0 ? sweepableUsd : 0
+  if (!Number.isFinite(requestedUsd) || requestedUsd <= 0 || sweepable <= 0) return 0
+  return Math.max(0, roundMoney(Math.min(requestedUsd, sweepable)))
+}
+
+export interface SimAdjustedFigures {
+  /** Cash tile value with the sim sweep taken out. */
+  cash: number
+  /** Equity tile value with the sim sweep taken out. */
+  equity: number
+  /** Total P&L recomputed from the adjusted equity, so the tile row reconciles. */
+  totalPnl: number
+  /** How much of the swept total the clamp actually took out of the tiles. */
+  sweptShown: number
+}
+
+/**
+ * Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
+ * sim drop the cash tile when I sweep"): the headline tiles show the
+ * book AS IF the profit the paper USDC sim has swept had already
+ * left it — cash and equity drop by the same swept amount, and total
+ * P&L is recomputed from the adjusted equity (equity = starting
+ * balance + total P&L) so the row still reconciles. One clamp —
+ * sweptShown = min(totalSwept, cash) — is applied identically to both
+ * tiles, so the identity equity − cash (the open positions' value)
+ * never changes and no tile can go negative. A zero, negative, or
+ * non-finite swept total is the identity: the untouched book figures.
+ * Display only — the paper engine, its state, and its trading are
+ * never touched; the equity chart and the footer raw line keep the
+ * official un-swept record.
+ */
+export function simAdjustedFigures(
+  book: { cash: number; equity: number; startingBalance: number },
+  totalSwept: number,
+): SimAdjustedFigures {
+  const cash = Number.isFinite(book.cash) ? book.cash : 0
+  const equity = Number.isFinite(book.equity) ? book.equity : 0
+  const start = Number.isFinite(book.startingBalance) && book.startingBalance > 0 ? book.startingBalance : 100
+  const swept = Number.isFinite(totalSwept) && totalSwept > 0 ? totalSwept : 0
+  const sweptShown = roundMoney(Math.min(swept, Math.max(0, cash)))
+  const adjustedEquity = roundMoney(equity - sweptShown)
+  return {
+    cash: roundMoney(cash - sweptShown),
+    equity: adjustedEquity,
+    totalPnl: roundMoney(adjustedEquity - start),
+    sweptShown,
+  }
+}

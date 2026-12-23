@@ -619,3 +619,43 @@ now instead of guessed at flip time.
   passed its entry screen clean on the old record and died in 9
   minutes) — exit verification and the 4h max-hold remain the
   record-side and turnover-side answers to that.
+
+## USDC sweep ported back onto the Dec 18 rollback (2026-12-22 evening, Matt's word: "Make sure to keep the sweeping usdc")
+
+- The full Dec 18 rollback (site tree c01452e, Dec 18 runner) removed
+  the USDC sweep entirely; Matt ordered it kept. ONLY the sweep was
+  ported back — everything else stays rolled back: no five chains, no
+  age floors, no re-buys, no exit watchdog, no buy-gap refusal, no
+  flip-test, no live lane. Settings remain exactly the Dec 18 set and
+  the book was NOT reset for this build.
+- Runner (Dec 18 worker.ts + this port): server-side paper USDC sim in
+  the D1 `papersim` doc {totalSwept, last, autoSweptTradeIds}, served
+  on GET /book as `paperSim`. A book reset clears it to $0.
+- Manual sweep: `sim-sweep` intent (book-key gated) with an optional
+  partial `amountUsd` — Matt enters an amount and the remainder stays
+  to trade with. Sweepable = max(0, official realized − already
+  swept); never principal. `sim-reset` clears the sim (and the
+  auto-swept id list, per the original design).
+- Auto-sweep on take profit (Matt's word 2026-12-22): a take_profit
+  close auto-sweeps its profit once it counts in the official record
+  under the Dec 18 accounting — eligible = closed, reason
+  take_profit, pnlUsd > 0, not a suspect print, and not held out by
+  exit verification (flipReal false). Amount per trade is capped at
+  net sweepable (official realized − already swept), processed in
+  closedAt order; swept trade ids are tracked so nothing
+  double-sweeps; automatic sweeps carry `last.auto: true`. No
+  clawback if later verdicts change realized.
+- Site: the paper USDC sim strip sits directly under the headline
+  tiles — USDC balance, partial-amount entry, "Take profit → USDC
+  (sim)" button (green whenever sweepable > 0), reset-sim link, and a
+  note that distinguishes auto-sweeps ("Auto-swept $X · time (take
+  profit)") from manual ones. Sim-swept profit drops the Cash, Equity
+  and Total P&L tiles (and the realized figure on the P&L split line)
+  via simAdjustedFigures; the official realized line, the engine, the
+  equity chart and the raw line stay untouched. Helpers
+  paperSweepableUsd / clampSweepAmountUsd / simAdjustedFigures live
+  in src/scorecard.ts with test coverage.
+- Matt also ordered "Reset the usdc" (2026-12-22 ~5:39 PM PT): after
+  this port deployed, a `sim-reset` intent was run so the sim starts
+  at totalSwept $0 on the rolled-back book (the trading book itself
+  was not reset).

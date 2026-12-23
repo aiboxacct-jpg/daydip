@@ -506,3 +506,57 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 .trade-pop.down .trade-pop-coin { background: var(--coral); }
 @keyframes tradefloat { 0% { transform: translateY(14px); opacity: 0; } 10% { transform: translateY(0); opacity: 1; } 78% { transform: translateY(-8px); opacity: 1; } 100% { transform: translateY(-16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .trade-pop { animation: none; } }
+
+/* Paper-mode USDC sweep rehearsal strip: a display-only overlay under
+   the headline stats (ported back onto the Dec 18 rollback 2026-12-22
+   at Matt's word — "Make sure to keep the sweeping usdc"). */
+.usdc-sim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 40%), var(--card);
+  border: 1px dashed var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+.usdc-sim[hidden] { display: none; }
+.usdc-sim-tile .stat { font-size: 28px; }
+.usdc-sim-tile .meta { margin: 2px 0 0; }
+.usdc-sim-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-left: auto;
+}
+.usdc-sim-side .meta { margin: 0; flex-basis: 100%; order: 3; }
+/* Partial sweep amount entry (sim strip) */
+.sweep-amount-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+input[type="number"].sweep-amount-input { width: 110px; height: 40px; }
+input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral); outline-offset: 1px; }
+/* Sweep button goes green whenever there is an amount to sweep
+   (Matt's word 2026-12-21) — the button is only enabled then, so
+   :not(:disabled) is exactly "sweepable > 0". Never red. */
+#paper-usdc-sweep:not(:disabled) {
+  background: linear-gradient(180deg, #22c55e, #16a34a);
+  color: #fff;
+}
+.text-link {
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}

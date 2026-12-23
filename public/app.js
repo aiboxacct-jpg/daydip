@@ -1,7 +1,7 @@
 import { updateSettings } from "/lib/settings.js"
 import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
-import { auditTrades, isSuspectPrint, summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, simAdjustedFigures, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -31,6 +31,19 @@ function applyBookPayload(payload) {
   if (payload && payload.state && payload.view) {
     account = payload.state
     serverView = payload.view
+  }
+  // The paper USDC sim state lives on the runner (D1 `papersim`,
+  // served as paperSim on every /book payload — Matt's word
+  // 2026-12-20; ported back onto the Dec 18 rollback 2026-12-22 at
+  // Matt's word "Make sure to keep the sweeping usdc") so it follows
+  // him across devices.
+  if (payload && payload.paperSim) {
+    const sim = payload.paperSim
+    const totalSwept = Number.isFinite(sim.totalSwept) && sim.totalSwept > 0 ? sim.totalSwept : 0
+    const last = sim.last && Number.isFinite(sim.last.amountUsd) && typeof sim.last.at === "string"
+      ? { amountUsd: sim.last.amountUsd, at: sim.last.at, ...(sim.last.auto === true ? { auto: true } : {}) }
+      : null
+    paperUsdc = { totalSwept, last }
   }
 }
 
@@ -656,20 +669,35 @@ function drawChart(state) {
 function render(state) {
   lastState = state
   $("strategy").textContent = state.strategy || ""
-  $("cash").textContent = money(state.cash)
-  $("equity").textContent = money(state.equity)
+  // Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
+  // sim drop the cash tile when I sweep"): the Cash, Equity and Total
+  // P&L tiles show the book AS IF the profit the USDC sim has swept
+  // had already left it, so a sim sweep visibly moves money out of
+  // the tiles. The paper engine and the runner's state are untouched
+  // — the equity chart and the footer raw line keep the official
+  // un-swept record.
+  const startBalance = state.settings?.startingBalance || 100
+  const fig = simAdjustedFigures({ cash: state.cash, equity: state.equity, startingBalance: startBalance }, paperUsdc.totalSwept)
+  $("cash").textContent = money(fig.cash)
+  $("equity").textContent = money(fig.equity)
   const pnl = $("pnl")
-  pnl.className = `stat ${tone(state.totalPnl)}`
+  pnl.className = `stat ${tone(fig.totalPnl)}`
   pnl.replaceChildren()
   const pnlArrow = document.createElement("span")
   pnlArrow.className = "pnl-arrow"
-  pnlArrow.textContent = state.totalPnl > 0 ? "▲" : state.totalPnl < 0 ? "▼" : "•"
+  pnlArrow.textContent = fig.totalPnl > 0 ? "▲" : fig.totalPnl < 0 ? "▼" : "•"
   const pnlPct = document.createElement("span")
   pnlPct.className = "pnl-pct"
-  const startBalance = state.settings?.startingBalance || 100
-  pnlPct.textContent = ` (${pct((state.totalPnl / startBalance) * 100)})`
-  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(state.totalPnl)}`), pnlPct)
-  $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
+  pnlPct.textContent = ` (${pct((fig.totalPnl / startBalance) * 100)})`
+  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(fig.totalPnl)}`), pnlPct)
+  // Swept profit leaves the split line too (Matt's word 2026-12-21):
+  // the tiles above already drop sim-swept profit via
+  // simAdjustedFigures, so the line shows realized NET of the sim's
+  // total swept — otherwise swept money would be counted twice on
+  // the same tile. The official un-swept realized still lives in the
+  // /book view and the sim strip itself.
+  const shownRealized = Math.round((state.realizedPnl - (fig.sweptShown || 0)) * 100) / 100
+  $("pnl-split").textContent = `Realized ${signedMoney(shownRealized)} · open ${signedMoney(state.unrealizedPnl)}`
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
   ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
@@ -720,6 +748,7 @@ function render(state) {
   run.disabled = busy || state.ranToday
   run.textContent = state.ranToday ? "Today's picks are in" : "Run today's picks"
   fillSettings(state.settings)
+  renderPaperUsdc(state)
   renderTicker(state)
   renderWatch(state)
   renderPicks(state)
@@ -756,6 +785,110 @@ function paintNextBuy() {
 
 function showAccount() {
   if (serverView) render(serverView)
+}
+
+// Paper-mode USDC sweep simulation (Matt's word 2026-12-19): a
+// rehearsal of the live lane's "Take profit → USDC" button. The
+// paper engine is never touched — but since 2026-12-20 (Matt's word,
+// "Make the sim drop the cash tile when I sweep") the headline tiles
+// show the book as if the swept profit had already left it (see
+// simAdjustedFigures in render), so the rehearsal moves the same
+// numbers the live sweep will. State lives on the runner (D1
+// `papersim`, moved server-side 2026-12-20 at Matt's word so it
+// follows him across devices; ported back onto the Dec 18 rollback
+// 2026-12-22): applyBookPayload refreshes it from every /book
+// payload's paperSim field, and the sweep/reset buttons POST
+// sim-sweep / sim-reset intents. Sweepable is the book's official
+// realized P&L (the /book view's realizedPnl, exit-verification
+// adjusted) minus what the sim already swept; paperSweepableUsd
+// clamps it at $0, and a book reset clears the server-side sim back
+// to zero with the fresh book. Take-profit closes also auto-sweep
+// on the runner (Matt's word 2026-12-22) — those land here with
+// last.auto set, and the note below says so.
+let paperUsdc = { totalSwept: 0, last: null }
+
+// The sweepable total the amount input was last prefilled with;
+// the input re-prefills whenever that total changes (a new trade
+// banked more profit, or a sweep took some) — except while Matt is
+// typing in it, so an edit is never clobbered mid-keystroke.
+let paperUsdcPrefillFor = null
+
+function renderPaperUsdc(view) {
+  const strip = $("paper-usdc")
+  if (!strip) return
+  const realized = view && typeof view.realizedPnl === "number" ? view.realizedPnl : 0
+  const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
+  const amountInput = $("paper-usdc-amount")
+  if (amountInput && paperUsdcPrefillFor !== sweepable && document.activeElement !== amountInput) {
+    paperUsdcPrefillFor = sweepable
+    amountInput.value = sweepable > 0 ? sweepable.toFixed(2) : ""
+    amountInput.classList.remove("invalid")
+  }
+  $("paper-usdc-balance").textContent = money(paperUsdc.totalSwept)
+  const btn = $("paper-usdc-sweep")
+  if (btn) {
+    btn.disabled = sweepable <= 0
+    btn.textContent = sweepable > 0
+      ? `Take profit → USDC (sim) (${money(sweepable)})`
+      : "Take profit → USDC (sim)"
+  }
+  const note = $("paper-usdc-note")
+  if (note) {
+    note.textContent = paperUsdc.last
+      ? paperUsdc.last.auto
+        ? `Auto-swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} (take profit) — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+        : `Swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+      : "Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it."
+  }
+  const reset = $("paper-usdc-reset")
+  if (reset) reset.hidden = !(paperUsdc.totalSwept > 0 || paperUsdc.last)
+}
+
+function sweepPaperProfit() {
+  const realized = serverView && typeof serverView.realizedPnl === "number" ? serverView.realizedPnl : 0
+  const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
+  if (sweepable <= 0) return
+  // Partial amounts (Matt's word 2026-12-19): sweep what the amount
+  // input says, clamped to the sweepable total — never silently all
+  // of it. An empty/invalid amount just flags the input.
+  const amountInput = $("paper-usdc-amount")
+  const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, sweepable)
+  if (amount <= 0) {
+    if (amountInput) {
+      amountInput.classList.add("invalid")
+      amountInput.focus()
+    }
+    return
+  }
+  if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC? Paper sim — no real money moves.`)) return
+  // The sim state is the runner's now: the sim-sweep intent updates
+  // it server-side and the response's book payload carries the fresh
+  // paperSim back into applyBookPayload.
+  enqueue(async () => {
+    try {
+      const payload = await sendIntent({ type: "sim-sweep", amountUsd: amount })
+      if (payload && payload.message) setMessage(payload.message)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The sim sweep didn't happen.", true)
+    } finally {
+      // The headline tiles carry the sim adjustment now, so a sweep
+      // (or a reset) re-renders the whole account, not just the strip.
+      showAccount()
+    }
+  })
+}
+
+function resetPaperUsdc() {
+  enqueue(async () => {
+    try {
+      const payload = await sendIntent({ type: "sim-reset" })
+      if (payload && payload.message) setMessage(payload.message)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The sim reset didn't happen.", true)
+    } finally {
+      showAccount()
+    }
+  })
 }
 
 function listingFilters(settings) {
@@ -1044,6 +1177,9 @@ $("refresh").addEventListener("click", () => {
     }
   })
 })
+
+$("paper-usdc-sweep").addEventListener("click", () => sweepPaperProfit())
+$("paper-usdc-reset").addEventListener("click", () => resetPaperUsdc())
 
 $("reset").addEventListener("click", () => {
   if (!window.confirm("Reset the paper account? Open positions and trade history will be cleared.")) return

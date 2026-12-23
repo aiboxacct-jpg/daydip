@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { PaperOrderRouter } from "../src/exchange/router.ts"
 import { autoBuyNewListings, freshState, sellPosition } from "../src/paper.ts"
-import { auditTrades, isSuspectPrint, rideLaneSummary, summarizeTrades, tradeLane } from "../src/scorecard.ts"
+import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, summarizeTrades, tradeLane } from "../src/scorecard.ts"
 import type { ClosedTrade } from "../src/types.ts"
 
 const now = new Date("2026-12-14T12:00:00Z")
@@ -156,6 +156,45 @@ describe("scorecard summary", () => {
     assert.equal(summary.totalPnlUsd, 17.89)
     assert.equal(summary.flatLineUsd, 2.4)
     assert.equal(summary.bestPeakPct, 122.17)
+  })
+
+  it("paper USDC sim: sweepable is realized profit above what was already swept", () => {
+    assert.equal(paperSweepableUsd(12.34, 0), 12.34)
+    assert.equal(paperSweepableUsd(12.34, 5), 7.34)
+    assert.equal(paperSweepableUsd(12.34, 12.34), 0)
+    // Realized below the swept total (e.g. right after a reset) is a quiet $0.
+    assert.equal(paperSweepableUsd(-2, 5), 0)
+    assert.equal(paperSweepableUsd(0, 0), 0)
+    assert.equal(paperSweepableUsd(Number.NaN, Number.NaN), 0)
+  })
+
+  it("paper USDC sim: a typed amount sweeps exactly that much, clamped to sweepable", () => {
+    assert.equal(clampSweepAmountUsd(3.5, 10), 3.5)
+    assert.equal(clampSweepAmountUsd(25, 10), 10)
+    assert.equal(clampSweepAmountUsd(0, 10), 0)
+    assert.equal(clampSweepAmountUsd(-1, 10), 0)
+    assert.equal(clampSweepAmountUsd(Number.NaN, 10), 0)
+    assert.equal(clampSweepAmountUsd(5, 0), 0)
+  })
+
+  it("paper USDC sim: swept profit drops the cash and equity tiles, P&L reconciles", () => {
+    const fig = simAdjustedFigures({ cash: 90, equity: 130, startingBalance: 100 }, 12)
+    assert.equal(fig.cash, 78)
+    assert.equal(fig.equity, 118)
+    assert.equal(fig.totalPnl, 18)
+    assert.equal(fig.sweptShown, 12)
+    // The open-position value (equity − cash) never changes.
+    assert.equal(fig.equity - fig.cash, 40)
+    // Zero swept is the identity.
+    const untouched = simAdjustedFigures({ cash: 90, equity: 130, startingBalance: 100 }, 0)
+    assert.equal(untouched.cash, 90)
+    assert.equal(untouched.equity, 130)
+    assert.equal(untouched.totalPnl, 30)
+    // The clamp never takes a tile negative: swept shown caps at cash.
+    const clamped = simAdjustedFigures({ cash: 5, equity: 45, startingBalance: 100 }, 12)
+    assert.equal(clamped.sweptShown, 5)
+    assert.equal(clamped.cash, 0)
+    assert.equal(clamped.equity, 40)
   })
 
   it("carries the position source onto the closed trade", () => {
