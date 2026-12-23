@@ -361,7 +361,7 @@ function renderQuickSell(state) {
     right.className = "os-right"
     const val = document.createElement("span")
     val.className = `os-val ${tone(position.unrealizedPnl)}`
-    val.textContent = money(position.valueUsd)
+    val.textContent = signedMoney(position.unrealizedPnl)
     const pctEl = document.createElement("span")
     pctEl.className = `os-pct ${tone(position.unrealizedPnl)}`
     pctEl.textContent = ` ${pct(position.unrealizedPct)}`

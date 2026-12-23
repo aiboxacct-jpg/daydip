@@ -1102,3 +1102,8 @@ Site tiles (push127):
   button in the section header using the page's existing
   data-collapse mechanism; the choice persists per browser in
   localStorage (daydip-collapse-closed). View-only.
+- Site (push137): open position strips show the profit $
+  (signed unrealized P&L) instead of the position's current
+  value $ (Matt: "tell me the profit instead here"). The %
+  beside it is unchanged; the "$X in" on the left still shows
+  the stake, so value = stake + profit.
