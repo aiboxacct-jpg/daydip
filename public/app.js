@@ -596,16 +596,15 @@ function renderLadderWatch() {
     chip.append(sym)
     const pos = byCoin.get(entry.coinId)
     const status = document.createElement("span")
-    if (entry.banned) {
-      status.textContent = "· BANNED — corpsed"
-    } else if (pos) {
+    if (pos) {
       const pct = pos.costUsd ? (pos.unrealizedPnl / pos.costUsd) * 100 : 0
-      status.textContent = `· holding $${pos.costUsd} · ${pct >= 0 ? "+" : "-"}${Math.abs(pct).toFixed(1)}%`
+      const next = entry.nextStepUsd > entry.heldStepUsd ? ` · next $${entry.nextStepUsd}` : " · top step"
+      status.textContent = `· in $${entry.heldStepUsd} · ${pct >= 0 ? "+" : "-"}${Math.abs(pct).toFixed(1)}%${next}`
     } else {
-      status.textContent = `· next buy $${entry.nextStepUsd} · waiting`
+      status.textContent = `· in $${entry.heldStepUsd}`
     }
     chip.append(status)
-    if (pos && !entry.banned) {
+    if (pos) {
       const sell = document.createElement("button")
       sell.type = "button"
       sell.className = "lw-sell"
