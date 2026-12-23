@@ -296,6 +296,15 @@ function npPct(value) {
   return `${sign}${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`
 }
 
+// Chain label from a coinId prefix (multi-chain picks, Matt's word
+// 2026-12-23): the tile and ticker name the chain so an Ethereum or
+// Robinhood pick never reads as a Solana one.
+const CHAIN_LABELS = { solana: "Solana", eth: "Ethereum", base: "Base", bsc: "BNB Chain", robinhood: "Robinhood" }
+function chainLabel(coinId) {
+  const prefix = String(coinId || "").split(":")[0]
+  return CHAIN_LABELS[prefix] || prefix
+}
+
 // Token age from the runner's ageMinutes (listedAt → screen time):
 // "Age 5m" under an hour, "Age 3.2h" under 48h, "Age 2.1d" past
 // that, "Age —" when the runner didn't send one.
@@ -355,6 +364,12 @@ function renderQuickSell(state) {
       const tag = document.createElement("span")
       tag.className = "os-tag"
       tag.textContent = ` probe $${position.ladderStepUsd}`
+      left.append(tag)
+    }
+    if (typeof position.coinId === "string" && !position.coinId.startsWith("solana:")) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` · ${chainLabel(position.coinId)}`
       left.append(tag)
     }
     const inEl = document.createElement("span")
@@ -435,7 +450,10 @@ function renderNextPicks() {
     const chg = document.createElement("span")
     chg.className = "np-chg"
     chg.textContent = npPct(pick.change24hPct || 0)
-    top.append(sym, chg)
+    const chain = document.createElement("span")
+    chain.className = "np-chain"
+    chain.textContent = chainLabel(pick.coinId)
+    top.append(sym, chain, chg)
     tile.append(top)
     if (pick.pass) {
       const meta = document.createElement("div")
@@ -527,7 +545,7 @@ async function fetchPicks() {
 }
 
 // Incoming ticker (Matt's word 2026-12-23): feed listings that clear
-// the picks' basic gates (Solana, ≤2h old, ≥$5K liquidity, ≥+5%) but
+// the picks' basic gates (measured chains, ≤2h old, ≥$5K liquidity, ≥+5%) but
 // are not in the current picks yet and not currently held — the names
 // the next screen will route-test. Pure display: the feed is fetched
 // same-origin from /api/new; nothing here buys or screens.
@@ -554,8 +572,9 @@ function renderIncoming() {
   const now = Date.now()
   const seen = new Set()
   const incoming = []
+  const measuredChains = new Set(["solana", "ethereum", "base", "bnb chain", "robinhood"])
   for (const listing of feedListings) {
-    if (String(listing.chain || "").toLowerCase() !== "solana") continue
+    if (!measuredChains.has(String(listing.chain || "").toLowerCase())) continue
     if ((listing.liquidityUsd || 0) < 5000) continue
     if ((listing.change24hPct || 0) < 5) continue
     const listedAt = Date.parse(listing.listedAt || "")
@@ -579,7 +598,10 @@ function renderIncoming() {
   for (const listing of incoming.slice(0, 10)) {
     const chip = document.createElement("span")
     chip.className = "np-incoming-chip"
-    chip.textContent = `${listing.symbol} ${pct(listing.change24hPct)}`
+    const chainName = String(listing.chain || "")
+    chip.textContent = chainName.toLowerCase() === "solana"
+      ? `${listing.symbol} ${pct(listing.change24hPct)}`
+      : `${listing.symbol} · ${chainName} ${pct(listing.change24hPct)}`
     el.append(chip)
   }
 }

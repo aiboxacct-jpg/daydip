@@ -1120,3 +1120,19 @@ Site tiles (push127):
   are not in the current picks and not held, as blinking-label
   chips with their 24h change. Display only; refreshes with the
   book cycle (~20s).
+- Multi-chain port (runner, 2026-12-23): the Dec 20 EVM/Paraswap
+  section is ported back into the current runner via
+  apply-evm2.py (splices A–H; the legacy screenListings and the
+  removed flip-test/settle architecture stay out). Picks,
+  probeAuto screening, quote records, exit verification and the
+  exit watchdog now cover Ethereum, Base, Robinhood and BNB Chain
+  through Paraswap alongside Solana/Jupiter, with the identical
+  pass rules (route both ways, buy gap > −50%, round-trip ≤ 25%).
+  New harness test-evm2.mjs: 19/19 (Base + Robinhood pass, Ethereum
+  no-exit trap, $1 auto entry, quote record with decimals, corpse
+  verdict on a dead exit). All prior harnesses still pass.
+- Site (push140): pick tiles carry a chain label (Solana /
+  Ethereum / Base / BNB Chain / Robinhood) from the coinId prefix;
+  the incoming ticker now covers all measured chains and names
+  the chain on non-Solana chips; open-position strips tag
+  non-Solana positions with their chain.
