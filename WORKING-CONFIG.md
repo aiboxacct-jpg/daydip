@@ -1097,3 +1097,8 @@ Site tiles (push127):
 - Site (push135): Corpses tile number shrunk (Matt: "make this
   smaller the font") — #tile-corpses at 22px desktop / 17px
   mobile against the 34px / 26px stat size everywhere else.
+- Site (push136): Closed trades section is collapsible (Matt:
+  "can you let me hide this section if need be") — a Hide/Show
+  button in the section header using the page's existing
+  data-collapse mechanism; the choice persists per browser in
+  localStorage (daydip-collapse-closed). View-only.
