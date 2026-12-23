@@ -1014,3 +1014,16 @@ Site tiles (push127):
   computedAt) clears the set and a still-qualifying trap shows
   again. No runner change, no intent, no effect on trading,
   picks computation, or the ladder.
+
+## 2026-12-23 ~8:59 AM PT — Blinking rider tile (push129, site only)
+
+- Blinking rider tile on open positions — Matt 2026-12-23.
+- When an open position is riding (the /book view position's
+  `riding` flag), its open-position strip gets the `riding`
+  class: the whole strip blinks on the chat cards' riderblink
+  keyframes (opacity 1 → 0.45, 0.9s ease-in-out infinite
+  alternate) over a 2px mint border, and the plain " riding"
+  tag becomes a solid mint chip reading "RIDER · peak +N%"
+  (peak from the payload's peakPrice vs entryPrice; plain
+  "RIDER" when either is missing). Non-rider strips render
+  exactly as before. No runner change; picks tiles untouched.

@@ -497,6 +497,18 @@ input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral
 }
 .os-sym { font-weight: 700; }
 .os-tag { color: var(--mint); font-weight: 600; }
+/* Riding strip: the whole strip blinks on the chat cards' riderblink
+   keyframes (Matt 2026-12-23), with a solid RIDER chip on top. */
+@keyframes riderblink { from { opacity: 1; } to { opacity: 0.45; } }
+.os-strip.riding {
+  border: 2px solid var(--mint);
+  animation: riderblink 0.9s ease-in-out infinite alternate;
+}
+.os-rider-chip {
+  background: var(--mint); color: var(--lime-ink); border-radius: 6px;
+  padding: 1px 6px; margin-left: 6px; font-size: 11px; font-weight: 700;
+  letter-spacing: .03em; white-space: nowrap;
+}
 .os-in { color: var(--muted); }
 .os-right { white-space: nowrap; }
 .os-val { font-weight: 700; }

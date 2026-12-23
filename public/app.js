@@ -307,6 +307,10 @@ function npAge(ageMinutes) {
 // Open positions as one-line strips (the quick-sell section): symbol,
 // riding / probe tags, dollars in, live value + % and a Sell button
 // (the data-sell intent the section's click listener already sends).
+// A riding position's strip blinks (the .riding class + riderblink
+// keyframes in styles.css) with a solid RIDER chip naming the peak so
+// far — the same signal the chat trade cards give a rider sell
+// (Matt's word 2026-12-23).
 // Riders first, then biggest open P&L. NOTE: this render was called
 // from render() since the desk rebuild but never defined — the
 // ReferenceError silently killed the strips (and everything render()
@@ -327,17 +331,21 @@ function renderQuickSell(state) {
   section.append(label)
   for (const position of positions) {
     const strip = document.createElement("div")
-    strip.className = "os-strip"
+    strip.className = position.riding ? "os-strip riding" : "os-strip"
     const left = document.createElement("div")
     const sym = document.createElement("span")
     sym.className = "os-sym"
     sym.textContent = position.symbol
     left.append(sym)
     if (position.riding) {
-      const tag = document.createElement("span")
-      tag.className = "os-tag"
-      tag.textContent = " riding"
-      left.append(tag)
+      const chip = document.createElement("span")
+      chip.className = "os-rider-chip"
+      const peakPct =
+        typeof position.peakPrice === "number" && typeof position.entryPrice === "number" && position.entryPrice > 0
+          ? (position.peakPrice / position.entryPrice - 1) * 100
+          : null
+      chip.textContent = peakPct === null ? "RIDER" : `RIDER · peak ${pct(peakPct)}`
+      left.append(chip)
     }
     if (typeof position.ladderStepUsd === "number" && position.ladderStepUsd < 10) {
       const tag = document.createElement("span")
