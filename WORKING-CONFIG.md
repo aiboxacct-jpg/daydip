@@ -1107,3 +1107,9 @@ Site tiles (push127):
   value $ (Matt: "tell me the profit instead here"). The %
   beside it is unchanged; the "$X in" on the left still shows
   the stake, so value = stake + profit.
+- Site (push138): Corpses tile removed from the headline row
+  (Matt: "take this out... the issue is psychology, the first
+  thing you look at"). The corpse count/$ still lives in the
+  10-minute record report and the trade-derived Total Profit;
+  app.js render code is null-guarded, so the tile's absence is
+  safe.
