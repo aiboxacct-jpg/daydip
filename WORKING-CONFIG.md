@@ -745,3 +745,22 @@ now instead of guessed at flip time.
   mark-based expectation only — the manual sell still runs the same
   exit verification, so a dead exit (MONKE-style) is exposed on the
   sell itself, not hidden by the chip number.
+
+## Auto-sweep toggle (2026-12-22, Matt's word: "How do I know if its on auto sweep or not we should have a toggle for it")
+- The papersim doc carries `autoSweep` (absent = ON, the behavior
+  since the sweep port; only an explicit false is OFF), served on
+  every /book payload so the site toggle reads the real state on any
+  device. Site: an "Auto-sweep: ON / OFF" button in the USDC strip
+  (green when ON), book-key gated like the other sim intents via the
+  new runner intent `sim-autosweep`.
+- OFF: the runner's auto-sweep pass returns immediately — no sweeps,
+  and trades are NOT marked processed while OFF. Manual sim-sweep
+  still works. ON again: no catch-up — the flip marks every eligible
+  unprocessed take-profit as processed (same guard as sim-unsweep),
+  so only take-profits closing after the flip auto-sweep. A book
+  reset or sim-reset restores the default ON.
+- Verified in test-autosweep-old section (i) (52/52): OFF blocks and
+  doesn't mark, ON marks without sweeping, a post-flip close sweeps.
+- Side fix in the same pass: applyBookPayload now preserves
+  last.unsweep from the payload, so the strip note keeps reading
+  "Added back" after a refresh instead of reverting to "Swept".

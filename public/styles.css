@@ -563,6 +563,11 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   border: 1px solid var(--line); background: transparent; color: inherit;
   border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
 }
+/* Auto-sweep toggle (Matt's word 2026-12-22): state visible at a
+   glance — green when ON, muted when OFF. */
+#paper-usdc-autosweep { font-weight: 600; }
+#paper-usdc-autosweep[aria-pressed="true"] { border-color: var(--mint); color: var(--mint); }
+#paper-usdc-autosweep[aria-pressed="false"] { color: var(--muted); }
 /* Partial sweep amount entry (sim strip) */
 .sweep-amount-label {
   display: inline-flex;

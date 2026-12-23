@@ -42,9 +42,9 @@ function applyBookPayload(payload) {
     const sim = payload.paperSim
     const totalSwept = Number.isFinite(sim.totalSwept) && sim.totalSwept > 0 ? sim.totalSwept : 0
     const last = sim.last && Number.isFinite(sim.last.amountUsd) && typeof sim.last.at === "string"
-      ? { amountUsd: sim.last.amountUsd, at: sim.last.at, ...(sim.last.auto === true ? { auto: true } : {}) }
+      ? { amountUsd: sim.last.amountUsd, at: sim.last.at, ...(sim.last.auto === true ? { auto: true } : {}), ...(sim.last.unsweep === true ? { unsweep: true } : {}) }
       : null
-    paperUsdc = { totalSwept, last }
+    paperUsdc = { totalSwept, last, autoSweep: sim.autoSweep !== false }
   }
 }
 
@@ -852,7 +852,7 @@ function showAccount() {
 // to zero with the fresh book. Take-profit closes also auto-sweep
 // on the runner (Matt's word 2026-12-22) — those land here with
 // last.auto set, and the note below says so.
-let paperUsdc = { totalSwept: 0, last: null }
+let paperUsdc = { totalSwept: 0, last: null, autoSweep: true }
 
 // The sweepable total the amount input was last prefilled with;
 // the input re-prefills whenever that total changes (a new trade
@@ -885,6 +885,11 @@ function renderPaperUsdc(view) {
     unsweepBtn.textContent = paperUsdc.totalSwept > 0
       ? `USDC → Cash (sim) (${money(paperUsdc.totalSwept)})`
       : "USDC → Cash (sim)"
+  }
+  const autoBtn = $("paper-usdc-autosweep")
+  if (autoBtn) {
+    autoBtn.setAttribute("aria-pressed", paperUsdc.autoSweep ? "true" : "false")
+    autoBtn.textContent = paperUsdc.autoSweep ? "Auto-sweep: ON" : "Auto-sweep: OFF"
   }
   const note = $("paper-usdc-note")
   if (note) {
@@ -958,6 +963,27 @@ function unsweepPaperProfit() {
       if (payload && payload.message) setMessage(payload.message)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The sim add-back didn't happen.", true)
+    } finally {
+      showAccount()
+    }
+  })
+}
+
+// Auto-sweep toggle (Matt's word 2026-12-22: "How do I know if its
+// on auto sweep or not we should have a toggle for it"). The flag
+// lives on the runner's papersim doc, so the button reads the real
+// state on every device. OFF stops new auto-sweeps (manual sweep
+// still works); ON resumes for take-profits closing from that point
+// on — the runner marks anything that closed while OFF as processed,
+// so there is no catch-up sweep.
+function togglePaperAutoSweep() {
+  const enabled = !paperUsdc.autoSweep
+  enqueue(async () => {
+    try {
+      const payload = await sendIntent({ type: "sim-autosweep", enabled })
+      if (payload && payload.message) setMessage(payload.message)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The auto-sweep toggle didn't take.", true)
     } finally {
       showAccount()
     }
@@ -1266,6 +1292,7 @@ $("refresh").addEventListener("click", () => {
 
 $("paper-usdc-sweep").addEventListener("click", () => sweepPaperProfit())
 $("paper-usdc-unsweep").addEventListener("click", () => unsweepPaperProfit())
+$("paper-usdc-autosweep").addEventListener("click", () => togglePaperAutoSweep())
 $("paper-usdc-reset").addEventListener("click", () => resetPaperUsdc())
 
 $("reset").addEventListener("click", () => {
