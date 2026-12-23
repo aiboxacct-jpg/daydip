@@ -351,11 +351,12 @@ export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>)
 // When a take-profit would fire, a position whose last two marks both
 // rose and which sits at its highest mark since entry does not sell —
 // it converts to a rider and runs behind a trailing line: the higher
-// of 90% of its peak and +4% over entry, so a rider can never give back
+// of 95% of its peak and +4% over entry, so a rider can never give back
 // the whole win. The ride ends on that line (booked at the line), or at
 // market once the ride is 2 hours old. The −4% stop no longer applies
 // once riding; the +4% floor supersedes it.
-const RIDE_TRAIL_FACTOR = 0.9
+// Trail tightened 90% → 95% of peak at Matt's word, 2026-12-22.
+const RIDE_TRAIL_FACTOR = 0.95
 const RIDE_FLOOR_FACTOR = 1.04
 const RIDE_TIME_CAP_MS = 2 * 3_600_000
 // Max hold (Matt, 2026-12-17): a non-rider position still open 4
@@ -424,7 +425,7 @@ export function applyRiskExits(
     const peak = Math.max(base.peak, price)
     if (current.riding) {
       // Rider exits, behind the same 2-tick spike guard: the trailing
-      // line is the higher of 90% of the peak and the +4% floor, and a
+      // line is the higher of 95% of the peak and the +4% floor, and a
       // confirmed cross books at the line. The 2-hour cap is a clock,
       // not a print, so it needs no guard — it books at market through
       // the engine's at-market reason ("end_of_day") and fires even

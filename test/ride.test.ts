@@ -101,7 +101,7 @@ describe("ride lane", () => {
 
   it("books the trailing exit at the line once a cross confirms for two ticks", () => {
     let state = riding()
-    state = tick(state, 130, T3) // peak 130, trailing line 117
+    state = tick(state, 130, T3) // peak 130, trailing line 123.5 (95% of peak)
     state = tick(state, 116, T4) // first tick through the line: guard arms only
     assert.equal(state.positions.length, 1)
     assert.equal(state.trades.length, 0)
@@ -110,15 +110,21 @@ describe("ride lane", () => {
     assert.equal(state.trades.length, 1)
     const trade = state.trades[0]
     assert.equal(trade.reason, "take_profit")
-    assert.equal(trade.exitPrice, 117)
-    assert.equal(trade.pnlUsd, 34)
+    assert.equal(trade.exitPrice, 123.5)
+    assert.equal(trade.pnlUsd, 47)
     assert.equal(trade.ride, true)
     assert.equal(trade.peakPct, 30)
-    assert.equal(state.cash, 10034)
+    assert.equal(state.cash, 10047)
   })
 
   it("floors the exit at +4% when the peak barely cleared the trigger", () => {
-    let state = riding() // peak 112: trail 100.8, floor 104 — the floor is the line
+    // Convert with a peak of 109: trail 103.55, floor 104 — the floor
+    // is the line. (At the old 90% trail a peak of 112 also floored;
+    // at 95% its trail is 106.4, above the floor.)
+    const armed = tick(opened(), 108.5, T1)
+    let state = tick(armed, 109, T2)
+    assert.equal(state.positions[0].riding, true)
+    assert.equal(state.positions[0].peakPrice, 109)
     state = tick(state, 103, T3)
     assert.equal(state.positions.length, 1)
     state = tick(state, 103, T4)
@@ -129,19 +135,23 @@ describe("ride lane", () => {
     assert.equal(trade.pnlPct, 4)
     assert.equal(trade.pnlUsd, 8)
     assert.equal(trade.ride, true)
-    assert.equal(trade.peakPct, 12)
+    assert.equal(trade.peakPct, 9)
   })
 
-  it("supersedes the −4% stop once riding: a dip through the stop still exits at the floor", () => {
-    let state = riding()
-    state = tick(state, 95, T3) // through the old stop (96), but riders answer to the floor
+  it("supersedes the −4% stop once riding: a dip through the stop still exits at the line", () => {
+    // Convert at a peak of 130 so the trailing line is 123.5.
+    const armed = tick(opened(), 109, T1)
+    let state = tick(armed, 130, T2)
+    assert.equal(state.positions[0].riding, true)
+    assert.equal(state.positions[0].peakPrice, 130)
+    state = tick(state, 95, T3) // through the old stop (96), but riders answer to the line
     assert.equal(state.positions.length, 1)
     assert.equal(state.trades.length, 0)
     state = tick(state, 95, T4)
     assert.equal(state.positions.length, 0)
     assert.equal(state.trades[0].reason, "take_profit")
-    assert.equal(state.trades[0].exitPrice, 104)
-    assert.equal(state.trades[0].pnlUsd, 8)
+    assert.equal(state.trades[0].exitPrice, 123.5)
+    assert.equal(state.trades[0].pnlUsd, 47)
   })
 
   it("sells at market once the ride is two hours old", () => {

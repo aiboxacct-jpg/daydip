@@ -659,3 +659,13 @@ now instead of guessed at flip time.
   this port deployed, a `sim-reset` intent was run so the sim starts
   at totalSwept $0 on the rolled-back book (the trading book itself
   was not reset).
+
+## Rider trail tightened — 5% off peak (2026-12-22, Matt's word)
+
+- Rider trailing exit line changed from max(peak × 0.90, entry × 1.04)
+  to **max(peak × 0.95, entry × 1.04)**: a rider now sells when price
+  falls 5% off its peak instead of 10%. The +4%-over-entry floor is
+  unchanged, as are the conversion rule, the 2-tick guard, and the 2h
+  ride cap. One constant (`RIDE_TRAIL_FACTOR` in src/paper.ts); no
+  settings key, no book reset — open positions kept trading and any
+  current rider answers to the new line from the next tick.
