@@ -46,7 +46,7 @@ describe("local desk server", () => {
       assert.equal(page.status, 200)
       const html = await page.text()
       assert.match(html, /Day Dip/)
-      assert.match(html, /Reset paper account/)
+      assert.match(html, /tile-potential/)
       assert.match(html, /type="module"/)
 
       const market = await fetch(`${base}/api/market`)

@@ -841,3 +841,31 @@ Runner picks pipeline (new, read-only — it never trades):
   price}} through the book-key flow; traps greyed/dashed, no
   button; "Screened {time}" from computedAt; empty/error shows
   "No route-confirmed picks right now — next screen in ~15 min."
+
+## 2026-12-23 ~7:47 AM PT — Six sections removed + Potential tile (push124)
+
+At Matt's word ("remove these sections thanks — looks goood!") the
+homepage drops six below-the-fold sections, HTML + render code +
+dead CSS: My holdings (the collapsible detail cards — the one-line
+open-position strips at the top stay), New listings (the
+GeckoTerminal feed card; the page no longer fetches /api/new at
+all), the full Closed trades table (the compact cc-rows at the top
+stay; the closed-trade $ pops still fire — noteClosedTrades now
+runs from render() directly), the Equity chart, Settings, and
+Today's cheap picks (the CoinGecko watch table + Run today's picks
++ Refresh prices buttons). Gone with Settings: the page's only
+"Reset paper account" button and the settings form — the runner's
+settings/reset intents still exist, but nothing on the page sends
+them now; the book key is unaffected (it was always the sendIntent
+prompt + localStorage, never the form). Kept exactly as push123
+left them: headline tiles, sweep strip, open-position strips,
+Next picks, compact closed rows, market ticker, strategy panel,
+Scorecard. The header Refresh button and the visibility/pageshow/
+interval refreshes now just re-read the book (+ /picks).
+
+New headline tile "Potential" (Matt's word, same push): value =
+the two numbers in the Total P&L split line added together —
+shownRealized (realized net of the sim sweep, exactly as the line
+computes it) + state.unrealizedPnl — signed and colored by sign
+like the equity tile. Deliberately NOT derived from equity, so
+the tile always matches realized + open to the cent.
