@@ -1094,3 +1094,6 @@ Site tiles (push127):
   plus a day-start line under it — "Started 8:19 AM PT · 2h 44m
   in" — from the book's createdAt (its reset time), duration
   recomputed on every render.
+- Site (push135): Corpses tile number shrunk (Matt: "make this
+  smaller the font") — #tile-corpses at 22px desktop / 17px
+  mobile against the 34px / 26px stat size everywhere else.

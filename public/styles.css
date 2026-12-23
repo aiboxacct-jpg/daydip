@@ -365,6 +365,7 @@ input[type="number"], input[type="text"] {
   .stat { font-size: 26px; }
   #pnl { font-size: 19px; }
   .stat.day { font-size: 18px; }
+  #tile-corpses { font-size: 17px; }
 }
 
 /* Closed-trade $ bubble pops (Matt's word 2026-12-18) */
@@ -481,6 +482,9 @@ input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral
 .desk-head .meta { margin: 0; white-space: nowrap; }
 #tile-potential.up, #tile-corpses.flat { color: var(--mint); }
 #tile-potential.down, #tile-corpses.down { color: var(--coral); }
+/* Corpses tile number runs smaller than the other stats
+   (Matt's word 2026-12-23: "make this smaller the font"). */
+#tile-corpses { font-size: 22px; }
 #tile-potential.flat { color: var(--muted); }
 
 /* Sweep strip, compact: balance, amount, and the three buttons on
