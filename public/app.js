@@ -873,12 +873,21 @@ function renderPaperUsdc(view) {
       ? `Take profit → USDC (sim) (${money(sweepable)})`
       : "Take profit → USDC (sim)"
   }
+  const unsweepBtn = $("paper-usdc-unsweep")
+  if (unsweepBtn) {
+    unsweepBtn.disabled = !(paperUsdc.totalSwept > 0)
+    unsweepBtn.textContent = paperUsdc.totalSwept > 0
+      ? `USDC → Cash (sim) (${money(paperUsdc.totalSwept)})`
+      : "USDC → Cash (sim)"
+  }
   const note = $("paper-usdc-note")
   if (note) {
     note.textContent = paperUsdc.last
-      ? paperUsdc.last.auto
-        ? `Auto-swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} (take profit) — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
-        : `Swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+      ? paperUsdc.last.unsweep
+        ? `Added back ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} (to cash) — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+        : paperUsdc.last.auto
+          ? `Auto-swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} (take profit) — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
+          : `Swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
       : "Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it."
   }
   const reset = $("paper-usdc-reset")
@@ -914,6 +923,36 @@ function sweepPaperProfit() {
     } finally {
       // The headline tiles carry the sim adjustment now, so a sweep
       // (or a reset) re-renders the whole account, not just the strip.
+      showAccount()
+    }
+  })
+}
+
+// Add back USDC to cash (Matt's word 2026-12-22): the reverse of the
+// sweep. Same amount input and clamping as the sweep, but against the
+// sim balance (totalSwept) — never more than was swept. The runner's
+// sim-unsweep intent drops totalSwept, so the Cash and Equity tiles
+// rise by the same amount; the official record is untouched.
+function unsweepPaperProfit() {
+  const balance = paperUsdc.totalSwept
+  if (!(balance > 0)) return
+  const amountInput = $("paper-usdc-amount")
+  const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, balance)
+  if (amount <= 0) {
+    if (amountInput) {
+      amountInput.classList.add("invalid")
+      amountInput.focus()
+    }
+    return
+  }
+  if (!window.confirm(`Add back ${money(amount)} from USDC to cash? Paper sim — no real money moves.`)) return
+  enqueue(async () => {
+    try {
+      const payload = await sendIntent({ type: "sim-unsweep", amountUsd: amount })
+      if (payload && payload.message) setMessage(payload.message)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The sim add-back didn't happen.", true)
+    } finally {
       showAccount()
     }
   })
@@ -1220,6 +1259,7 @@ $("refresh").addEventListener("click", () => {
 })
 
 $("paper-usdc-sweep").addEventListener("click", () => sweepPaperProfit())
+$("paper-usdc-unsweep").addEventListener("click", () => unsweepPaperProfit())
 $("paper-usdc-reset").addEventListener("click", () => resetPaperUsdc())
 
 $("reset").addEventListener("click", () => {

@@ -718,3 +718,22 @@ now instead of guessed at flip time.
   (`data-sell` + the `{type: "sell", positionId}` intent), so a quick
   sell is the same manual sell with the same exit verification — no
   runner change, no new sell path.
+
+## USDC add-back — sim-unsweep (2026-12-22, Matt's word via the Kalshi chat: "add the ability to add back USDC to cash (which of course would move up equity)")
+- Runner intent `sim-unsweep` + site button "USDC → Cash (sim)" beside
+  the sweep button, sharing the amount input. A valid amount adds back
+  that much, clamped to the sim balance (totalSwept); no amount adds
+  back the full balance. totalSwept drops, so the sim-adjusted Cash
+  and Equity tiles rise by the same amount; official realized and the
+  trading record are untouched — a bucket move, exactly reversing the
+  sweep. The strip note reads "Added back +$X · time (to cash)" after
+  one lands (last.unsweep on the papersim doc).
+- Accounting guard (verified in test-autosweep-old section h, 38/38):
+  lowering totalSwept raises sweepable, and a take-profit trade that
+  closed while sweepable was $0 is still unprocessed — without the
+  guard the next auto-sweep pass would re-sweep it into the add-back
+  room and silently reverse the add-back. The unsweep therefore marks
+  every currently-eligible unprocessed take-profit trade as processed:
+  returned money stays in cash; only take-profits closing AFTER an
+  add-back auto-sweep. sim-reset behavior unchanged (it clears the id
+  list, so post-reset re-sweeps remain possible, as before).
