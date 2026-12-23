@@ -554,6 +554,69 @@ async function fetchPicks() {
   renderIncoming()
 }
 
+// Ladder watch (Matt's word 2026-12-23): every coin with ladder
+// progress from the runner's /ladder — where the token is right now,
+// and, for held coins, the live P&L plus a Sell button on the chip
+// itself (the same book-key sell intent as the position strips).
+let ladderEntries = []
+async function fetchLadder() {
+  try {
+    const response = await fetch(`${RUNNER}/ladder`, { headers: { accept: "application/json" } })
+    if (!response.ok) throw new Error("ladder unavailable")
+    const data = await response.json()
+    ladderEntries = Array.isArray(data.entries) ? data.entries : []
+  } catch {
+    ladderEntries = []
+  }
+  renderLadderWatch()
+}
+
+function renderLadderWatch() {
+  const el = $("np-ladder")
+  if (!el) return
+  const byCoin = new Map((lastState?.positions ?? []).map((pos) => [pos.coinId, pos]))
+  const entries = (ladderEntries || []).filter((e) => e && e.symbol)
+  if (!entries.length) {
+    el.hidden = true
+    el.innerHTML = ""
+    return
+  }
+  el.hidden = false
+  el.innerHTML = ""
+  const label = document.createElement("span")
+  label.className = "np-ladder-label"
+  label.textContent = "Ladder watch"
+  el.append(label)
+  for (const entry of entries) {
+    const chip = document.createElement("span")
+    chip.className = "np-ladder-chip" + (entry.banned ? " banned" : "")
+    const sym = document.createElement("span")
+    sym.className = "lw-sym"
+    sym.textContent = entry.symbol
+    chip.append(sym)
+    const pos = byCoin.get(entry.coinId)
+    const status = document.createElement("span")
+    if (entry.banned) {
+      status.textContent = "· BANNED — corpsed"
+    } else if (pos) {
+      const pct = pos.costUsd ? (pos.unrealizedPnl / pos.costUsd) * 100 : 0
+      status.textContent = `· holding $${pos.costUsd} · ${pct >= 0 ? "+" : "-"}${Math.abs(pct).toFixed(1)}%`
+    } else {
+      status.textContent = `· next buy $${entry.nextStepUsd} · waiting`
+    }
+    chip.append(status)
+    if (pos && !entry.banned) {
+      const sell = document.createElement("button")
+      sell.type = "button"
+      sell.className = "lw-sell"
+      sell.dataset.sell = pos.id
+      sell.textContent = "Sell"
+      chip.append(sell)
+    }
+    el.append(chip)
+  }
+}
+
 // Incoming ticker (Matt's word 2026-12-23): feed listings that clear
 // the picks' basic gates (measured chains, ≤2h old, ≥$5K liquidity, ≥+5%) but
 // are not in the current picks yet and not currently held — the names
@@ -1109,6 +1172,7 @@ async function refreshBook(options = {}) {
     showAccount()
     void fetchPicks()
     void fetchIncoming()
+    void fetchLadder()
     if (announce) setMessage("")
   } catch (error) {
     const warning = error instanceof Error && error.message ? error.message : "Couldn't reach the DayDip book."
@@ -1153,6 +1217,18 @@ $("np-grid").addEventListener("click", (event) => {
     renderNextPicks()
     return
   }
+  const button = event.target.closest("button[data-sell]")
+  if (!button || button.disabled) return
+  button.disabled = true
+  sendIntent({ type: "sell", positionId: button.dataset.sell })
+    .then((payload) => setMessage(payload.message || "Sold."))
+    .catch((error) => setMessage(error instanceof Error ? error.message : "The sale didn't happen.", true))
+    .finally(() => showAccount())
+})
+
+// Ladder watch Sell buttons: the same book-key sell intent as the
+// open-position strips and the HOLDING pick tiles.
+$("np-ladder").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sell]")
   if (!button || button.disabled) return
   button.disabled = true
