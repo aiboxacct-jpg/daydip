@@ -345,6 +345,44 @@ function stackItem(head, rows) {
   return item
 }
 
+// Quick-sell strip (Matt's word 2026-12-22): one chip per open position
+// between the headline tiles and the USDC strip — ticker, open %, and a
+// small Sell button (same data-sell intent as the holdings list), riders
+// first, then biggest open gain first. Hidden when nothing is open.
+function renderQuickSell(state) {
+  const strip = $("quick-sell")
+  if (!strip) return
+  const rows = [...(state.positions || [])].sort(
+    (a, b) =>
+      Number(b.riding) - Number(a.riding) ||
+      (b.unrealizedPnl || 0) - (a.unrealizedPnl || 0),
+  )
+  strip.replaceChildren()
+  strip.hidden = !rows.length
+  if (!rows.length) return
+  const label = document.createElement("span")
+  label.className = "qs-label"
+  label.textContent = "Quick sell"
+  strip.append(label)
+  for (const position of rows) {
+    const chip = document.createElement("span")
+    chip.className = "qs-chip"
+    const sym = document.createElement("span")
+    sym.className = "qs-sym"
+    sym.textContent = position.symbol
+    const pctEl = document.createElement("span")
+    pctEl.className = `qs-pct ${tone(position.unrealizedPnl)}`
+    pctEl.textContent = pct(position.unrealizedPct)
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "qs-sell"
+    button.dataset.sell = position.id
+    button.textContent = "Sell"
+    chip.append(sym, pctEl, button)
+    strip.append(chip)
+  }
+}
+
 function renderPicks(state) {
   const body = $("picks-body")
   if (!body) return
@@ -754,6 +792,7 @@ function render(state) {
   renderTicker(state)
   renderWatch(state)
   renderPicks(state)
+  renderQuickSell(state)
   renderTrades(state)
   renderScorecard(state)
   drawChart(state)
@@ -1201,6 +1240,16 @@ $("reset").addEventListener("click", () => {
 })
 
 $("picks-body").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-sell]")
+  if (!button || button.disabled) return
+  button.disabled = true
+  sendIntent({ type: "sell", positionId: button.dataset.sell })
+    .then((payload) => setMessage(payload.message || "Sold."))
+    .catch((error) => setMessage(error instanceof Error ? error.message : "The sale didn't happen.", true))
+    .finally(() => showAccount())
+})
+
+$("quick-sell").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-sell]")
   if (!button || button.disabled) return
   button.disabled = true

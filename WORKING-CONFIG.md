@@ -708,3 +708,13 @@ now instead of guessed at flip time.
   P&L vs the starting balance ($100) — the exact number the P&L tile
   already shows, so the two tiles always agree in color. No change
   to tone(), the CSS, the P&L tile, settings, or the book.
+
+## Quick-sell strip (2026-12-22, Matt's word: "a tiny line between the 5 tiles above and the USDC area that has each ticker with a small sell button so I don't have go find in that list")
+- Site-only (push116). A `#quick-sell` strip sits between the headline
+  stat tiles and the USDC sim section: one chip per open position —
+  ticker, signed open %, and a small Sell button. Chips sort riders
+  first, then by open P&L descending; the strip hides when nothing is
+  open. The buttons reuse the exact holdings-list mechanism
+  (`data-sell` + the `{type: "sell", positionId}` intent), so a quick
+  sell is the same manual sell with the same exit verification — no
+  runner change, no new sell path.

@@ -533,6 +533,35 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   margin-left: auto;
 }
 .usdc-sim-side .meta { margin: 0; flex-basis: 100%; order: 3; }
+/* Quick-sell strip (Matt's word 2026-12-22): one chip per open position
+   between the headline tiles and the USDC strip, so taking profit by
+   hand never means hunting through the holdings list. */
+.quick-sell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-bottom: 16px;
+}
+.quick-sell[hidden] { display: none; }
+.quick-sell .qs-label {
+  font-size: 11px; font-weight: 600; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted); margin-right: 2px;
+}
+.quick-sell .qs-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 999px; padding: 3px 4px 3px 11px;
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.quick-sell .qs-sym { font-weight: 700; }
+.quick-sell .qs-pct.up { color: var(--mint); }
+.quick-sell .qs-pct.down { color: var(--coral); }
+.quick-sell .qs-pct.flat { color: var(--muted); }
+.quick-sell button.qs-sell {
+  border: 1px solid var(--line); background: transparent; color: inherit;
+  border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+}
 /* Partial sweep amount entry (sim strip) */
 .sweep-amount-label {
   display: inline-flex;
