@@ -1089,3 +1089,8 @@ Site tiles (push127):
   again would double-count and give $110.62, which is not a
   profit figure; the trade-derived number equals the official
   realized to the cent and is the true total profit.
+- Site (push134): Total Profit promoted to full stat size with
+  its own kicker label (Matt: "use the same size as the $"),
+  plus a day-start line under it — "Started 8:19 AM PT · 2h 44m
+  in" — from the book's createdAt (its reset time), duration
+  recomputed on every render.

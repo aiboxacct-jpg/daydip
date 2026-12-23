@@ -707,8 +707,32 @@ function render(state) {
     const countedPnl = countedTrades.reduce((sum, trade) => sum + (trade.pnlUsd || 0), 0)
     const corpseStakes = corpseTrades.reduce((sum, trade) => sum + (trade.costUsd || 0), 0)
     const totalProfit = Math.round((countedPnl - corpseStakes) * 100) / 100
-    totalProfitTile.className = `meta ${tone(totalProfit)}`
-    totalProfitTile.textContent = `Total Profit ${signedMoney(totalProfit)}`
+    totalProfitTile.className = `stat ${tone(totalProfit)}`
+    totalProfitTile.textContent = signedMoney(totalProfit)
+  }
+  // Day start + running duration under Total Profit (Matt's
+  // word 2026-12-23): when this book started (its reset time,
+  // state.createdAt) in Pacific time, and how long it has been
+  // running, recomputed on every render so the duration stays
+  // current while the page sits open.
+  const dayStartTile = $("tile-day-start")
+  if (dayStartTile) {
+    const startedMs = Date.parse(state.createdAt || "")
+    if (Number.isFinite(startedMs)) {
+      const startLabel = new Date(startedMs).toLocaleTimeString("en-US", {
+        timeZone: "America/Los_Angeles",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+      const elapsedMin = Math.max(0, Math.floor((Date.now() - startedMs) / 60_000))
+      const duration =
+        elapsedMin >= 60
+          ? `${Math.floor(elapsedMin / 60)}h ${elapsedMin % 60}m`
+          : `${elapsedMin}m`
+      dayStartTile.textContent = `Started ${startLabel} PT · ${duration} in`
+    } else {
+      dayStartTile.textContent = ""
+    }
   }
   const corpsesTile = $("tile-corpses")
   if (corpsesTile) {
