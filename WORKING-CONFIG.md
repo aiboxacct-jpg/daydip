@@ -764,3 +764,10 @@ now instead of guessed at flip time.
 - Side fix in the same pass: applyBookPayload now preserves
   last.unsweep from the payload, so the strip note keeps reading
   "Added back" after a refresh instead of reverting to "Swept".
+
+## SOL in the market ticker (2026-12-22, Matt's word with a screenshot of the BTC/ETH ticker: "Add SOL price please")
+- Third ticker item beside BTC and ETH in #market-ticker. SOL was
+  already in the ranked watchlist the runner serves (view.watchlist),
+  so this is site-only: a ticker-sol item in index.html and a
+  paint("SOL", ...) call in renderTicker. The "Market today" verdict
+  line still keys off BTC, unchanged.

@@ -190,8 +190,10 @@ function renderTicker(state) {
   }
   const btc = find("BTC")
   const eth = find("ETH")
+  const sol = find("SOL")
   paint("BTC", btc)
   paint("ETH", eth)
+  paint("SOL", sol)
   const verdict = $("ticker-verdict")
   if (verdict) {
     if (!btc) {
