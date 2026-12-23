@@ -382,6 +382,13 @@ export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>)
 // market once the ride is 2 hours old. The −4% stop no longer applies
 // once riding; the +4% floor supersedes it.
 // Trail tightened 90% → 95% of peak at Matt's word, 2026-12-22.
+// Hard bank (Matt's word 2026-12-23, the FLAPPYBIRD lesson): a rider
+// whose peak reaches this multiple of its entry banks at market on
+// the spot instead of trailing on. FLAPPYBIRD peaked +110.91% on the
+// feed while its pool died under a green chart; the trail line never
+// triggered because the price never dipped. Banking the double
+// shrinks the window a rider spends exposed past +100%.
+const RIDE_HARD_BANK_FACTOR = 2
 const RIDE_TRAIL_FACTOR = 0.95
 const RIDE_FLOOR_FACTOR = 1.04
 const RIDE_TIME_CAP_MS = 2 * 3_600_000
@@ -458,9 +465,16 @@ export function applyRiskExits(
       // while a line cross is still arming.
       const exitLine = Math.max(peak * RIDE_TRAIL_FACTOR, current.entryPrice * RIDE_FLOOR_FACTOR)
       const ride = price <= exitLine ? base.ride + 1 : 0
+      // Hard bank first: the peak is a persisted level, not a print,
+      // so no extra confirmation ticks — and the close books at the
+      // current market price, so a peak set by a one-tick wick banks
+      // only what the market still shows, never the wick itself.
+      const hardBank = peak >= current.entryPrice * RIDE_HARD_BANK_FACTOR
       const capReached =
         base.rideStartedAt != null && now.getTime() - Date.parse(base.rideStartedAt) >= RIDE_TIME_CAP_MS
-      if (ride >= 2) {
+      if (hardBank) {
+        next = closePosition(next, { ...current, peakPrice: peak }, price, "take_profit", now, id, router)
+      } else if (ride >= 2) {
         next = closePosition(next, { ...current, peakPrice: peak }, exitLine, "take_profit", now, id, router)
       } else if (capReached) {
         next = closePosition(next, { ...current, peakPrice: peak }, price, "end_of_day", now, id, router)
