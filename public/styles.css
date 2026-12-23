@@ -586,3 +586,22 @@ button.np-sell:disabled { opacity: .55; cursor: default; }
 .cc-pnl.up { color: var(--mint); }
 .cc-pnl.down { color: var(--coral); }
 .cc-pnl.flat { color: var(--muted); }
+
+/* Incoming ticker (Matt 2026-12-23): names that cleared the basic
+   gates and are waiting for the next route-test screen. The label
+   blinks on the riderblink keyframes so it catches the eye. */
+.np-incoming {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 2px 8px; padding: 6px 10px;
+  border: 1px dashed var(--line); border-radius: 10px;
+  font-size: 12.5px; font-variant-numeric: tabular-nums;
+}
+.np-incoming[hidden] { display: none; }
+.np-incoming-label {
+  font-weight: 700; color: var(--mint);
+  animation: riderblink 0.9s ease-in-out infinite alternate;
+}
+.np-incoming-chip {
+  padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
+}

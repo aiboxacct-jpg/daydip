@@ -261,6 +261,8 @@ function renderClosedCompact(state) {
 // until the next screen (view-only).
 let serverPicks = null
 let picksFailed = false
+let openSymbolSet = new Set()
+let feedListings = null
 
 // Trap-tile dismissals (Matt's word 2026-12-23): view-only and
 // client-side. Dismissed coinIds live in localStorage TOGETHER
@@ -322,6 +324,8 @@ function renderQuickSell(state) {
   const positions = [...(state.positions || [])].sort(
     (a, b) => (b.riding ? 1 : 0) - (a.riding ? 1 : 0) || (b.unrealizedPnl || 0) - (a.unrealizedPnl || 0),
   )
+  openSymbolSet = new Set(positions.map((p) => p.symbol))
+  renderIncoming()
   section.replaceChildren()
   section.hidden = positions.length === 0
   if (!positions.length) return
@@ -519,6 +523,65 @@ async function fetchPicks() {
     picksFailed = true
   }
   renderNextPicks()
+  renderIncoming()
+}
+
+// Incoming ticker (Matt's word 2026-12-23): feed listings that clear
+// the picks' basic gates (Solana, ≤2h old, ≥$5K liquidity, ≥+5%) but
+// are not in the current picks yet and not currently held — the names
+// the next screen will route-test. Pure display: the feed is fetched
+// same-origin from /api/new; nothing here buys or screens.
+async function fetchIncoming() {
+  try {
+    const response = await fetch("/api/new", { headers: { accept: "application/json" } })
+    if (!response.ok) return
+    const data = await response.json()
+    feedListings = Array.isArray(data.listings) ? data.listings : null
+  } catch {
+    feedListings = null
+  }
+  renderIncoming()
+}
+
+function renderIncoming() {
+  const el = $("np-incoming")
+  if (!el) return
+  if (!feedListings) {
+    el.hidden = true
+    return
+  }
+  const pickSymbols = new Set((serverPicks && Array.isArray(serverPicks.picks) ? serverPicks.picks : []).map((p) => p.symbol))
+  const now = Date.now()
+  const seen = new Set()
+  const incoming = []
+  for (const listing of feedListings) {
+    if (String(listing.chain || "").toLowerCase() !== "solana") continue
+    if ((listing.liquidityUsd || 0) < 5000) continue
+    if ((listing.change24hPct || 0) < 5) continue
+    const listedAt = Date.parse(listing.listedAt || "")
+    if (!Number.isFinite(listedAt) || (now - listedAt) / 60000 > 120) continue
+    if (pickSymbols.has(listing.symbol) || openSymbolSet.has(listing.symbol) || seen.has(listing.symbol)) continue
+    seen.add(listing.symbol)
+    incoming.push(listing)
+  }
+  incoming.sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0))
+  if (!incoming.length) {
+    el.hidden = true
+    el.replaceChildren()
+    return
+  }
+  el.hidden = false
+  el.replaceChildren()
+  const label = document.createElement("span")
+  label.className = "np-incoming-label"
+  label.textContent = "Token incoming…"
+  el.append(label)
+  for (const listing of incoming.slice(0, 10)) {
+    const chip = document.createElement("span")
+    chip.className = "np-incoming-chip"
+    chip.textContent = `${listing.symbol} ${pct(listing.change24hPct)}`
+    el.append(chip)
+  }
 }
 
 function renderRideLane(state) {
@@ -1012,6 +1075,7 @@ async function refreshBook(options = {}) {
     await fetchBook()
     showAccount()
     void fetchPicks()
+    void fetchIncoming()
     if (announce) setMessage("")
   } catch (error) {
     const warning = error instanceof Error && error.message ? error.message : "Couldn't reach the DayDip book."

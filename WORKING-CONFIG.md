@@ -1113,3 +1113,10 @@ Site tiles (push127):
   10-minute record report and the trade-derived Total Profit;
   app.js render code is null-guarded, so the tile's absence is
   safe.
+- Site (push139): incoming ticker above the picks grid (Matt:
+  "Token incoming..." blinking, "like a ticker of sorts") — the
+  page fetches /api/new same-origin and shows feed listings that
+  clear the picks' basic gates (Solana, ≤2h, ≥$5K liq, ≥+5%) but
+  are not in the current picks and not held, as blinking-label
+  chips with their 24h change. Display only; refreshes with the
+  book cycle (~20s).
