@@ -323,12 +323,17 @@ export function sellPosition(
   now      ,
   id              ,
   router             ,
+  // The manual sell intent takes the default. The runner's exit
+  // watchdog (2026-12-20, restored 2026-12-22) passes
+  // "exit_watchdog" so its early exits book under their own reason
+  // through this same sell path.
+  reason             = "manual",
 )                                                      {
   const position = state.positions.find((item) => item.id === positionId)
   if (!position) return { state, sold: false, message: "That pick is already closed." }
   if (!(position.lastPrice > 0)) return { state, sold: false, message: `No price to sell ${position.symbol}.` }
   return {
-    state: closePosition(state, position, position.lastPrice, "manual", now, id, router),
+    state: closePosition(state, position, position.lastPrice, reason, now, id, router),
     sold: true,
     message: `Paper sold ${position.symbol}.`,
   }

@@ -669,3 +669,32 @@ now instead of guessed at flip time.
   ride cap. One constant (`RIDE_TRAIL_FACTOR` in src/paper.ts); no
   settings key, no book reset — open positions kept trading and any
   current rider answers to the new line from the next tick.
+
+## Exit watchdog restored — alone (2026-12-22, Matt's word: "Restore the exit watchdog only")
+
+- The Dec 18 rollback removed the exit watchdog with everything
+  else; Matt ordered ONLY the watchdog back. Nothing else returns:
+  no buy-gap refusal, no age floors, no re-buys, no five chains, no
+  flip-test, no live lane, and the max hold stays 4h. Settings
+  remain exactly the Dec 18 set and the book was NOT reset.
+- Behavior (ported from the pre-rollback runner, Solana-only — no
+  EVM/Paraswap path): each tick, after the snapshot's risk exits and
+  before the entry screen / auto-buy, the watchdog re-quotes the
+  real Jupiter sell quote for open positions at full size — RIDERS
+  FIRST, riders included — at most 6 quotes per tick. When a quote
+  returns a route and the gap (quoted proceeds vs the position's
+  current paper mark) is in **(−90%, −25%]**, the position closes
+  immediately through the engine's normal sell path with reason
+  `exit_watchdog`, overriding a rider's trailing line. A no_route
+  quote holds (nothing to sell into); a gap at or below −90% holds
+  (corpse territory — the normal lines and held-out accounting
+  handle it); a gap above −25% holds (normal TP/stop/trail logic
+  governs). A watchdog close books like any other close and flows
+  through exit verification the same way.
+- Engine: `sellPosition` regained its optional `reason` parameter
+  (default "manual") and `ExitReason` regained "exit_watchdog" —
+  the exact shape the pre-rollback engine had. The site's reason
+  label map shows these closes as "Exit watchdog".
+- Record: actions log to the D1 `watchdog` doc and are served at
+  GET /watchdog as {items, summary, lastPass}, where lastPass is the
+  most recent pass report {at, checked, bailed, heldNoRoute}.

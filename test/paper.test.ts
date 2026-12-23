@@ -227,6 +227,17 @@ describe("exits and the daily tick", () => {
     assert.equal(normal2.quarantinedUsd, 0)
   })
 
+  it("books a sell under the caller's reason (exit watchdog) and defaults to manual", () => {
+    const at = new Date("2026-12-14T15:00:00Z")
+    const start = opened()
+    const watched = sellPosition(start, start.positions[0].id, at, ids(), router, "exit_watchdog")
+    assert.equal(watched.sold, true)
+    assert.equal(watched.state.trades.length, 1)
+    assert.equal(watched.state.trades[0].reason, "exit_watchdog")
+    const manual = sellPosition(start, start.positions[0].id, at, ids(), router)
+    assert.equal(manual.state.trades[0].reason, "manual")
+  })
+
   it("marks open P&L as the price moves and does not buy twice the same day", () => {
     const first = runTradingTick(book(now, { pickCount: 1, dollarsPerDay: 200, startingBalance: 10_000, autoRun: true }), snapshot(now, coins), now, router, { forceRun: true, id: ids() })
     assert.equal(first.run?.reason, "filled")
