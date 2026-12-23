@@ -698,3 +698,13 @@ now instead of guessed at flip time.
 - Record: actions log to the D1 `watchdog` doc and are served at
   GET /watchdog as {items, summary, lastPass}, where lastPass is the
   most recent pass report {at, checked, bailed, heldNoRoute}.
+
+## Equity tile colored by up/down (2026-12-22, Matt's word: "Show equity red down and green up")
+
+- Site-only (public/app.js): the Equity tile now takes the same tone
+  class as the Total P&L tile — `stat ${tone(fig.totalPnl)}` — so it
+  renders mint green when the book is up, coral red when down, muted
+  when flat. The up/down measure is `fig.totalPnl`, the sim-adjusted
+  P&L vs the starting balance ($100) — the exact number the P&L tile
+  already shows, so the two tiles always agree in color. No change
+  to tone(), the CSS, the P&L tile, settings, or the book.

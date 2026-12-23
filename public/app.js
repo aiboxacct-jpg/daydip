@@ -680,6 +680,7 @@ function render(state) {
   const startBalance = state.settings?.startingBalance || 100
   const fig = simAdjustedFigures({ cash: state.cash, equity: state.equity, startingBalance: startBalance }, paperUsdc.totalSwept)
   $("cash").textContent = money(fig.cash)
+  $("equity").className = `stat ${tone(fig.totalPnl)}`
   $("equity").textContent = money(fig.equity)
   const pnl = $("pnl")
   pnl.className = `stat ${tone(fig.totalPnl)}`
