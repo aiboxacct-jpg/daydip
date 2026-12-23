@@ -346,9 +346,12 @@ function stackItem(head, rows) {
 }
 
 // Quick-sell strip (Matt's word 2026-12-22): one chip per open position
-// between the headline tiles and the USDC strip — ticker, open %, and a
-// small Sell button (same data-sell intent as the holdings list), riders
-// first, then biggest open gain first. Hidden when nothing is open.
+// between the headline tiles and the USDC strip — ticker, open %, the
+// dollar amount the position should yield if sold now (its current
+// mark value; the sell itself still runs exit verification, so a dead
+// exit is exposed on the sell, not by this number), and a small Sell
+// button (same data-sell intent as the holdings list), riders first,
+// then biggest open gain first. Hidden when nothing is open.
 function renderQuickSell(state) {
   const strip = $("quick-sell")
   if (!strip) return
@@ -373,12 +376,15 @@ function renderQuickSell(state) {
     const pctEl = document.createElement("span")
     pctEl.className = `qs-pct ${tone(position.unrealizedPnl)}`
     pctEl.textContent = pct(position.unrealizedPct)
+    const yieldEl = document.createElement("span")
+    yieldEl.className = "qs-yield"
+    yieldEl.textContent = money(position.valueUsd)
     const button = document.createElement("button")
     button.type = "button"
     button.className = "qs-sell"
     button.dataset.sell = position.id
     button.textContent = "Sell"
-    chip.append(sym, pctEl, button)
+    chip.append(sym, pctEl, yieldEl, button)
     strip.append(chip)
   }
 }

@@ -737,3 +737,11 @@ now instead of guessed at flip time.
   returned money stays in cash; only take-profits closing AFTER an
   add-back auto-sweep. sim-reset behavior unchanged (it clears the id
   list, so post-reset re-sweeps remain possible, as before).
+
+## Quick-sell chips show the yield (2026-12-22, Matt's word via the Kalshi chat: "can you add the dollar amount it should yield as well")
+- Site-only (push118). Each quick-sell chip now reads
+  SYMBOL · open % · $yield · [Sell], where the yield is the position's
+  current mark value (what a sell at the mark would pay). It is a
+  mark-based expectation only — the manual sell still runs the same
+  exit verification, so a dead exit (MONKE-style) is exposed on the
+  sell itself, not hidden by the chip number.

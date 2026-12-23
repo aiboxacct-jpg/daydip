@@ -555,6 +555,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
 .quick-sell .qs-sym { font-weight: 700; }
+.quick-sell .qs-yield { color: var(--muted); font-weight: 600; }
 .quick-sell .qs-pct.up { color: var(--mint); }
 .quick-sell .qs-pct.down { color: var(--coral); }
 .quick-sell .qs-pct.flat { color: var(--muted); }
