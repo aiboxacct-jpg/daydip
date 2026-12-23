@@ -695,6 +695,21 @@ function render(state) {
     const losses = countedTrades.filter((trade) => trade.pnlUsd < -0.004).length
     recordTile.textContent = `${wins}W – ${losses}L`
   }
+  // Total Profit under the Record (Matt's word 2026-12-23:
+  // "subtract the corpses ... to get my Total Profit"): counted
+  // wins and losses, minus every corpse's deducted stake. The
+  // book's equity already carries that same deduction, so this
+  // is computed from the trades — subtracting the corpses from
+  // equity itself would count them twice. Ties to the official
+  // realized to the cent.
+  const totalProfitTile = $("tile-total-profit")
+  if (totalProfitTile) {
+    const countedPnl = countedTrades.reduce((sum, trade) => sum + (trade.pnlUsd || 0), 0)
+    const corpseStakes = corpseTrades.reduce((sum, trade) => sum + (trade.costUsd || 0), 0)
+    const totalProfit = Math.round((countedPnl - corpseStakes) * 100) / 100
+    totalProfitTile.className = `meta ${tone(totalProfit)}`
+    totalProfitTile.textContent = `Total Profit ${signedMoney(totalProfit)}`
+  }
   const corpsesTile = $("tile-corpses")
   if (corpsesTile) {
     const deducted = corpseTrades.reduce((sum, trade) => sum + (trade.costUsd || 0), 0)

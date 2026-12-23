@@ -1073,3 +1073,19 @@ Site tiles (push127):
   2026-12-23 ~10:38 AM PT.
 - Site (push132): the two "next screen in ~15 min" empty-picks
   notes now read "~5 min" to match the new cadence.
+
+## 2026-12-23 ~10:56 AM PT — Total Profit on the Record tile (push133, site only)
+
+- Total Profit line on the Record tile — Matt 2026-12-23, on his
+  screenshot of the Record tile: "on this tile subtract the
+  corpses from the equity to get my Total Profit put that #
+  there."
+- The Record tile gains a meta line under the W–L: "Total Profit
+  +$29.62" (green/red by sign), computed from the same view
+  trades the tile judges: counted wins + losses minus every
+  corpse's deducted stake. Note the arithmetic as told to Matt:
+  the book's equity ALREADY has the corpses deducted (equity
+  fell $10 when LUNG corpsed), so subtracting them from equity
+  again would double-count and give $110.62, which is not a
+  profit figure; the trade-derived number equals the official
+  realized to the cent and is the true total profit.
