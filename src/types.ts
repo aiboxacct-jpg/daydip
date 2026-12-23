@@ -92,6 +92,8 @@ export interface Position {
   recentMarks?: number[]
   /** Highest mark since entry, updated every tick. */
   peakPrice?: number
+  /** Probe ladder (2026-12-23): the ladder step this position was bought at ($1/$2/$5/$10); absent on non-ladder buys. Steps under $10 are probes — +4%/−4% lines, no rider conversion. */
+  ladderStepUsd?: number
   /** Ride lane: converted at the take-profit line instead of selling (momentum held). */
   riding?: boolean
   /** When the ride conversion happened (ISO). The ride time cap runs from here. */
@@ -121,6 +123,8 @@ export interface ClosedTrade {
   reason: ExitReason
   /** Where the position came from. Missing on trades closed before this was recorded. */
   source?: PositionSource
+  /** Probe ladder (2026-12-23): the ladder step the closed position was bought at, carried from the position so the runner can advance the ladder. */
+  ladderStepUsd?: number
   /** Ride lane: the position rode past its take-profit line before closing. */
   ride?: boolean
   /** Ride lane: peak gain over entry, in percent, at the close. */

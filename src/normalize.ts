@@ -51,6 +51,10 @@ function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[]
         : undefined,
       peakPrice:
         typeof row.peakPrice === "number" && Number.isFinite(row.peakPrice) && row.peakPrice > 0 ? row.peakPrice : undefined,
+      ladderStepUsd:
+        typeof row.ladderStepUsd === "number" && Number.isFinite(row.ladderStepUsd) && row.ladderStepUsd > 0
+          ? row.ladderStepUsd
+          : undefined,
       riding: row.riding === true,
       rideStartedAt: typeof row.rideStartedAt === "string" ? row.rideStartedAt : undefined,
       rideTicks: finite(row.rideTicks, 0),

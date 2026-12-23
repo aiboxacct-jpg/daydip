@@ -476,9 +476,9 @@ input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral
   gap: 10px; margin: 14px 2px 6px;
 }
 .desk-head .meta { margin: 0; white-space: nowrap; }
-#tile-realized.up, #tile-potential.up, #tile-corpses.flat { color: var(--mint); }
-#tile-realized.down, #tile-potential.down, #tile-corpses.down { color: var(--coral); }
-#tile-realized.flat, #tile-potential.flat { color: var(--muted); }
+#tile-potential.up, #tile-corpses.flat { color: var(--mint); }
+#tile-potential.down, #tile-corpses.down { color: var(--coral); }
+#tile-potential.flat { color: var(--muted); }
 
 /* Sweep strip, compact: balance, amount, and the three buttons on
    one row; the rehearsal note drops to a small line underneath. */
@@ -531,6 +531,7 @@ button.np-buy {
   border-radius: 7px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
 }
 button.np-buy:disabled { opacity: .55; cursor: default; }
+.np-banned { font-size: 12px; margin-top: 7px; line-height: 1.35; font-weight: 700; color: var(--coral); }
 .np-note { margin: 6px 2px 0; font-size: 12px; }
 
 /* Closed trades, compact rows under the picks. */

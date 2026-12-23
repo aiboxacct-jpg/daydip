@@ -127,6 +127,20 @@ export interface ListingBuy {
   chain?: string
   exchange?: string
   source?: "manual" | "new-listing-auto"
+  /** Probe ladder (2026-12-23): the ladder step sizing this buy. Steps under the top step are probes — +4%/−4% lines, no rider conversion. */
+  ladderStepUsd?: number
+}
+
+// Probe ladder lines (Matt's word 2026-12-23): a probe must prove
+// its exit route small — it flat-sells at +4% and stops at −4%, and
+// never converts to a rider. Only the top step ($10) trades under
+// the normal settings lines with rider conversion allowed.
+const PROBE_TAKE_PROFIT_PCT = 4
+const PROBE_STOP_LOSS_PCT = 4
+const LADDER_TOP_STEP_USD = 10
+
+export function isProbeStep(ladderStepUsd: number | undefined): boolean {
+  return typeof ladderStepUsd === "number" && ladderStepUsd > 0 && ladderStepUsd < LADDER_TOP_STEP_USD
 }
 
 export function buyNewListing(
@@ -158,6 +172,7 @@ export function buyNewListing(
   }
   const qty = fill.qty * (spend / fill.quoteUsd)
   const day = tradingDayKey(now, state.settings.dayStartHour, state.settings.dayStartMinute)
+  const probe = isProbeStep(coin.ladderStepUsd)
   const position: Position = {
     id: id(),
     coinId: coin.coinId,
@@ -168,13 +183,16 @@ export function buyNewListing(
     costUsd: spend,
     openedAt: now.toISOString(),
     tradingDay: day,
-    takeProfitPrice: fill.price * (1 + state.settings.takeProfitPct / 100),
-    stopLossPrice: fill.price * (1 - state.settings.stopLossPct / 100),
+    takeProfitPrice: fill.price * (1 + (probe ? PROBE_TAKE_PROFIT_PCT : state.settings.takeProfitPct) / 100),
+    stopLossPrice: fill.price * (1 - (probe ? PROBE_STOP_LOSS_PCT : state.settings.stopLossPct) / 100),
     lastPrice: fill.price,
     source: coin.source ?? "manual",
     chain: coin.chain,
     exchange: coin.exchange,
     priceStale: false,
+    ...(typeof coin.ladderStepUsd === "number" && coin.ladderStepUsd > 0
+      ? { ladderStepUsd: coin.ladderStepUsd }
+      : {}),
   }
   return {
     state: {
@@ -291,6 +309,9 @@ function closePosition(
     closedAt: now.toISOString(),
     reason,
     source: position.source,
+    // Probe ladder: the step rides onto the trade so the runner's
+    // ladder pass can advance / reset / ban the coin on this close.
+    ...(typeof position.ladderStepUsd === "number" ? { ladderStepUsd: position.ladderStepUsd } : {}),
     // Ride lane: a position that rode past its take-profit line flags
     // its closing trade, with the peak gain it reached, so the record
     // separates riders from line exits. Manual sells of a rider carry
@@ -461,9 +482,11 @@ export function applyRiskExits(
         // Ride conversion: momentum means the last two tick-to-tick
         // moves both rose strictly and this mark is the highest since
         // entry (base.peak excludes the current mark). Anything less
-        // sells at the line exactly as before.
+        // sells at the line exactly as before. Probe-ladder positions
+        // (steps under $10) never convert — a probe always flat-sells
+        // at its line (Matt's word 2026-12-23).
         const rising = marks.length >= 3 && marks[2] > marks[1] && marks[1] > marks[0]
-        if (rising && price >= base.peak) {
+        if (!isProbeStep(current.ladderStepUsd) && rising && price >= base.peak) {
           counters.set(current.id, {
             ...base,
             tp: 0,

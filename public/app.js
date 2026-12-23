@@ -272,6 +272,70 @@ function npAge(ageMinutes) {
   return `Age ${(ageMinutes / (60 * 24)).toFixed(1)}d`
 }
 
+// Open positions as one-line strips (the quick-sell section): symbol,
+// riding / probe tags, dollars in, live value + % and a Sell button
+// (the data-sell intent the section's click listener already sends).
+// Riders first, then biggest open P&L. NOTE: this render was called
+// from render() since the desk rebuild but never defined — the
+// ReferenceError silently killed the strips (and everything render()
+// does after the call) until 2026-12-23, when the probe-ladder build
+// needed the strips to mark probe positions.
+function renderQuickSell(state) {
+  const section = $("quick-sell")
+  if (!section) return
+  const positions = [...(state.positions || [])].sort(
+    (a, b) => (b.riding ? 1 : 0) - (a.riding ? 1 : 0) || (b.unrealizedPnl || 0) - (a.unrealizedPnl || 0),
+  )
+  section.replaceChildren()
+  section.hidden = positions.length === 0
+  if (!positions.length) return
+  const label = document.createElement("h2")
+  label.className = "desk-label"
+  label.textContent = "Open positions"
+  section.append(label)
+  for (const position of positions) {
+    const strip = document.createElement("div")
+    strip.className = "os-strip"
+    const left = document.createElement("div")
+    const sym = document.createElement("span")
+    sym.className = "os-sym"
+    sym.textContent = position.symbol
+    left.append(sym)
+    if (position.riding) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = " riding"
+      left.append(tag)
+    }
+    if (typeof position.ladderStepUsd === "number" && position.ladderStepUsd < 10) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` probe $${position.ladderStepUsd}`
+      left.append(tag)
+    }
+    const inEl = document.createElement("span")
+    inEl.className = "os-in"
+    inEl.textContent = ` · ${money(position.costUsd)} in`
+    left.append(inEl)
+    const right = document.createElement("div")
+    right.className = "os-right"
+    const val = document.createElement("span")
+    val.className = `os-val ${tone(position.unrealizedPnl)}`
+    val.textContent = money(position.valueUsd)
+    const pctEl = document.createElement("span")
+    pctEl.className = `os-pct ${tone(position.unrealizedPnl)}`
+    pctEl.textContent = ` ${pct(position.unrealizedPct)}`
+    const sell = document.createElement("button")
+    sell.type = "button"
+    sell.className = "os-sell"
+    sell.dataset.sell = position.id
+    sell.textContent = "Sell"
+    right.append(val, pctEl, document.createTextNode(" "), sell)
+    strip.append(left, right)
+    section.append(strip)
+  }
+}
+
 function renderNextPicks() {
   const grid = $("np-grid")
   const screened = $("np-screened")
@@ -321,12 +385,26 @@ function renderNextPicks() {
       const why = document.createElement("div")
       why.className = "np-why"
       why.textContent = pick.why || ""
-      const button = document.createElement("button")
-      button.type = "button"
-      button.className = "np-buy"
-      button.dataset.pickBuy = pick.coinId
-      button.textContent = "Buy $10"
-      tile.append(meta, why, button)
+      tile.append(meta, why)
+      if (pick.ladderBanned) {
+        // Probe ladder: a coin that corpsed is banned for the rest
+        // of the book — no button, at any size.
+        const banned = document.createElement("div")
+        banned.className = "np-banned"
+        banned.textContent = "BANNED — corpsed"
+        tile.append(banned)
+      } else {
+        // Probe ladder: the button names the step the runner will
+        // actually size (it ignores any client amount) — $1 probe
+        // first, up the ladder on counted wins, $10 at the top.
+        const button = document.createElement("button")
+        button.type = "button"
+        button.className = "np-buy"
+        button.dataset.pickBuy = pick.coinId
+        const step = typeof pick.ladderStepUsd === "number" ? pick.ladderStepUsd : 10
+        button.textContent = step === 1 ? "Buy $1 · probe" : `Buy $${step}`
+        tile.append(button)
+      }
     } else {
       const trap = document.createElement("div")
       trap.className = "np-trap"
@@ -501,11 +579,6 @@ function render(state) {
   // the Scorecard judges — suspects stay out of the record, and a
   // NO EXIT corpse (flipReal false, not a suspect print) counts on
   // its own tile at the stake it deducted.
-  const realizedTile = $("tile-realized")
-  if (realizedTile) {
-    realizedTile.className = `stat ${tone(shownRealized)}`
-    realizedTile.textContent = signedMoney(shownRealized)
-  }
   // Potential tile (Matt's word 2026-12-23): exactly the two numbers
   // in the split line above added together — realized (net of the
   // sim sweep, same as the line) plus open unrealized — so the tile

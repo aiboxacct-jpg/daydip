@@ -885,3 +885,51 @@ stats line ends with the age — "Age 5m" under 60 minutes,
 "Age 3.2h" under 48h, "Age 2.1d" past that, "Age —" when the
 runner sent none; trap tiles carry the age in their TRAP line.
 No trading behavior changed.
+
+## 2026-12-23 ~8:05 AM PT — Probe ladder + re-buys OFF + Realized tile dropped (push126 + runner)
+
+Probe ladder (Matt's word: "Build the probe ladder — we aren't
+holding the bag but earning all the way to the top"). A coin must
+prove its exit route small before it earns size. The runner holds
+per-coin ladder state in the D1 doc `probeladder` (reset with the
+book): stepIndex into $1 → $2 → $5 → $10, plus a banned flag.
+
+- Sizing: EVERY manual buy (the `buy` intent) is sized by the
+  runner from the ladder — the client-supplied amount is ignored.
+  A banned coin's buy is refused: "probe ladder: coin banned
+  after a corpse".
+- Probes ($1/$2/$5): take-profit +4%, stop −4% (per-position lines
+  set at buy time from the position's ladderStepUsd stamp), NO
+  rider conversion — a probe always flat-sells at its TP. Max-hold
+  unchanged (4h). The $10 step trades under the normal rules
+  (+8%/−4%, riders allowed).
+- Transitions, judged when a ladder position closes, on the
+  view-layer exit verification (flipReal — the same source as the
+  corpse accounting): counted win (pnl > 0, TP or manual sell in
+  profit) → one step up (a $10 win keeps $10); counted close at
+  pnl ≤ 0 → back to $1; corpse close (flipReal === false) → the
+  coin is banned for the rest of the book; suspect closes change
+  nothing (expunged positions record no trade, so they change
+  nothing either).
+- Re-buys: OFF (Matt 2026-12-23) — replaced by the probe ladder.
+  The ladder is the only way back into a coin after a close. (The
+  post-rollback engine had no re-buy path left to disable — the
+  Dec 18 rollback removed it and the watchdog port kept it out —
+  and nothing in this build reintroduces one: no buy ever opens
+  with a re-buy flag.)
+- Auto-buy stays OFF and untouched; the ladder governs manual
+  buys only.
+- Site: the Next picks Buy button names the step — "Buy $1 ·
+  probe", "Buy $2", "Buy $5", "Buy $10" — from ladderStepUsd /
+  ladderBanned joined onto GET /picks at serve time; a banned
+  coin's tile shows "BANNED — corpsed" with no button. Open
+  position strips tag probes "probe $N".
+- Also in this push: the strips themselves. renderQuickSell was
+  called by render() since the desk rebuild but never defined —
+  the ReferenceError silently killed the open-position strips (and
+  the rest of that render pass) until now; it is implemented to
+  the .os-strip CSS that shipped with the desk.
+- Realized tile dropped (Matt's word, same morning): #tile-realized
+  removed (HTML + render wiring + tile CSS). The Total P&L split
+  line still shows realized + open as text, and the Potential tile
+  still computes realized + open unrealized from the same fields.
