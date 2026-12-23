@@ -1001,3 +1001,16 @@ Site tiles (push127):
   or "Probe ladder: MANUAL" (from the book's probeAuto setting) —
   with a small toggle that flips it through the same settings
   intent.
+
+## 2026-12-23 ~8:28 AM PT — Trap-tile dismiss × (push128, site only)
+
+- Trap-tile dismiss × (view-only, clears on next screen) — Matt 2026-12-23.
+- Every trap tile (pass === false) in Next picks gets a small ×
+  at its top-right; pass, HOLDING and banned tiles get none.
+  Clicking hides the tile immediately. The dismissal is purely
+  client-side: dismissed coinIds persist in localStorage
+  (`daydip-dismissed-traps`) together with the picks computedAt
+  they were dismissed under, so a new screen (different
+  computedAt) clears the set and a still-qualifying trap shows
+  again. No runner change, no intent, no effect on trading,
+  picks computation, or the ladder.

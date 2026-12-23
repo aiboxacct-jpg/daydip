@@ -257,9 +257,37 @@ function renderClosedCompact(state) {
 // highlighted with a HOLDING tag and a Sell button (the same
 // book-key sell intent the open-position strips send); other pass
 // tiles show their ladder step as plain info. Traps render greyed
-// and dashed with their reason.
+// and dashed with their reason, plus a × that dismisses the tile
+// until the next screen (view-only).
 let serverPicks = null
 let picksFailed = false
+
+// Trap-tile dismissals (Matt's word 2026-12-23): view-only and
+// client-side. Dismissed coinIds live in localStorage TOGETHER
+// WITH the picks computedAt they were dismissed under — when a
+// new screen arrives (a different computedAt) the set no longer
+// applies, so a trap that still qualifies shows again on the
+// fresh screen. No intent, no runner contact, no effect on
+// trading or the ladder.
+const NP_DISMISS_KEY = "daydip-dismissed-traps"
+function npDismissedTraps(computedAt) {
+  try {
+    const raw = localStorage.getItem(NP_DISMISS_KEY)
+    if (!raw) return new Set()
+    const stored = JSON.parse(raw)
+    if (!stored || stored.computedAt !== computedAt || !Array.isArray(stored.coinIds)) return new Set()
+    return new Set(stored.coinIds)
+  } catch {
+    return new Set()
+  }
+}
+function npDismissTrap(coinId, computedAt) {
+  const set = npDismissedTraps(computedAt)
+  set.add(coinId)
+  try {
+    localStorage.setItem(NP_DISMISS_KEY, JSON.stringify({ computedAt, coinIds: [...set] }))
+  } catch {}
+}
 
 function npPct(value) {
   const sign = value > 0 ? "+" : value < 0 ? "−" : ""
@@ -364,15 +392,20 @@ function renderNextPicks() {
   // 2026-12-23: "the tile highlight which ones we have bought
   // currently with a sell button just in case").
   const heldByCoinId = new Map((lastState?.positions || []).map((p) => [p.coinId, p]))
+  // Dismissed traps for THIS screen only (the set is keyed to
+  // this computedAt — a new screen brings them back if they
+  // still qualify).
+  const dismissedTraps = npDismissedTraps(serverPicks.computedAt || null)
+  const visiblePicks = picks.filter((pick) => pick.pass || !dismissedTraps.has(pick.coinId))
   grid.replaceChildren()
-  if (!picks.length) {
+  if (!visiblePicks.length) {
     const note = document.createElement("p")
     note.className = "empty-note"
     note.textContent = "No route-confirmed picks right now — next screen in ~15 min."
     grid.append(note)
     return
   }
-  for (const pick of picks) {
+  for (const pick of visiblePicks) {
     const tile = document.createElement("div")
     tile.className = pick.pass ? "np-tile" : "np-tile trap"
     const top = document.createElement("div")
@@ -433,6 +466,18 @@ function renderNextPicks() {
       trap.className = "np-trap"
       trap.textContent = `TRAP — ${pick.trapReason || "failed the route test"} · ${npAge(pick.ageMinutes)}. ${pick.why || ""}`
       tile.append(trap)
+      // Traps only: a small × dismisses the tile from this
+      // screen's view (persisted against this computedAt — the
+      // next screen clears it). View-only; nothing is sent
+      // anywhere.
+      const dismiss = document.createElement("button")
+      dismiss.type = "button"
+      dismiss.className = "np-dismiss"
+      dismiss.dataset.dismissTrap = pick.coinId
+      dismiss.textContent = "×"
+      dismiss.title = "Dismiss until the next screen"
+      dismiss.setAttribute("aria-label", `Dismiss ${pick.symbol} until the next screen`)
+      tile.append(dismiss)
     }
     grid.append(tile)
   }
@@ -935,9 +980,17 @@ $("quick-sell").addEventListener("click", (event) => {
 })
 
 // Pick tiles carry no Buy button anymore (the probe ladder owns
-// entries) — the only tile button is Sell on a HOLDING tile, wired
-// to the same book-key sell intent as the open-position strips.
+// entries) — the tile buttons are Sell on a HOLDING tile, wired
+// to the same book-key sell intent as the open-position strips,
+// and the × on trap tiles, which only hides the tile for the
+// rest of this screen (view-only, no intent).
 $("np-grid").addEventListener("click", (event) => {
+  const dismissButton = event.target.closest("button[data-dismiss-trap]")
+  if (dismissButton) {
+    npDismissTrap(dismissButton.dataset.dismissTrap, serverPicks?.computedAt || null)
+    renderNextPicks()
+    return
+  }
   const button = event.target.closest("button[data-sell]")
   if (!button || button.disabled) return
   button.disabled = true

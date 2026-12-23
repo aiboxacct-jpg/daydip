@@ -519,7 +519,14 @@ button.os-sell {
   background: var(--card); border: 1px solid var(--line); border-radius: 12px;
   padding: 9px 10px; min-width: 0;
 }
-.np-tile.trap { background: var(--card-2); border-style: dashed; opacity: .8; }
+.np-tile.trap { background: var(--card-2); border-style: dashed; opacity: .8; position: relative; }
+.np-tile.trap .np-top { padding-right: 16px; }
+button.np-dismiss {
+  position: absolute; top: 2px; right: 4px;
+  background: none; border: none; color: var(--muted);
+  font-size: 16px; line-height: 1; padding: 4px 6px; cursor: pointer;
+}
+button.np-dismiss:hover { color: var(--coral); }
 .np-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .np-sym { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .np-chg { font-size: 12px; font-weight: 700; color: var(--mint); white-space: nowrap; }
