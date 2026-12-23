@@ -404,7 +404,14 @@ function renderNextPicks() {
   // this computedAt — a new screen brings them back if they
   // still qualify).
   const dismissedTraps = npDismissedTraps(serverPicks.computedAt || null)
-  const visiblePicks = picks.filter((pick) => pick.pass || !dismissedTraps.has(pick.coinId))
+  // Dismissible tiles: traps (pass === false) and BANNED tiles
+  // (Matt's word 2026-12-23, on the LUNG screenshot) — a held
+  // tile is never dismissible, it carries the Sell button.
+  const visiblePicks = picks.filter((pick) =>
+    !pick.pass || (pick.ladderBanned && !heldByCoinId.has(pick.coinId))
+      ? !dismissedTraps.has(pick.coinId)
+      : true,
+  )
   grid.replaceChildren()
   if (!visiblePicks.length) {
     const note = document.createElement("p")
@@ -455,10 +462,21 @@ function renderNextPicks() {
       } else if (pick.ladderBanned) {
         // Probe ladder: a coin that corpsed is banned for the rest
         // of the book — no entry, at any size, in either mode.
+        // Same dismiss × as the trap tiles (Matt's word
+        // 2026-12-23): view-only, keyed to this screen.
+        tile.classList.add("banned")
         const banned = document.createElement("div")
         banned.className = "np-banned"
         banned.textContent = "BANNED — corpsed"
         tile.append(banned)
+        const dismiss = document.createElement("button")
+        dismiss.type = "button"
+        dismiss.className = "np-dismiss"
+        dismiss.dataset.dismissTrap = pick.coinId
+        dismiss.textContent = "×"
+        dismiss.title = "Dismiss until the next screen"
+        dismiss.setAttribute("aria-label", `Dismiss ${pick.symbol} until the next screen`)
+        tile.append(dismiss)
       } else {
         // Not held: the ladder step is information, not a button —
         // entries are named to Everest (manual mode) or happen on

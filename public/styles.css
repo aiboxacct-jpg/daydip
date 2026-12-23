@@ -533,6 +533,8 @@ button.os-sell {
 }
 .np-tile.trap { background: var(--card-2); border-style: dashed; opacity: .8; position: relative; }
 .np-tile.trap .np-top { padding-right: 16px; }
+.np-tile.banned { position: relative; }
+.np-tile.banned .np-top { padding-right: 16px; }
 button.np-dismiss {
   position: absolute; top: 2px; right: 4px;
   background: none; border: none; color: var(--muted);

@@ -1027,3 +1027,19 @@ Site tiles (push127):
   (peak from the payload's peakPrice vs entryPrice; plain
   "RIDER" when either is missing). Non-rider strips render
   exactly as before. No runner change; picks tiles untouched.
+
+## 2026-12-23 ~10:05 AM PT — Banned-tile dismiss × (push130, site only)
+
+- Banned-tile dismiss × — Matt 2026-12-23, on his screenshot of
+  the LUNG "BANNED — corpsed" pick tile: "go ahead and add an
+  x tile for this as well."
+- BANNED tiles (pass, ladderBanned, not currently held) get the
+  same × as trap tiles, wired to the same click handler and the
+  same localStorage set (`daydip-dismissed-traps`, keyed to the
+  screen's computedAt — a new screen brings the tile back if it
+  still qualifies). The visible-picks filter now hides a
+  dismissed coin only when its tile is dismissible (trap or
+  banned-and-not-held); a HOLDING tile is never hidden. CSS
+  adds `.np-tile.banned { position: relative; }` so the × sits
+  top-right exactly as on traps. View-only: no runner change,
+  no intent, no effect on the ban itself or the ladder.
