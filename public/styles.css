@@ -498,7 +498,7 @@ input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral
 .quick-sell { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; }
 .quick-sell .desk-label { margin: 2px 2px 0; }
 .os-strip {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
   background: var(--card); border: 1px solid var(--line); border-radius: 12px;
   padding: 7px 10px; font-size: 13px; font-variant-numeric: tabular-nums;
 }
@@ -517,7 +517,8 @@ input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral
   letter-spacing: .03em; white-space: nowrap;
 }
 .os-in { color: var(--muted); }
-.os-right { white-space: nowrap; }
+.os-strip > div { min-width: 0; }
+.os-right { white-space: nowrap; margin-left: auto; flex-shrink: 0; }
 .os-val { font-weight: 700; }
 .os-val.up, .os-pct.up { color: var(--mint); }
 .os-val.down, .os-pct.down { color: var(--coral); }
@@ -618,7 +619,7 @@ button.np-sell:disabled { opacity: .55; cursor: default; }
 .np-ladder[hidden] { display: none; }
 .np-ladder-label { font-weight: 700; color: var(--ink); }
 .np-ladder-chip {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; box-sizing: border-box;
   padding: 1px 7px; border-radius: 999px;
   border: 1px solid var(--line); color: var(--muted); white-space: nowrap;
 }
