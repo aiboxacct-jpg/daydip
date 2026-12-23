@@ -1136,3 +1136,8 @@ Site tiles (push127):
   the incoming ticker now covers all measured chains and names
   the chain on non-Solana chips; open-position strips tag
   non-Solana positions with their chain.
+- Site (push141): pick tiles show LIVE Liq / Vol / 24h change
+  from the latest feed listing (refreshed on the page's normal
+  cycle via the incoming ticker's /api/new fetch); RT and gap
+  stay frozen as the screen's route-test verdict. Trap tiles
+  show no Liq/Vol (verdict line only), unchanged.

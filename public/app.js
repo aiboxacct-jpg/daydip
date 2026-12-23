@@ -419,6 +419,13 @@ function renderNextPicks() {
   // 2026-12-23: "the tile highlight which ones we have bought
   // currently with a sell button just in case").
   const heldByCoinId = new Map((lastState?.positions || []).map((p) => [p.coinId, p]))
+  // Live tile numbers (Matt's word 2026-12-23): Liq, Vol and the
+  // 24h change on a tile come from the latest feed listing when
+  // one is on hand, so they move between screens. RT and gap stay
+  // frozen — they are the screen's route-test verdict, and a
+  // verdict must not drift away from the numbers it was computed
+  // from.
+  const liveByCoinId = new Map((feedListings || []).map((l) => [String(l.id), l]))
   // Dismissed traps for THIS screen only (the set is keyed to
   // this computedAt — a new screen brings them back if they
   // still qualify).
@@ -447,9 +454,10 @@ function renderNextPicks() {
     const sym = document.createElement("span")
     sym.className = "np-sym"
     sym.textContent = pick.symbol
+    const live = liveByCoinId.get(pick.coinId)
     const chg = document.createElement("span")
     chg.className = "np-chg"
-    chg.textContent = npPct(pick.change24hPct || 0)
+    chg.textContent = npPct((live && typeof live.change24hPct === "number" ? live.change24hPct : pick.change24hPct) || 0)
     const chain = document.createElement("span")
     chain.className = "np-chain"
     chain.textContent = chainLabel(pick.coinId)
@@ -460,7 +468,9 @@ function renderNextPicks() {
       meta.className = "np-meta"
       const rt = typeof pick.roundTripPct === "number" ? `${pick.roundTripPct.toFixed(2)}%` : "—"
       const gap = typeof pick.buyGapPct === "number" ? pct(pick.buyGapPct) : "—"
-      meta.textContent = `Liq ${compactUsd(pick.liquidityUsd || 0)} · Vol ${compactUsd(pick.volume24hUsd || 0)} · RT ${rt} · gap ${gap} · ${npAge(pick.ageMinutes)}`
+      const liq = live && typeof live.liquidityUsd === "number" ? live.liquidityUsd : pick.liquidityUsd
+      const vol = live && typeof live.volume24hUsd === "number" ? live.volume24hUsd : pick.volume24hUsd
+      meta.textContent = `Liq ${compactUsd(liq || 0)} · Vol ${compactUsd(vol || 0)} · RT ${rt} · gap ${gap} · ${npAge(pick.ageMinutes)}`
       const why = document.createElement("div")
       why.className = "np-why"
       why.textContent = pick.why || ""
@@ -559,6 +569,7 @@ async function fetchIncoming() {
     feedListings = null
   }
   renderIncoming()
+  renderNextPicks()
 }
 
 function renderIncoming() {
