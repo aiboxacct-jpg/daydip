@@ -31,6 +31,90 @@
       </div>
     </header>
 
+    <p id="message" class="message" role="status"></p>
+
+    <!-- Manual Desk (Matt's word 2026-12-23): the first screen is the
+         desk — headline tiles, the sweep strip, open positions as
+         one-line strips, the route-tested Next picks, and the latest
+         closed trades. Everything else lives below the fold. -->
+    <section class="stats" aria-label="Account">
+      <article>
+        <p class="kicker">Cash</p>
+        <p id="cash" class="stat">—</p>
+      </article>
+      <article>
+        <p class="kicker">Equity</p>
+        <p id="equity" class="stat">—</p>
+      </article>
+      <article>
+        <p class="kicker">Total P&amp;L</p>
+        <p id="pnl" class="stat">—</p>
+        <p id="pnl-split" class="meta">Realized and open</p>
+      </article>
+      <article>
+        <p class="kicker">Realized</p>
+        <p id="tile-realized" class="stat">—</p>
+      </article>
+      <article>
+        <p class="kicker">Record</p>
+        <p id="tile-record" class="stat">—</p>
+      </article>
+      <article>
+        <p class="kicker">Corpses</p>
+        <p id="tile-corpses" class="stat">—</p>
+        <p class="meta">No-exit stakes deducted</p>
+      </article>
+      <article>
+        <p class="kicker">Riders P&amp;L</p>
+        <p id="riders-pnl" class="stat">—</p>
+        <p id="riders-meta" class="meta">No riders yet</p>
+      </article>
+      <article>
+        <p class="kicker">Trading day</p>
+        <p id="trading-day" class="stat day">—</p>
+        <p id="run-meta" class="meta">—</p>
+      </article>
+    </section>
+
+    <section id="paper-usdc" class="usdc-sim" aria-label="USDC sweep paper simulation">
+      <div class="usdc-sim-tile">
+        <p class="kicker">USDC swept</p>
+        <p id="paper-usdc-balance" class="stat">$0.00</p>
+      </div>
+      <div class="usdc-sim-side">
+        <label class="sweep-amount-label">Amount $ <input id="paper-usdc-amount" class="sweep-amount-input" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Sim sweep amount in USD"></label>
+        <button id="paper-usdc-sweep" type="button" disabled>Take profit → USDC (sim)</button>
+        <button id="paper-usdc-unsweep" type="button" disabled>USDC → Cash (sim)</button>
+        <button id="paper-usdc-autosweep" type="button" aria-pressed="true">Auto-sweep: ON</button>
+        <button id="paper-usdc-reset" type="button" class="text-link" hidden>reset sim</button>
+      </div>
+      <p id="paper-usdc-note" class="meta usdc-note">Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.</p>
+    </section>
+
+    <section id="quick-sell" class="quick-sell" aria-label="Open positions" hidden></section>
+
+    <section id="next-picks" class="next-picks" aria-label="Next picks">
+      <div class="desk-head">
+        <h2 class="desk-label">Next picks — route-tested</h2>
+        <p id="np-screened" class="meta">Screening the feed…</p>
+      </div>
+      <div id="np-grid" class="np-grid">
+        <p class="empty-note">Screening the feed…</p>
+      </div>
+      <p class="meta np-note">Slots fill to 10 as the feed rotates — only route-confirmed upswings get a Buy button. Traps are shown greyed out so you can see what the screen caught.</p>
+    </section>
+
+    <section id="closed-compact" class="closed-compact" aria-label="Closed trades">
+      <div class="desk-head">
+        <h2 class="desk-label">Closed trades</h2>
+      </div>
+      <div id="cc-rows" class="cc-rows">
+        <p class="empty-note cc-empty">No closed trades yet.</p>
+      </div>
+    </section>
+
+    <p id="raw-line" class="meta" hidden></p>
+
     <section id="market-ticker" class="ticker" aria-label="Market leaders">
       <div class="ticker-item">
         <span class="ticker-symbol">BTC</span>
@@ -56,50 +140,6 @@
       <p id="next-buy" class="next-buy">Next daily buy: —</p>
       <p class="meta exit-note">Exits are checked about every minute, around the clock.</p>
     </div>
-    <p id="message" class="message" role="status"></p>
-
-    <section class="stats" aria-label="Account">
-      <article>
-        <p class="kicker">Cash</p>
-        <p id="cash" class="stat">—</p>
-      </article>
-      <article>
-        <p class="kicker">Equity</p>
-        <p id="equity" class="stat">—</p>
-      </article>
-      <article>
-        <p class="kicker">Total P&amp;L</p>
-        <p id="pnl" class="stat">—</p>
-        <p id="pnl-split" class="meta">Realized and open</p>
-      </article>
-      <article>
-        <p class="kicker">Riders P&amp;L</p>
-        <p id="riders-pnl" class="stat">—</p>
-        <p id="riders-meta" class="meta">No riders yet</p>
-      </article>
-      <article>
-        <p class="kicker">Trading day</p>
-        <p id="trading-day" class="stat day">—</p>
-        <p id="run-meta" class="meta">—</p>
-      </article>
-    </section>
-    <section id="quick-sell" class="quick-sell" aria-label="Quick sell" hidden></section>
-    <section id="paper-usdc" class="usdc-sim" aria-label="USDC sweep paper simulation">
-      <div class="usdc-sim-tile">
-        <p class="kicker">USDC</p>
-        <p id="paper-usdc-balance" class="stat">$0.00</p>
-        <p class="meta">paper sim — not real money</p>
-      </div>
-      <div class="usdc-sim-side">
-        <label class="sweep-amount-label">Amount $ <input id="paper-usdc-amount" class="sweep-amount-input" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Sim sweep amount in USD"></label>
-        <button id="paper-usdc-sweep" type="button" disabled>Take profit → USDC (sim)</button>
-        <button id="paper-usdc-unsweep" type="button" disabled>USDC → Cash (sim)</button>
-        <button id="paper-usdc-autosweep" type="button" aria-pressed="true">Auto-sweep: ON</button>
-        <p id="paper-usdc-note" class="meta">Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.</p>
-        <button id="paper-usdc-reset" type="button" class="text-link" hidden>reset sim</button>
-      </div>
-    </section>
-    <p id="raw-line" class="meta" hidden></p>
 
     <article class="card picks">
       <div class="card-head">

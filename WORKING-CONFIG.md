@@ -795,3 +795,49 @@ trades at −stake instead of excluding them, and the raw line reads
 pre-reset book: realized +$2.80 → −$7.20, equity −$10.00 on the
 DOUGH corpse (unroutableUsd $0.80 → $10.80). Book + sim reset right
 after at Matt's word.
+
+## 2026-12-23 ~7:31 AM PT — Manual Desk + route-tested Next picks (push123 + runner)
+
+Matt approved the preview in the DayDip chat ("Push it live like
+this"): the homepage is now a manual desk. First screen: the
+headline tiles (cash, equity red/green, total P&L) plus new
+Realized, Record (counted W–L from the view trades, suspects out),
+and Corpses (count + $ deducted at −stake) tiles; the USDC sweep
+as one compact strip (same sim-sweep / sim-unsweep / sim-autosweep
+/ sim-reset intents); open positions as one-line strips (symbol,
+riding tag, $ in, current $ value, Sell — the quick-sell chips
+merged into this, same data-sell intent); the new Next picks
+section; and the latest closed trades as compact one-line rows
+(corpses read "CORPSE — no exit" in red at −stake). Market ticker,
+strategy, holdings detail, listings, the full closed-trades table,
+scorecard, equity chart, settings, and the cheap-picks panel all
+stay on the page below the fold — nothing deleted.
+
+Runner picks pipeline (new, read-only — it never trades):
+- D1 doc `picks` = {computedAt, picks[]}; GET /picks serves it.
+- Recomputed inside the tick at most every 10 minutes
+  (refreshPicks; a failed listings read keeps the old doc).
+- Source: the site's /api/new listings. Filter: Solana only; fresh
+  lane (age ≤2h, liquidity ≥$5,000) or standard lane (age ≤7d,
+  liquidity ≥$50,000, volume24h ≥$10,000); change24hPct ≥ +5
+  (Matt's upswing rule — flat/negative excluded); symbols open in
+  the book excluded. Sorted by liquidity desc, deduped by symbol.
+- Route test on at most the top 12, at most 10 returned: Jupiter
+  lite-api quote SOL→token then token→SOL at 0.171 SOL in, reusing
+  the shadow layer's quote helpers (decimals via shadowDecimals,
+  Solana RPC getTokenSupply as fallback). Fields per pick:
+  roundTripPct = (1 − backLamports/inLamports) × 100;
+  buyGapPct = (impliedPrice/feedPrice − 1) × 100 with
+  impliedPrice = 10 / (outTokens / 10^decimals).
+- pass = route exists both ways AND buyGapPct > −50. Otherwise a
+  trap with trapReason "no route in" / "no exit route" / "fake
+  feed price". why = one templated plain-English line: strongest
+  true point (deepest volume / fresh and ripping / cheapest
+  round-trip / real two-way market) plus honest caveats
+  (late-stage > +500%, feed price lags when |gap| > 25%, thin
+  volume < $1,000).
+- Site: Buy $10 button only on pass picks, sending the existing
+  manual buy intent {type:"buy", listing:{id:coinId, symbol, name,
+  price}} through the book-key flow; traps greyed/dashed, no
+  button; "Screened {time}" from computedAt; empty/error shows
+  "No route-confirmed picks right now — next screen in ~15 min."

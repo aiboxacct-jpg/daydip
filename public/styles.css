@@ -296,7 +296,7 @@ h2 { font-size: 28px; line-height: 1; }
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -602,3 +602,95 @@ input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Manual Desk (Matt's word 2026-12-23): the first screen is the
+   desk — compact tiles, a one-strip sweep, open positions as
+   one-line strips, the route-tested Next picks grid, and the latest
+   closed trades as compact rows. Everything else sits below. */
+.desk-label {
+  font-size: 11px; font-weight: 600; letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted); margin: 0;
+  font-family: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+}
+.desk-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 10px; margin: 14px 2px 6px;
+}
+.desk-head .meta { margin: 0; white-space: nowrap; }
+#tile-realized.up, #tile-corpses.flat { color: var(--mint); }
+#tile-realized.down, #tile-corpses.down { color: var(--coral); }
+#tile-realized.flat { color: var(--muted); }
+
+/* Sweep strip, compact: balance, amount, and the three buttons on
+   one row; the rehearsal note drops to a small line underneath. */
+.usdc-sim { padding: 10px 14px; gap: 8px 18px; }
+.usdc-sim-tile .stat { font-size: 24px; }
+.usdc-sim .usdc-note { flex-basis: 100%; margin: 0; font-size: 12px; }
+
+/* Open positions as one-line strips (replaces the quick-sell chips
+   in the desk layout; same data-sell intent underneath). */
+.quick-sell { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 6px; }
+.quick-sell .desk-label { margin: 2px 2px 0; }
+.os-strip {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: 7px 10px; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.os-sym { font-weight: 700; }
+.os-tag { color: var(--mint); font-weight: 600; }
+.os-in { color: var(--muted); }
+.os-right { white-space: nowrap; }
+.os-val { font-weight: 700; }
+.os-val.up, .os-pct.up { color: var(--mint); }
+.os-val.down, .os-pct.down { color: var(--coral); }
+.os-val.flat, .os-pct.flat { color: var(--muted); }
+.os-pct { font-size: 12px; font-weight: 600; }
+button.os-sell {
+  border: 1px solid var(--line); background: transparent; color: inherit;
+  border-radius: 7px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+
+/* Next picks grid: two columns on a phone, five across on desktop
+   so all 10 tiles stay in the first screenful. */
+.next-picks { margin-bottom: 4px; }
+.np-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+@media (min-width: 900px) { .np-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.np-grid .empty-note { grid-column: 1 / -1; }
+.np-tile {
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+  padding: 9px 10px; min-width: 0;
+}
+.np-tile.trap { background: var(--card-2); border-style: dashed; opacity: .8; }
+.np-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.np-sym { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.np-chg { font-size: 12px; font-weight: 700; color: var(--mint); white-space: nowrap; }
+.np-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
+.np-why { font-size: 12px; margin-top: 5px; line-height: 1.35; }
+.np-trap { font-size: 12px; margin-top: 5px; line-height: 1.35; font-weight: 600; color: var(--coral); }
+button.np-buy {
+  margin-top: 7px; background: var(--lime); color: var(--lime-ink);
+  border-radius: 7px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+button.np-buy:disabled { opacity: .55; cursor: default; }
+.np-note { margin: 6px 2px 0; font-size: 12px; }
+
+/* Closed trades, compact rows under the picks. */
+.closed-compact { margin-bottom: 16px; }
+.cc-rows {
+  border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  background: var(--card);
+}
+.cc-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 7px 10px; font-size: 13px; border-bottom: 1px solid var(--row-line);
+  font-variant-numeric: tabular-nums;
+}
+.cc-row:last-child { border-bottom: 0; }
+.cc-empty { padding: 7px 10px; margin: 0; }
+.cc-sym { font-weight: 700; }
+.cc-reason { color: var(--muted); }
+.cc-corpse { color: var(--coral); font-weight: 700; }
+.cc-pnl { font-weight: 700; white-space: nowrap; }
+.cc-pnl.up { color: var(--mint); }
+.cc-pnl.down { color: var(--coral); }
+.cc-pnl.flat { color: var(--muted); }

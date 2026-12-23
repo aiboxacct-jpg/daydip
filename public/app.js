@@ -347,11 +347,12 @@ function stackItem(head, rows) {
   return item
 }
 
-// Quick-sell strip (Matt's word 2026-12-22): one chip per open position
-// between the headline tiles and the USDC strip — ticker, open %, the
-// dollar amount the position should yield if sold now (its current
-// mark value; the sell itself still runs exit verification, so a dead
-// exit is exposed on the sell, not by this number), and a small Sell
+// Open-position strips (Matt's word 2026-12-22 as quick-sell chips;
+// one-line strips in the Manual Desk layout, 2026-12-23): one strip
+// per open position under the sweep strip — symbol, a riding tag
+// when the position is riding, the dollars in, and the current mark
+// value (the sell itself still runs exit verification, so a dead
+// exit is exposed on the sell, not by this number), plus a Sell
 // button (same data-sell intent as the holdings list), riders first,
 // then biggest open gain first. Hidden when nothing is open.
 function renderQuickSell(state) {
@@ -365,29 +366,45 @@ function renderQuickSell(state) {
   strip.replaceChildren()
   strip.hidden = !rows.length
   if (!rows.length) return
-  const label = document.createElement("span")
-  label.className = "qs-label"
-  label.textContent = "Quick sell"
+  const label = document.createElement("p")
+  label.className = "desk-label"
+  label.textContent = "Open positions"
   strip.append(label)
   for (const position of rows) {
-    const chip = document.createElement("span")
-    chip.className = "qs-chip"
+    const row = document.createElement("div")
+    row.className = "os-strip"
+    const left = document.createElement("span")
+    left.className = "os-left"
     const sym = document.createElement("span")
-    sym.className = "qs-sym"
+    sym.className = "os-sym"
     sym.textContent = position.symbol
+    left.append(sym)
+    if (position.riding) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = "riding"
+      left.append(document.createTextNode(" "), tag)
+    }
+    const inEl = document.createElement("span")
+    inEl.className = "os-in"
+    inEl.textContent = `${money(position.costUsd)} in`
+    left.append(document.createTextNode(" · "), inEl)
+    const right = document.createElement("span")
+    right.className = "os-right"
+    const val = document.createElement("span")
+    val.className = `os-val ${tone(position.unrealizedPnl)}`
+    val.textContent = money(position.valueUsd)
     const pctEl = document.createElement("span")
-    pctEl.className = `qs-pct ${tone(position.unrealizedPnl)}`
+    pctEl.className = `os-pct ${tone(position.unrealizedPnl)}`
     pctEl.textContent = pct(position.unrealizedPct)
-    const yieldEl = document.createElement("span")
-    yieldEl.className = "qs-yield"
-    yieldEl.textContent = money(position.valueUsd)
     const button = document.createElement("button")
     button.type = "button"
-    button.className = "qs-sell"
+    button.className = "os-sell"
     button.dataset.sell = position.id
     button.textContent = "Sell"
-    chip.append(sym, pctEl, yieldEl, button)
-    strip.append(chip)
+    right.append(val, document.createTextNode(" "), pctEl, document.createTextNode(" "), button)
+    row.append(left, right)
+    strip.append(row)
   }
 }
 
@@ -534,6 +551,148 @@ function renderTrades(state) {
     )
     body.append(tr)
   }
+}
+
+// Closed trades, compact (Manual Desk, Matt's word 2026-12-23): the
+// latest closes as one-line rows directly under the Next picks, so
+// the desk's first screen ends with what just happened. The full
+// ledger table stays below the fold. A NO EXIT corpse reads
+// "CORPSE — no exit" in red at the stake it deducted.
+function renderClosedCompact(state) {
+  const wrap = $("cc-rows")
+  if (!wrap) return
+  wrap.replaceChildren()
+  const rows = (state.trades || []).slice(0, 8)
+  if (!rows.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-empty"
+    note.textContent = "No closed trades yet."
+    wrap.append(note)
+    return
+  }
+  for (const trade of rows) {
+    const row = document.createElement("div")
+    row.className = "cc-row"
+    const left = document.createElement("span")
+    const sym = document.createElement("span")
+    sym.className = "cc-sym"
+    sym.textContent = trade.symbol
+    left.append(sym, document.createTextNode(" "))
+    const corpse = trade.flipReal === false && !isSuspectPrint(trade)
+    if (corpse) {
+      const tag = document.createElement("span")
+      tag.className = "cc-corpse"
+      tag.textContent = "CORPSE — no exit"
+      left.append(tag)
+    } else {
+      const reason = document.createElement("span")
+      reason.className = "cc-reason"
+      reason.textContent = (REASONS[trade.reason] || trade.reason || "").toLowerCase()
+      left.append(reason)
+    }
+    const pnl = document.createElement("span")
+    if (corpse) {
+      pnl.className = "cc-pnl down"
+      pnl.textContent = signedMoney(-(trade.costUsd || 0))
+    } else {
+      pnl.className = `cc-pnl ${tone(trade.pnlUsd)}`
+      pnl.textContent = signedMoney(trade.pnlUsd)
+    }
+    row.append(left, pnl)
+    wrap.append(row)
+  }
+}
+
+// Next picks (Manual Desk, Matt's word 2026-12-23): the runner's
+// route-tested suggestions (GET /picks — Solana upswings quoted in
+// and back out on Jupiter at $10 before they are ever shown). A
+// Buy $10 button exists only on a pick whose route test passed;
+// traps render greyed and dashed with their reason and no button.
+// Buys go through the same book-key intent flow as every other
+// manual buy on the page.
+let serverPicks = null
+let picksFailed = false
+
+function npPct(value) {
+  const sign = value > 0 ? "+" : value < 0 ? "−" : ""
+  return `${sign}${Math.abs(value).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`
+}
+
+function renderNextPicks() {
+  const grid = $("np-grid")
+  const screened = $("np-screened")
+  if (!grid || !screened) return
+  const picks = serverPicks && Array.isArray(serverPicks.picks) ? serverPicks.picks : null
+  if (!picks) {
+    if (picksFailed) {
+      screened.textContent = "The picks screen didn't answer."
+      grid.replaceChildren()
+      const note = document.createElement("p")
+      note.className = "empty-note"
+      note.textContent = "No route-confirmed picks right now — next screen in ~15 min."
+      grid.append(note)
+    }
+    return
+  }
+  screened.textContent = serverPicks.computedAt
+    ? `Screened ${formatPacificClock(new Date(serverPicks.computedAt))}`
+    : "Screened just now"
+  grid.replaceChildren()
+  if (!picks.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "No route-confirmed picks right now — next screen in ~15 min."
+    grid.append(note)
+    return
+  }
+  for (const pick of picks) {
+    const tile = document.createElement("div")
+    tile.className = pick.pass ? "np-tile" : "np-tile trap"
+    const top = document.createElement("div")
+    top.className = "np-top"
+    const sym = document.createElement("span")
+    sym.className = "np-sym"
+    sym.textContent = pick.symbol
+    const chg = document.createElement("span")
+    chg.className = "np-chg"
+    chg.textContent = npPct(pick.change24hPct || 0)
+    top.append(sym, chg)
+    tile.append(top)
+    if (pick.pass) {
+      const meta = document.createElement("div")
+      meta.className = "np-meta"
+      const rt = typeof pick.roundTripPct === "number" ? `${pick.roundTripPct.toFixed(2)}%` : "—"
+      const gap = typeof pick.buyGapPct === "number" ? pct(pick.buyGapPct) : "—"
+      meta.textContent = `Liq ${compactUsd(pick.liquidityUsd || 0)} · Vol ${compactUsd(pick.volume24hUsd || 0)} · RT ${rt} · gap ${gap}`
+      const why = document.createElement("div")
+      why.className = "np-why"
+      why.textContent = pick.why || ""
+      const button = document.createElement("button")
+      button.type = "button"
+      button.className = "np-buy"
+      button.dataset.pickBuy = pick.coinId
+      button.textContent = "Buy $10"
+      tile.append(meta, why, button)
+    } else {
+      const trap = document.createElement("div")
+      trap.className = "np-trap"
+      trap.textContent = `TRAP — ${pick.trapReason || "failed the route test"}. ${pick.why || ""}`
+      tile.append(trap)
+    }
+    grid.append(tile)
+  }
+}
+
+async function fetchPicks() {
+  try {
+    const response = await fetch(`${RUNNER}/picks`, { headers: { accept: "application/json" } })
+    if (!response.ok) throw new Error("picks unavailable")
+    serverPicks = await response.json()
+    picksFailed = false
+  } catch {
+    picksFailed = true
+  }
+  renderNextPicks()
 }
 
 function renderRideLane(state) {
@@ -746,6 +905,32 @@ function render(state) {
   // /book view and the sim strip itself.
   const shownRealized = Math.round((state.realizedPnl - (fig.sweptShown || 0)) * 100) / 100
   $("pnl-split").textContent = `Realized ${signedMoney(shownRealized)} · open ${signedMoney(state.unrealizedPnl)}`
+  // Manual Desk tiles (Matt's word 2026-12-23): realized, the
+  // counted record, and the corpse toll, from the same view trades
+  // the Scorecard judges — suspects stay out of the record, and a
+  // NO EXIT corpse (flipReal false, not a suspect print) counts on
+  // its own tile at the stake it deducted.
+  const realizedTile = $("tile-realized")
+  if (realizedTile) {
+    realizedTile.className = `stat ${tone(shownRealized)}`
+    realizedTile.textContent = signedMoney(shownRealized)
+  }
+  const allTrades = state.trades || []
+  const isCorpseTrade = (trade) => trade.flipReal === false && !isSuspectPrint(trade)
+  const corpseTrades = allTrades.filter(isCorpseTrade)
+  const countedTrades = allTrades.filter((trade) => !isCorpseTrade(trade) && !isSuspectPrint(trade))
+  const recordTile = $("tile-record")
+  if (recordTile) {
+    const wins = countedTrades.filter((trade) => trade.pnlUsd > 0.004).length
+    const losses = countedTrades.filter((trade) => trade.pnlUsd < -0.004).length
+    recordTile.textContent = `${wins}W – ${losses}L`
+  }
+  const corpsesTile = $("tile-corpses")
+  if (corpsesTile) {
+    const deducted = corpseTrades.reduce((sum, trade) => sum + (trade.costUsd || 0), 0)
+    corpsesTile.className = `stat ${corpseTrades.length ? "down" : "flat"}`
+    corpsesTile.textContent = corpseTrades.length ? `${corpseTrades.length} · ${signedMoney(-deducted)}` : "0"
+  }
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
   ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
@@ -802,6 +987,7 @@ function render(state) {
   renderPicks(state)
   renderQuickSell(state)
   renderTrades(state)
+  renderClosedCompact(state)
   renderScorecard(state)
   drawChart(state)
   paintNextBuy()
@@ -1193,6 +1379,7 @@ async function refreshBook(options = {}) {
     if (refreshListings) listingsOk = await fetchListings()
     await fetchBook()
     showAccount()
+    void fetchPicks()
     if (refreshListings && listingsOk) stampListingsUpdated()
     if (announce) setMessage("")
   } catch (error) {
@@ -1331,6 +1518,26 @@ $("quick-sell").addEventListener("click", (event) => {
   sendIntent({ type: "sell", positionId: button.dataset.sell })
     .then((payload) => setMessage(payload.message || "Sold."))
     .catch((error) => setMessage(error instanceof Error ? error.message : "The sale didn't happen.", true))
+    .finally(() => showAccount())
+})
+
+$("np-grid").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-pick-buy]")
+  if (!button || button.disabled) return
+  const pick = (serverPicks?.picks || []).find((row) => row.coinId === button.dataset.pickBuy)
+  if (!pick) return
+  button.disabled = true
+  sendIntent({
+    type: "buy",
+    listing: {
+      id: pick.coinId,
+      symbol: pick.symbol,
+      name: pick.name,
+      price: pick.price,
+    },
+  })
+    .then((payload) => setMessage(payload.message || "Bought."))
+    .catch((error) => setMessage(error instanceof Error ? error.message : "The buy didn't happen.", true))
     .finally(() => showAccount())
 })
 
