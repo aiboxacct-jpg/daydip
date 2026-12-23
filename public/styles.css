@@ -209,6 +209,13 @@ h2 { font-size: 28px; line-height: 1; }
   line-height: 1.45;
 }
 
+/* Matt's word 2026-12-22: the Realized · open split under the Total
+   P&L tile was too dim to read — bold full-strength ink. */
+#pnl-split {
+  color: var(--ink);
+  font-weight: 700;
+}
+
 .strategy {
   margin: 0 0 8px;
   max-width: 78ch;

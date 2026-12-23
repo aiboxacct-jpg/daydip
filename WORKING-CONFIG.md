@@ -771,3 +771,10 @@ now instead of guessed at flip time.
   so this is site-only: a ticker-sol item in index.html and a
   paint("SOL", ...) call in renderTicker. The "Market today" verdict
   line still keys off BTC, unchanged.
+
+## P&L split line in bold ink (2026-12-22, Matt's word)
+Matt's screenshot: the "Realized $0.00 · open +$9.39" line under the
+Total P&L tile was too dim to read ("bold white letters I can't see
+them"). #pnl-split now renders in var(--ink) at weight 700 instead
+of the muted .meta style — near-white on the dark theme, near-black
+on light. Scoped to that one line; other .meta text unchanged.
