@@ -200,45 +200,6 @@ describe("fresh-catch lane", () => {
     const kept = filterListings([newborn], { ...freshFilters, freshCatch: false }, now)
     assert.deepEqual(kept, [])
   })
-
-  it("survivor rule: a fresh coin younger than the minimum age is not eligible yet", () => {
-    const young = { ...newborn, listedAt: "2026-12-14T11:31:00Z" } // 29 min old
-    const kept = filterListings([young], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
-    assert.deepEqual(kept, [])
-  })
-
-  it("survivor rule: a fresh coin at exactly the minimum age is eligible", () => {
-    // newborn listed at 11:30, now is 12:00 — exactly 30 minutes old.
-    const kept = filterListings([newborn], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
-    assert.deepEqual(kept.map((row) => row.symbol), ["NEWBORN"])
-  })
-
-  it("survivor rule: the fresh max age still applies above the minimum", () => {
-    const older = { ...newborn, listedAt: "2026-12-14T09:00:00Z" } // 3h old, past the 2h window
-    const kept = filterListings([older], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
-    assert.deepEqual(kept, [])
-  })
-
-  it("survivor rule: a minimum of 0 leaves the lane exactly as it was", () => {
-    const justBorn = { ...newborn, listedAt: "2026-12-14T11:59:00Z" } // 1 min old
-    const kept = filterListings([justBorn], { ...freshFilters, freshMinAgeMinutes: 0 }, now)
-    assert.deepEqual(kept.map((row) => row.symbol), ["NEWBORN"])
-    const keptDefault = filterListings([justBorn], freshFilters, now)
-    assert.deepEqual(keptDefault.map((row) => row.symbol), ["NEWBORN"])
-  })
-
-  it("survivor rule: the standard lane is untouched by the fresh minimum", () => {
-    const standardCoin = {
-      ...newborn,
-      id: "solana:STANDARD",
-      symbol: "STANDARD",
-      listedAt: "2026-12-14T11:55:00Z", // 5 min old
-      liquidityUsd: 60_000,
-      volume24hUsd: 20_000,
-    }
-    const kept = filterListings([standardCoin], { ...freshFilters, freshMinAgeMinutes: 30 }, now)
-    assert.deepEqual(kept.map((row) => row.symbol), ["STANDARD"])
-  })
 })
 
 describe("paper buys of new listings", () => {
@@ -457,51 +418,5 @@ describe("holdings-floor refill (2026-12-16, Matt's word)", () => {
     const above = autoBuyNewListings(extra.state, coins("AF", 3), now, ids(), router)
     assert.deepEqual(above.bought, [])
     assert.equal(above.state.positions.length, 11)
-  })
-})
-
-describe("standard-lane minimum age (2026-12-21)", () => {
-  const now = new Date("2026-12-14T12:00:00Z")
-  const stdFilters = {
-    minLiquidityUsd: 50_000,
-    minVolume24hUsd: 10_000,
-    maxAgeDays: 7,
-    freshCatch: false,
-  }
-  const stdCoin = (listedAt: string) => ({
-    id: "solana:STDAGE",
-    symbol: "STDAGE",
-    name: "Std Age",
-    chain: "solana",
-    chainLabel: "Solana",
-    exchange: "Raydium",
-    listedAt,
-    price: 1,
-    change24hPct: 0,
-    liquidityUsd: 60_000,
-    volume24hUsd: 20_000,
-    url: "",
-  })
-
-  it("a standard coin younger than the floor is not eligible yet (the RAILGHO shape)", () => {
-    const kept = filterListings([stdCoin("2026-12-14T11:57:00Z")], { ...stdFilters, minAgeMinutes: 30 }, now) // 3 min old
-    assert.deepEqual(kept, [])
-  })
-
-  it("a standard coin at exactly the floor is eligible", () => {
-    const kept = filterListings([stdCoin("2026-12-14T11:30:00Z")], { ...stdFilters, minAgeMinutes: 30 }, now) // 30 min old
-    assert.deepEqual(kept.map((row) => row.symbol), ["STDAGE"])
-  })
-
-  it("a floor of 0 leaves the standard lane exactly as it was", () => {
-    const kept = filterListings([stdCoin("2026-12-14T11:59:00Z")], { ...stdFilters, minAgeMinutes: 0 }, now) // 1 min old
-    assert.deepEqual(kept.map((row) => row.symbol), ["STDAGE"])
-    const keptDefault = filterListings([stdCoin("2026-12-14T11:59:00Z")], stdFilters, now)
-    assert.deepEqual(keptDefault.map((row) => row.symbol), ["STDAGE"])
-  })
-
-  it("a future listedAt is not eligible while a floor is set", () => {
-    const kept = filterListings([stdCoin("2026-12-14T12:05:00Z")], { ...stdFilters, minAgeMinutes: 30 }, now)
-    assert.deepEqual(kept, [])
   })
 })

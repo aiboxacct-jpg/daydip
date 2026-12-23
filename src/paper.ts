@@ -127,68 +127,6 @@ export interface ListingBuy {
   chain?: string
   exchange?: string
   source?: "manual" | "new-listing-auto"
-  /**
-   * Entry-stamp inputs (2026-12-20): the listing's market state at
-   * buy time, when the caller has it. buyNewListing copies what is
-   * usable onto the position as entryLiquidityUsd /
-   * entryVolume24hUsd / entryAgeMinutes. Callers without listing
-   * data leave them off and the position simply carries no stamp.
-   */
-  liquidityUsd?: number
-  volume24hUsd?: number
-  listedAt?: string
-}
-
-/**
- * Build the entry stamp for a listing buy. Only values that are
- * actually known are stamped — a missing or unusable field stays
- * absent rather than becoming a fabricated number. Age is derived
- * from the listing's listedAt against the buy time; a listedAt in
- * the future (feed clock skew) yields no age stamp.
- */
-function entryStamp(coin: ListingBuy, now: Date): Pick<Position, "entryLiquidityUsd" | "entryVolume24hUsd" | "entryAgeMinutes"> {
-  const stamp: Pick<Position, "entryLiquidityUsd" | "entryVolume24hUsd" | "entryAgeMinutes"> = {}
-  if (typeof coin.liquidityUsd === "number" && Number.isFinite(coin.liquidityUsd) && coin.liquidityUsd >= 0) {
-    stamp.entryLiquidityUsd = coin.liquidityUsd
-  }
-  if (typeof coin.volume24hUsd === "number" && Number.isFinite(coin.volume24hUsd) && coin.volume24hUsd >= 0) {
-    stamp.entryVolume24hUsd = coin.volume24hUsd
-  }
-  if (typeof coin.listedAt === "string" && coin.listedAt !== "") {
-    const listed = Date.parse(coin.listedAt)
-    if (Number.isFinite(listed)) {
-      const ageMinutes = (now.getTime() - listed) / 60_000
-      if (ageMinutes >= 0) stamp.entryAgeMinutes = Math.round(ageMinutes * 10) / 10
-    }
-  }
-  return stamp
-}
-
-/**
- * Re-buy eligibility (2026-12-21, Matt's word): a coin may be bought
- * a second time — exactly once — when ALL of these hold:
- *  - the setting is on;
- *  - the coin has exactly ONE prior closed trade in this book (so a
- *    re-buy that already happened and closed bars a third buy);
- *  - that trade was a winner (pnlUsd > 0) whose exit was VERIFIED
- *    real — the runner stamped flipVerified true on the stored trade.
- *    A NO EXIT winner (flipVerified false) or an unmeasured winner
- *    (no stamp) never qualifies;
- *  - the cooldown since that close has passed.
- * The candidate still passes the lane filters and the runner's entry
- * screen before the buy, exactly like a first buy.
- */
-export function rebuyEligible(state: AppState, coinId: string, now: Date): boolean {
-  if (!state.settings.newListingRebuyVerifiedWinners) return false
-  const prior = state.trades.filter((trade) => trade.coinId === coinId)
-  if (prior.length !== 1) return false
-  const trade = prior[0]
-  if (!(trade.pnlUsd > 0)) return false
-  if (trade.flipVerified !== true) return false
-  const closedAt = Date.parse(trade.closedAt)
-  if (!Number.isFinite(closedAt)) return false
-  const cooldownMs = (state.settings.newListingRebuyCooldownMinutes ?? 30) * 60_000
-  return now.getTime() - closedAt >= cooldownMs
 }
 
 export function buyNewListing(
@@ -203,8 +141,7 @@ export function buyNewListing(
   if (state.positions.some((position) => position.coinId === coin.coinId)) {
     return { state, bought: false, message: `${coin.symbol} is already in the paper book.` }
   }
-  const isRebuy = (state.seenListingIds ?? []).includes(coin.coinId)
-  if (isRebuy && coin.source === "new-listing-auto" && !rebuyEligible(state, coin.coinId, now)) {
+  if ((state.seenListingIds ?? []).includes(coin.coinId) && coin.source === "new-listing-auto") {
     return { state, bought: false, message: `${coin.symbol} was already bought.` }
   }
   const budget = roundMoney(Math.min(quoteUsd, state.cash))
@@ -238,8 +175,6 @@ export function buyNewListing(
     chain: coin.chain,
     exchange: coin.exchange,
     priceStale: false,
-    ...entryStamp(coin, now),
-    ...(isRebuy && coin.source === "new-listing-auto" ? { rebuy: true } : {}),
   }
   return {
     state: {
@@ -297,6 +232,7 @@ export function autoBuyNewListings(
     // waits for a sell, instead of draining to zero under the floor.
     // A reserve of 0 reduces this to the old "can fund a full buy"
     // check (cash - buy < 0).
+    if (next.cash - next.settings.newListingBuyUsd < (next.settings.newListingMinCashReserveUsd ?? 0)) break
     if (confirmedIds && !confirmedIds.has(coin.coinId)) continue
     // Chain gate (2026-12-17, Matt's word): the auto-buyer only buys
     // chains the real flip can trade — SOL only for now. A coin on any
@@ -305,24 +241,8 @@ export function autoBuyNewListings(
     // prefix before ":". Manual buys never pass through here.
     const autoBuyChains = state.settings.newListingAutoBuyChains
     if (autoBuyChains && autoBuyChains.length > 0 && !autoBuyChains.includes(coin.coinId.split(":")[0])) continue
-    if (seen.has(coin.coinId) && !rebuyEligible(next, coin.coinId, now)) continue
-    // Stake for this candidate: the one re-buy of a verified winner
-    // stakes newListingRebuyBuyUsd (2026-12-21, Matt's word: $15 on
-    // the live book); a first buy stakes newListingBuyUsd.
-    const stake = seen.has(coin.coinId)
-      ? (next.settings.newListingRebuyBuyUsd ?? next.settings.newListingBuyUsd)
-      : next.settings.newListingBuyUsd
-    // Cash reserve (2026-12-17, Matt's word): never let a buy take
-    // cash below the reserve — with the reserve at $20 the book stops
-    // buying at $30 cash (one $10 buy would land exactly on $20) and
-    // waits for a sell, instead of draining to zero under the floor.
-    // A reserve of 0 reduces this to the old "can fund a full buy"
-    // check (cash - buy < 0). Checked per candidate with that
-    // candidate's stake, and as a skip rather than a break, so an
-    // unaffordable $15 re-buy never blocks an affordable $10 first
-    // buy later in the same list.
-    if (next.cash - stake < (next.settings.newListingMinCashReserveUsd ?? 0)) continue
-    const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, stake, now, id, router)
+    if (seen.has(coin.coinId)) continue
+    const result = buyNewListing(next, { ...coin, source: "new-listing-auto" }, next.settings.newListingBuyUsd, now, id, router)
     if (!result.bought) {
       if (result.message.startsWith("No cash")) break
       continue
@@ -382,12 +302,6 @@ function closePosition(
           peakPct: Math.round((((position.peakPrice ?? position.entryPrice) / position.entryPrice) - 1) * 10000) / 100,
         }
       : {}),
-    // Entry stamps ride onto the closing trade so the floor-decision
-    // dataset survives the close (positions leave the book at sell).
-    ...(position.entryLiquidityUsd !== undefined ? { entryLiquidityUsd: position.entryLiquidityUsd } : {}),
-    ...(position.entryVolume24hUsd !== undefined ? { entryVolume24hUsd: position.entryVolume24hUsd } : {}),
-    ...(position.entryAgeMinutes !== undefined ? { entryAgeMinutes: position.entryAgeMinutes } : {}),
-    ...(position.rebuy ? { rebuy: true } : {}),
   }
   // Quarantine: a suspect print's P&L never lands in spendable cash. The
   // trade stays in the ledger (flagged on the Scorecard); only its money
@@ -408,16 +322,12 @@ export function sellPosition(
   now: Date,
   id: () => string,
   router: OrderRouter,
-  // The manual sell intent takes the default. The runner's exit
-  // watchdog (2026-12-20) passes "exit_watchdog" so its early exits
-  // book under their own reason through this same sell path.
-  reason: ExitReason = "manual",
 ): { state: AppState; sold: boolean; message: string } {
   const position = state.positions.find((item) => item.id === positionId)
   if (!position) return { state, sold: false, message: "That pick is already closed." }
   if (!(position.lastPrice > 0)) return { state, sold: false, message: `No price to sell ${position.symbol}.` }
   return {
-    state: closePosition(state, position, position.lastPrice, reason, now, id, router),
+    state: closePosition(state, position, position.lastPrice, "manual", now, id, router),
     sold: true,
     message: `Paper sold ${position.symbol}.`,
   }
@@ -453,13 +363,9 @@ const RIDE_TIME_CAP_MS = 2 * 3_600_000
 // the era record showed prices that park between the stop and target
 // lines have no exit at all; Matt shortened it to 4h the same evening
 // when the fresh book parked again (9 of 10 holdings past 4h, 6 past
-// 8h) — turnover feeds the auto-buyer fresh slots. Matt cut it again
-// to 2h on 2026-12-22, alongside the $5 size-up: pools that sit parked
-// for hours were dying during the long hold and closing NO EXIT, so
-// the book gets out while a route usually still exists. Like the
-// rider cap this is a clock, not a print: no spike guard, books at
-// market.
-const MAX_HOLD_MS = 2 * 3_600_000
+// 8h) — turnover feeds the auto-buyer fresh slots. Like the rider cap
+// this is a clock, not a print: no spike guard, books at market.
+const MAX_HOLD_MS = 4 * 3_600_000
 
 export function applyRiskExits(
   state: AppState,
@@ -573,7 +479,7 @@ export function applyRiskExits(
     }
   }
 
-  // Max-hold pass: any non-rider position at or past the 2h cap
+  // Max-hold pass: any non-rider position at or past the 4h cap
   // sells at market, whatever its price did or didn't do. Riders are
   // exempt — they answer to the ride exits (trail / floor / 2h cap) —
   // including one converted this very tick, whose stored flag the

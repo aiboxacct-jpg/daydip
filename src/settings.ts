@@ -79,11 +79,6 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 1 || n > 100_000) return { error: "Paper buy size must be between $1 and $100,000." }
     next.newListingBuyUsd = Math.round(n * 100) / 100
   }
-  if ("newListingRebuyBuyUsd" in body) {
-    const n = decimal(body.newListingRebuyBuyUsd)
-    if (n == null || n < 1 || n > 100_000) return { error: "Re-buy size must be between $1 and $100,000." }
-    next.newListingRebuyBuyUsd = Math.round(n * 100) / 100
-  }
   if ("newListingMinLiquidityUsd" in body) {
     const n = decimal(body.newListingMinLiquidityUsd)
     if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Minimum liquidity must be zero or a positive amount." }
@@ -106,7 +101,7 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
   }
   if ("newListingHoldingsTarget" in body) {
     const n = integer(body.newListingHoldingsTarget)
-    if (n == null || n < 1 || n > 50) return { error: "Holdings target must be a whole number from 1 to 50." }
+    if (n == null || n < 1 || n > 20) return { error: "Holdings target must be a whole number from 1 to 20." }
     next.newListingHoldingsTarget = n
   }
   if ("newListingFreshCatch" in body) {
@@ -124,16 +119,6 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 0 || n > 1_000_000_000_000) return { error: "Fresh catch minimum liquidity must be zero or a positive amount." }
     next.newListingFreshMinLiquidityUsd = Math.round(n * 100) / 100
   }
-  if ("newListingFreshMinAgeMinutes" in body) {
-    const n = integer(body.newListingFreshMinAgeMinutes)
-    if (n == null || n < 0 || n > 4320) return { error: "Fresh catch minimum age must be a whole number of minutes from 0 to 4320." }
-    next.newListingFreshMinAgeMinutes = n
-  }
-  if ("newListingMinAgeMinutes" in body) {
-    const n = integer(body.newListingMinAgeMinutes)
-    if (n == null || n < 0 || n > 4320) return { error: "Standard lane minimum age must be a whole number of minutes from 0 to 4320." }
-    next.newListingMinAgeMinutes = n
-  }
   if ("newListingAutoBuyChains" in body) {
     const rawChains = body.newListingAutoBuyChains
     if (!Array.isArray(rawChains) || rawChains.some((c) => typeof c !== "string")) {
@@ -149,31 +134,6 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     const n = decimal(body.newListingMinCashReserveUsd)
     if (n == null || n < 0 || n > 1_000_000) return { error: "Cash reserve must be between 0 and 1,000,000." }
     next.newListingMinCashReserveUsd = Math.round(n * 100) / 100
-  }
-  if ("newListingRebuyVerifiedWinners" in body) {
-    const n = boolean(body.newListingRebuyVerifiedWinners)
-    if (n == null) return { error: "Re-buy of verified winners must be true or false." }
-    next.newListingRebuyVerifiedWinners = n
-  }
-  if ("newListingRebuyCooldownMinutes" in body) {
-    const n = integer(body.newListingRebuyCooldownMinutes)
-    if (n == null || n < 0 || n > 4320) return { error: "Re-buy cooldown must be a whole number of minutes from 0 to 4320." }
-    next.newListingRebuyCooldownMinutes = n
-  }
-  if ("mode" in body) {
-    // Only the two known modes persist; anything else is rejected so
-    // a typo can never half-arm the live lane. "live" here only asks
-    // the runner to trade — execution additionally requires the
-    // WALLET_KEY secret on the runner (see worker.ts LIVE TEST).
-    if (body.mode !== "paper" && body.mode !== "live") {
-      return { error: 'Mode must be "paper" or "live".' }
-    }
-    next.mode = body.mode
-  }
-  if ("liveTestBuyUsd" in body) {
-    const n = decimal(body.liveTestBuyUsd)
-    if (n == null || n < 0.5 || n > 100) return { error: "Live test buy size must be between $0.50 and $100." }
-    next.liveTestBuyUsd = Math.round(n * 100) / 100
   }
   if (next.pickCount > next.watchlistSize) {
     return { error: "Number of picks cannot be larger than the watchlist." }

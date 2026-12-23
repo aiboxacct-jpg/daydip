@@ -42,11 +42,11 @@ function tick(state: AppState, price: number, at: Date): AppState {
   return applyRiskExits(state, new Map([["near", price]]), at, ids(), router)
 }
 
-const T1 = new Date("2026-12-14T13:00:00Z")
-const T2 = new Date("2026-12-14T13:01:00Z")
-const T3 = new Date("2026-12-14T13:02:00Z")
-const T4 = new Date("2026-12-14T13:03:00Z")
-const T5 = new Date("2026-12-14T13:04:00Z")
+const T1 = new Date("2026-12-14T15:00:00Z")
+const T2 = new Date("2026-12-14T15:01:00Z")
+const T3 = new Date("2026-12-14T15:02:00Z")
+const T4 = new Date("2026-12-14T15:03:00Z")
+const T5 = new Date("2026-12-14T15:04:00Z")
 
 // Two rising ticks through the line: 109 (guard tick 1), 112 (guard
 // tick 2 — the take-profit would fire here, momentum converts instead).
@@ -145,11 +145,11 @@ describe("ride lane", () => {
   })
 
   it("sells at market once the ride is two hours old", () => {
-    let state = riding() // rideStartedAt = T2 (13:01Z)
-    state = tick(state, 120, new Date("2026-12-14T14:01:00Z")) // 1h in: still riding, new peak
+    let state = riding() // rideStartedAt = T2 (15:01Z)
+    state = tick(state, 120, new Date("2026-12-14T16:01:00Z")) // 1h in: still riding, new peak
     assert.equal(state.positions.length, 1)
     assert.equal(state.positions[0].peakPrice, 120)
-    state = tick(state, 119, new Date("2026-12-14T15:01:00Z")) // 2h in: cap fires at market
+    state = tick(state, 119, new Date("2026-12-14T17:01:00Z")) // 2h in: cap fires at market
     assert.equal(state.positions.length, 0)
     const trade = state.trades[0]
     assert.equal(trade.reason, "end_of_day")
@@ -188,14 +188,14 @@ describe("max hold", () => {
   const H = 3_600_000
   const at = (ms: number) => new Date(OPEN_AT.getTime() + ms)
 
-  it("leaves a position parked between the lines open before the 2h cap", () => {
-    const state = tick(opened(), 100, at(1 * H))
+  it("leaves a position parked between the lines open before the 4h cap", () => {
+    const state = tick(opened(), 100, at(3 * H))
     assert.equal(state.positions.length, 1)
     assert.equal(state.trades.length, 0)
   })
 
-  it("sells a parked position at market once it reaches 2h, reason max_hold", () => {
-    const state = tick(opened(), 100, at(3 * H))
+  it("sells a parked position at market once it reaches 4h, reason max_hold", () => {
+    const state = tick(opened(), 100, at(5 * H))
     assert.equal(state.positions.length, 0)
     assert.equal(state.trades.length, 1)
     const trade = state.trades[0]
@@ -205,7 +205,7 @@ describe("max hold", () => {
   })
 
   it("books the market price, not a line — a +5% parked position banks its +5%", () => {
-    const state = tick(opened(), 105, at(3 * H))
+    const state = tick(opened(), 105, at(5 * H))
     assert.equal(state.positions.length, 0)
     const trade = state.trades[0]
     assert.equal(trade.reason, "max_hold")
@@ -213,18 +213,18 @@ describe("max hold", () => {
     assert.equal(trade.pnlUsd, 10)
   })
 
-  it("exempts a rider even when the position itself is past the 2h cap", () => {
-    // Convert before the cap: guard ticks at +1h and +1h01m put the
+  it("exempts a rider even when the position itself is past 4h old", () => {
+    // Convert before the cap: guard ticks at +3h and +3h01m put the
     // position into the ride lane with a fresh ride clock, then hold
-    // it there past the position's own 2h max-hold.
-    const armed = tick(opened(), 109, at(1 * H))
-    const converted = tick(armed, 112, at(1 * H + 60_000))
+    // it there past the position's own 4h max-hold.
+    const armed = tick(opened(), 109, at(3 * H))
+    const converted = tick(armed, 112, at(3 * H + 60_000))
     assert.equal(converted.positions[0].riding, true)
-    const held = tick(converted, 111, at(2.5 * H))
+    const held = tick(converted, 111, at(4.5 * H))
     assert.equal(held.positions.length, 1)
     assert.equal(held.trades.length, 0)
     // The rider still answers to its own 2h cap.
-    const capped = tick(held, 111, at(3 * H + 120_000))
+    const capped = tick(held, 111, at(5 * H + 120_000))
     assert.equal(capped.positions.length, 0)
     assert.equal(capped.trades[0].reason, "end_of_day")
     assert.equal(capped.trades[0].ride, true)

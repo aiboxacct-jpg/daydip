@@ -7,7 +7,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121612'/%3E%3Cpath d='M6 22 L12 10 L16 18 L20 8 L26 22' fill='none' stroke='%23d6f25c' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,560;9..144,650&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
   <script>try { if (localStorage.getItem("daydip-theme") === "light") document.documentElement.dataset.theme = "light" } catch (e) {}</script>
 </head>
@@ -26,16 +26,10 @@
         <p id="day-meta" class="meta">Loading the book…</p>
       </div>
       <div class="top-actions">
-        <div class="mode-toggle" role="group" aria-label="Trading mode">
-          <button id="mode-paper" type="button" class="mode-option active" aria-pressed="true">Paper</button>
-          <button id="mode-live" type="button" class="mode-option" aria-pressed="false">Live Test</button>
-        </div>
         <button id="refresh-all" type="button">Refresh</button>
         <button id="theme-toggle" type="button">☀️ Light</button>
       </div>
     </header>
-
-    <div id="live-banner" class="live-banner" hidden>LIVE TEST MODE — real SOL trades at $2 test size. Paper book keeps running as the control.</div>
 
     <section id="market-ticker" class="ticker" aria-label="Market leaders">
       <div class="ticker-item">
@@ -47,11 +41,6 @@
         <span class="ticker-symbol">ETH</span>
         <span id="ticker-eth-price" class="ticker-price">—</span>
         <span id="ticker-eth-change" class="ticker-change flat">—</span>
-      </div>
-      <div class="ticker-item">
-        <span class="ticker-symbol">SOL</span>
-        <span id="ticker-sol-price" class="ticker-price">—</span>
-        <span id="ticker-sol-change" class="ticker-change flat">—</span>
       </div>
       <p id="ticker-verdict" class="ticker-verdict">Market today: waiting for prices…</p>
     </section>
@@ -68,17 +57,15 @@
       <article>
         <p class="kicker">Cash</p>
         <p id="cash" class="stat">—</p>
-        <p id="cash-sol" class="meta"></p>
       </article>
       <article>
         <p class="kicker">Equity</p>
         <p id="equity" class="stat">—</p>
-        <p id="equity-sol" class="meta"></p>
       </article>
       <article>
         <p class="kicker">Total P&amp;L</p>
         <p id="pnl" class="stat">—</p>
-        <p id="pnl-split" class="meta">Realized · open · potential total</p>
+        <p id="pnl-split" class="meta">Realized and open</p>
       </article>
       <article>
         <p class="kicker">Riders P&amp;L</p>
@@ -89,21 +76,7 @@
         <p class="kicker">Trading day</p>
         <p id="trading-day" class="stat day">—</p>
         <p id="run-meta" class="meta">—</p>
-        <p id="era-meta" class="meta">—</p>
       </article>
-    </section>
-    <section id="paper-usdc" class="usdc-sim" aria-label="USDC sweep paper simulation">
-      <div class="usdc-sim-tile">
-        <p class="kicker">USDC</p>
-        <p id="paper-usdc-balance" class="stat">$0.00</p>
-        <p class="meta">paper sim — not real money</p>
-      </div>
-      <div class="usdc-sim-side">
-        <label class="sweep-amount-label">Amount $ <input id="paper-usdc-amount" class="sweep-amount-input" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Sim sweep amount in USD"></label>
-        <button id="paper-usdc-sweep" type="button" disabled>Take profit → USDC (sim)</button>
-        <p id="paper-usdc-note" class="meta">Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.</p>
-        <button id="paper-usdc-reset" type="button" class="text-link" hidden>reset sim</button>
-      </div>
     </section>
     <p id="raw-line" class="meta" hidden></p>
 
@@ -117,7 +90,6 @@
         <button type="button" class="ghost" data-collapse="holdings" aria-expanded="true">Hide</button>
       </div>
       <div id="collapse-holdings">
-      <p id="pipeline-note" class="meta" hidden></p>
       <p id="picks-empty" class="empty-note">No holdings yet.</p>
       <div id="picks-table" hidden>
         <div class="sort-bar">
@@ -202,21 +174,6 @@
       </div>
     </article>
 
-    <article class="card" id="live-test-card" hidden>
-      <div class="card-head">
-        <div>
-          <h2>Live test</h2>
-          <p id="live-summary" class="meta">Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control.</p>
-        </div>
-        <button type="button" class="ghost" data-collapse="livetest" aria-expanded="true">Hide</button>
-      </div>
-      <div id="collapse-livetest">
-        <div id="live-body" class="stack">
-          <p class="empty-note">Loading the live test book…</p>
-        </div>
-      </div>
-    </article>
-
     <article class="card">
       <div class="card-head">
         <div>
@@ -228,19 +185,6 @@
       <div id="collapse-equity">
       <svg id="chart" role="img" aria-label="Equity over time"></svg>
       <div id="chart-times" class="chart-times"></div>
-      </div>
-    </article>
-
-    <article class="card">
-      <div class="card-head">
-        <div>
-          <h2>Daily record</h2>
-          <p class="meta">Each day's official result, by Pacific date.</p>
-        </div>
-        <button type="button" class="ghost" data-collapse="daily" aria-expanded="true">Hide</button>
-      </div>
-      <div id="collapse-daily">
-        <div id="daily-body" class="daily-list"></div>
       </div>
     </article>
 

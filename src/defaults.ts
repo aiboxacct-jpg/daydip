@@ -20,15 +20,8 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingFreshCatch: true,
   newListingFreshMaxAgeHours: 2,
   newListingFreshMinLiquidityUsd: 5_000,
-  newListingFreshMinAgeMinutes: 0,
-  newListingMinAgeMinutes: 0,
   newListingAutoBuyChains: ["solana"],
   newListingMinCashReserveUsd: 20,
-  newListingRebuyVerifiedWinners: false,
-  newListingRebuyCooldownMinutes: 30,
-  newListingRebuyBuyUsd: 10,
-  mode: "paper",
-  liveTestBuyUsd: 2,
 }
 
 export const BELOW_AVG_WEIGHT = 0.7

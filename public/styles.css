@@ -301,175 +301,10 @@ h2 { font-size: 28px; line-height: 1; }
   box-shadow: var(--shadow);
 }
 
-.stats article { padding: 20px 16px 18px; overflow: hidden; }
+.stats article { padding: 16px 18px 14px; }
 
 .stat { font-size: 34px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .stat.day { font-size: 30px; white-space: nowrap; }
-
-/* One-line tile text (Matt's correction 2026-12-19): the tiles stay —
-   every value line and sub-line inside a tile renders on ONE line.
-   Sub-lines started at 10.5px muted; Matt then asked for them bigger
-   and standing out (2026-12-19 ~7:25 PM PT): 12.5px / weight 600 /
-   ink-soft. Then (~7:32 PM PT) he sent a screenshot of the tiles in a
-   serif face and said "I like this font for the text in the tile so
-   return it with that and try to fit in the box": tile VALUES and
-   META sub-lines are now Georgia serif (labels stay sans .kicker).
-   Scoped to .stats so the USDC sim strip's .stat (Fraunces) and
-   everything else on the page keep their fonts. Georgia has no 600,
-   so the meta's weight 600 renders as Georgia Bold on real systems —
-   the fit below is measured in that face (Gelasio, Georgia's metric
-   clone, shaped with HarfBuzz). Serif runs wide, so the meta comes
-   down to 11.5px with -0.10em tracking (still clearly bigger than
-   the old 10.5px fine print) and the min-width:1212px rule below
-   widens the five-across content box to 218.8px (gap 12px -> 4px,
-   tile side padding 12px -> 6px). Measured fits at 218.8px: value
-   worst "+$1,234.56" @34px bold = 182.5px; day "2026-12-19" @30px
-   = 160.3px; #pnl composite worst "+$1,234.56 (+1234.56%)" @24px
-   = 214.7px (screenshot shape "+$726.98 (+726.98%)" = 191.8px);
-   meta worst "Listings only · next day Dec 20, 12:00 AM PT"
-   @11.5px = 211.0px, riders worst 194.3px, pnl-split worst 180.3px.
-   Stacked layouts under 1212px keep the original spacing — their
-   tiles are far wider. (The picks-on "Ran ... · next ..." run-meta
-   variant never fit one line, even at 10.5px; daily picks are retired
-   in the standing config, so that line never renders.)
-   Matt's follow-up (~7:38 PM PT): "don't make the text bold below
-   and maybe make it bigger but make the tiles bigger?" — meta drops
-   to regular weight (400) at 13px / -0.08em, and instead of squeezing
-   further the TILES grow: base tile padding is up (20px 16px 18px)
-   and in the five-across zone the .stats row breaks out of the
-   1180px main column to min(1400px, 100vw - 32px), centered on the
-   column. Gap and side padding scale fluidly with viewport width so
-   the content box never drops below today's 218.8px (1212px
-   viewport: gap 4px / sides 6px, exactly the old squeeze) and grows
-   to 236.4px once the row reaches its 1400px cap (>=1432px
-   viewport: gap 12px / sides 16px). Meta fits at 13px regular,
-   HarfBuzz/Gelasio-400 measured: listings worst 212.1px, riders
-   193.8px, pnl-split 181.4px — 6.7px spare at the narrow end,
-   24.3px at full width. Values unchanged (bold Georgia); the #pnl
-   composite worst (214.7px) still fits the 218.8px floor.
-   CORRECTION (~7:48 PM PT, same evening): Matt compared a Dec 18
-   screenshot against the live tiles — "this font looks different
-   then". He was right: the serif he liked and asked to "return" was
-   the tiles' ORIGINAL serif, Fraunces (the "Day Dip" title face),
-   not Georgia. Georgia is reverted: .stats .stat goes back to the
-   pre-Georgia treatment — the base rule's "Fraunces", Georgia, serif
-   at weight 560 (letter-spacing -0.03em from that same rule) — and
-   .stats .meta switches to Fraunces too, keeping the 7:38 PM spec
-   (regular weight 400, near-primary color, nowrap). Two things that
-   takes: (1) index.html's Google Fonts URL now also loads the
-   Fraunces 400 instance (9..144,400) — with only the 560/650 faces
-   loaded, a 400 request would have rendered as 560, i.e. still bold;
-   and .stats .pnl-pct is pinned to 560 so the P&L percent span keeps
-   the exact face it renders today (font matching would otherwise
-   drop it to the new 400 face). (2) Fit: Fraunces runs wider than
-   Georgia — the meta at 13px measured 241.3px (HarfBuzz in the real
-   served Fraunces woff2, wght 400, opsz = size), past even the
-   236.4px full-width box, so the meta lands at 12.5px with tracking
-   back to -0.10em, and the five-across clamps are nudged (row margin
-   100vw-32px -> 100vw-16px; gap floor 4px -> 2px; side-padding
-   floor 6px -> 4px; caps unchanged) so the content box is 227.6px
-   at a 1212px viewport and still 236.4px at the cap. Measured fits
-   (Fraunces, conservative letter-spacing count): meta listings
-   worst 221.3px, riders worst 216.3px, pnl-split worst 186.3px;
-   value worst "+$1,234.56" @34px/560 = 160.8px; day "2026-12-19"
-   @30px = 141.9px; #pnl composite worst = 205.0px (arrow in its
-   DejaVu fallback face, as before). One-line rule intact.
-   REVERTED (~8:08 PM PT, same evening): Matt on the grown-tile
-   layout: "you are right the tiles are too big go ahead and return
-   it back to the other size tiles and if the wording cuts off that
-   is fine then." The tile geometry returns to exactly this push73
-   state (base padding 20px 16px 18px; the min-width:1212px breakout
-   row min(1400px, 100vw - 16px) with its fluid gap/padding clamps;
-   two-across 981-1211px; one-across below) and the 15px build's
-   wide-viewport five-across block, its three-across middle tier
-   and small-phone trim are gone. The meta STAYS at 15px (Fraunces 400,
-   ink-soft, nowrap): at this geometry the longest sub-lines
-   (listings 265.5px, riders 259.5px at 15px) exceed the ~227.6px-
-   236.4px content box and clip at the tile edge — accepted by Matt
-   in the words above. .stats article gains overflow: hidden so
-   the cut is a clean slice at the tile's inner edge: no ellipsis,
-   no spill over the border, no layout push.
-   READABILITY (~8:11 PM PT, same evening): Matt on the 15px
-   Fraunces meta: "No its fine to wrap now make it bigger I can't
-   read that font." The meta lines leave the serif entirely: the
-   page's Outfit sans stack at 16px, weight 400, full-strength
-   var(--ink), line-height 1.35, and white-space back to normal —
-   wrapping inside the tile is allowed again (the nowrap rule now
-   covers .stat values only). The -0.10em serif tracking goes with
-   the serif. Tile geometry is untouched (the push73/75 layout
-   above stands); the tile values stay Fraunces 560. */
-.stats .stat { white-space: nowrap; }
-.stats .stat { font-family: "Fraunces", Georgia, serif; font-weight: 560; }
-.stats .meta { font-family: "Outfit", "Avenir Next", "Segoe UI", sans-serif; font-size: 16px; font-weight: 400; color: var(--ink); line-height: 1.35; white-space: normal; }
-.stats .pnl-pct { font-weight: 560; }
-
-@media (min-width: 1212px) {
-  .stats {
-    width: min(1400px, calc(100vw - 16px));
-    margin-left: 50%;
-    transform: translateX(-50%);
-    gap: clamp(2px, calc(2px + (100vw - 1212px) * 0.0455), 12px);
-  }
-  .stats article {
-    padding-left: clamp(4px, calc(4px + (100vw - 1212px) * 0.0545), 16px);
-    padding-right: clamp(4px, calc(4px + (100vw - 1212px) * 0.0545), 16px);
-  }
-}
-
-/* Paper-mode USDC sweep rehearsal strip: a display-only overlay under
-   the headline stats. Hidden in Live Test mode, where the real sweep
-   button lives in the Live test section instead. */
-.usdc-sim {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 28px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 40%), var(--card);
-  border: 1px dashed var(--line);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-  padding: 14px 18px;
-  margin-bottom: 16px;
-}
-.usdc-sim[hidden] { display: none; }
-.usdc-sim-tile .stat { font-size: 28px; }
-.usdc-sim-tile .meta { margin: 2px 0 0; }
-.usdc-sim-side {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin-left: auto;
-}
-.usdc-sim-side .meta { margin: 0; flex-basis: 100%; order: 3; }
-/* Partial sweep amount entry (sim strip + live test section) */
-.sweep-amount-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--muted);
-}
-input[type="number"].sweep-amount-input { width: 110px; height: 40px; }
-input[type="number"].sweep-amount-input.invalid { outline: 2px solid var(--coral); outline-offset: 1px; }
-/* Sweep button goes green whenever there is an amount to sweep
-   (Matt's word 2026-12-21) — the button is only enabled then, so
-   :not(:disabled) is exactly "sweepable > 0". Never red. */
-#paper-usdc-sweep:not(:disabled) {
-  background: linear-gradient(180deg, #22c55e, #16a34a);
-  color: #fff;
-}
-.sweep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-bottom: 10px; }
-.text-link {
-  background: none;
-  border: 0;
-  padding: 2px 0;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-  text-decoration: underline;
-  cursor: pointer;
-}
 
 .grid {
   display: grid;
@@ -639,13 +474,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 #chart { display: block; width: 100%; height: 180px; }
 .chart-times { color: var(--muted); font-size: 12px; margin: 0 0 8px; }
 
-/* Between the phone layout and the full 1180px desktop layout the
-   five-across tiles get too narrow for one-line sub-lines, so stack
-   the stats two-up (tiles stay wide enough for nowrap text). */
-@media (max-width: 1211px) and (min-width: 981px) {
-  .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
-
 @media (max-width: 980px) {
   h1 { font-size: 48px; }
   .stats, .grid, .grid.bottom { grid-template-columns: minmax(0, 1fr); }
@@ -657,10 +485,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 
 @media (max-width: 640px) {
   main { width: min(100% - 20px, 1180px); }
-  /* One-up on phones (was two-up before the one-line tile text): a
-     two-up tile is only ~153px of content here, too narrow for the
-     longest one-line sub-line at any readable size. */
-  .stats { grid-template-columns: minmax(0, 1fr); }
+  .stats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   form { grid-template-columns: minmax(0, 1fr); }
   .stat { font-size: 26px; }
   #pnl { font-size: 19px; }
@@ -675,51 +500,9 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--lime); }
 
 /* Closed-trade $ bubble pops (Matt's word 2026-12-18) */
 .trade-pops { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 60; pointer-events: none; }
-.trade-pop { display: flex; align-items: center; gap: 9px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; font-weight: 600; box-shadow: var(--shadow); animation: tradefloat 30s ease forwards; }
+.trade-pop { display: flex; align-items: center; gap: 9px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 6px; font-weight: 600; box-shadow: var(--shadow); animation: tradefloat 4.2s ease forwards; }
 .trade-pop-coin { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--muted); color: var(--bg); font-weight: 700; }
 .trade-pop.up .trade-pop-coin { background: var(--mint); }
 .trade-pop.down .trade-pop-coin { background: var(--coral); }
-.trade-pop.buy .trade-pop-coin { background: var(--amber); }
-@keyframes tradefloat { 0% { transform: translateY(14px); opacity: 0; } 3% { transform: translateY(0); opacity: 1; } 96% { transform: translateY(-6px); opacity: 1; } 100% { transform: translateY(-14px); opacity: 0; } }
+@keyframes tradefloat { 0% { transform: translateY(14px); opacity: 0; } 10% { transform: translateY(0); opacity: 1; } 78% { transform: translateY(-8px); opacity: 1; } 100% { transform: translateY(-16px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .trade-pop { animation: none; } }
-
-/* Paper / Live Test mode toggle + live banner (Matt's word 2026-12-19) */
-.mode-toggle {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--card);
-}
-.mode-toggle .mode-option {
-  border-radius: 0;
-  padding: 9px 13px;
-  font-size: 13.5px;
-  background: transparent;
-  color: var(--muted);
-}
-.mode-toggle .mode-option.active { background: var(--lime); color: var(--lime-ink); }
-.mode-toggle #mode-live.active { background: var(--amber); color: #221a02; }
-:root[data-theme="light"] .mode-toggle #mode-live.active { color: #fff6df; }
-
-.live-banner {
-  margin: 0 0 16px;
-  padding: 10px 16px;
-  background: var(--banner);
-  color: var(--amber);
-  border: 1px solid var(--amber);
-  border-radius: 12px;
-  text-align: center;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-/* Daily record ledger (Matt's word 2026-12-20) */
-.daily-row { padding: 10px 0; border-top: 1px solid var(--line); }
-.daily-row:first-child { border-top: none; padding-top: 2px; }
-.daily-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.daily-date { font-weight: 700; font-size: 16px; }
-.daily-pnl { font-weight: 700; font-size: 16px; }
-.daily-meta { color: var(--ink-soft); font-size: 14.5px; margin-top: 2px; }

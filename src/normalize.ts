@@ -54,23 +54,6 @@ function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[]
       riding: row.riding === true,
       rideStartedAt: typeof row.rideStartedAt === "string" ? row.rideStartedAt : undefined,
       rideTicks: finite(row.rideTicks, 0),
-      // Entry stamps (2026-12-20) are additive and optional like the
-      // ride fields: carried only when the saved row holds a sane
-      // number, otherwise absent — never defaulted into existence.
-      entryLiquidityUsd:
-        typeof row.entryLiquidityUsd === "number" && Number.isFinite(row.entryLiquidityUsd) && row.entryLiquidityUsd >= 0
-          ? row.entryLiquidityUsd
-          : undefined,
-      entryVolume24hUsd:
-        typeof row.entryVolume24hUsd === "number" && Number.isFinite(row.entryVolume24hUsd) && row.entryVolume24hUsd >= 0
-          ? row.entryVolume24hUsd
-          : undefined,
-      entryAgeMinutes:
-        typeof row.entryAgeMinutes === "number" && Number.isFinite(row.entryAgeMinutes) && row.entryAgeMinutes >= 0
-          ? row.entryAgeMinutes
-          : undefined,
-      // Re-buy flag (2026-12-21), additive like the stamps.
-      rebuy: row.rebuy === true ? true : undefined,
     })
   }
   return positions

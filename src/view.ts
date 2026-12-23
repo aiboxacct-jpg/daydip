@@ -12,8 +12,6 @@ export interface PositionView extends Position {
   effectivePrice: number
   /** True when the raw mark is a suspect print held out of the headline numbers. */
   markSuspect: boolean
-  /** True when the position's mark is an unconfirmed first print, valued at cost in the headline. */
-  markUnconfirmed: boolean
   /** Unrealized P&L at the raw last price — suppressed from the headline when markSuspect. */
   rawUnrealizedPnl: number
 }
@@ -70,7 +68,6 @@ export function present(state: AppState, now = new Date()): Dashboard {
       unrealizedPct: position.costUsd ? (unrealizedPnl / position.costUsd) * 100 : 0,
       effectivePrice: mark.price,
       markSuspect: mark.markSuspect,
-      markUnconfirmed: mark.markUnconfirmed,
       rawUnrealizedPnl: mark.rawUnrealizedPnl,
     }
   })

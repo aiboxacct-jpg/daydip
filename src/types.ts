@@ -23,14 +23,6 @@ export interface Settings {
   newListingFreshCatch: boolean
   newListingFreshMaxAgeHours: number
   newListingFreshMinLiquidityUsd: number
-  // Survivor rule (2026-12-20, Matt's word): the fresh-catch lane
-  // only buys listings at least this many minutes old — pools that
-  // die usually die in their first minutes, so a listing still alive
-  // and liquid past the minimum has survived the kill window. 0 (the
-  // code default) turns the minimum off; the live book runs 30.
-  newListingFreshMinAgeMinutes: number
-  /** Standard-lane survivor floor (2026-12-21, Matt's word after CHCAM + RAILGHO): standard-lane listings must be at least this many minutes old. 0 = no minimum. */
-  newListingMinAgeMinutes: number
   // Chains the auto-buyer may buy on (2026-12-17, Matt's word): SOL
   // only — the book auto-buys only chains the real-money flip can
   // actually trade, starting with Solana. Other chains stay on the
@@ -46,33 +38,6 @@ export interface Settings {
   // floor. The floor yields to the reserve (the book may sit below
   // target while it waits for a sell). 0 turns the reserve off.
   newListingMinCashReserveUsd: number
-  // Re-buys (2026-12-21, Matt's word): the one-shot rule normally
-  // bars a coin forever after its first buy. With this on, a coin
-  // whose single prior trade closed as a VERIFIED winner (the runner
-  // stamped flipVerified true on the stored trade — a real exit route
-  // existed) becomes eligible for exactly ONE re-buy, after the
-  // cooldown below, and only by passing the lane filters and the
-  // entry screen again like any new buy. A NO EXIT or unverified
-  // winner can never be re-bought. Code default off; the live book
-  // runs it on.
-  newListingRebuyVerifiedWinners: boolean
-  // Minutes after a verified winner's close before its one re-buy
-  // may fire (2026-12-21, Matt's pick: 30).
-  newListingRebuyCooldownMinutes: number
-  // Stake for the one re-buy of a verified winner (2026-12-21,
-  // Matt's word: $15 — one notch above the standard buy, because a
-  // re-buy is the best-filtered entry in the book: proven winner,
-  // verified exit, screened twice. First buys keep newListingBuyUsd.)
-  newListingRebuyBuyUsd: number
-  // Paper / Live Test mode (2026-12-19, Matt's word): "paper" is the
-  // book exactly as it has always run. "live" asks the runner's live
-  // test lane to mirror paper trades with real SOL swaps — but the
-  // lane only executes while the runner ALSO holds a wallet key
-  // (WALLET_KEY secret); this setting alone moves no money.
-  mode: "paper" | "live"
-  // Live test trade size in USD (2026-12-19, Matt's pick: $2 per
-  // live test trade, Solana only, easing in).
-  liveTestBuyUsd: number
 }
 
 export interface MarketCoin {
@@ -133,24 +98,11 @@ export interface Position {
   rideStartedAt?: string
   /** Consecutive ticks at/past the rider exit line (spike guard: exits need 2). */
   rideTicks?: number
-  /**
-   * Entry stamps (2026-12-20, Matt's word): the listing's market state
-   * at buy time — liquidity, 24h volume, age — recorded so the record
-   * can later test whether thin/young pools die (NO EXIT) more often
-   * and set the fresh-catch floor from data. Measurement only: nothing
-   * reads these to trade. Absent when the buy path carried no listing
-   * data (e.g. daily picks) or on positions opened before the stamp.
-   */
-  entryLiquidityUsd?: number
-  entryVolume24hUsd?: number
-  entryAgeMinutes?: number
-  /** Re-buy (2026-12-21): this position is the one allowed second buy of a verified winner. */
-  rebuy?: boolean
 }
 
 export type PositionSource = "daily" | "manual" | "new-listing-auto"
 
-export type ExitReason = "take_profit" | "stop_loss" | "end_of_day" | "manual" | "max_hold" | "exit_watchdog"
+export type ExitReason = "take_profit" | "stop_loss" | "end_of_day" | "manual" | "max_hold"
 
 export interface ClosedTrade {
   id: string
@@ -173,20 +125,6 @@ export interface ClosedTrade {
   ride?: boolean
   /** Ride lane: peak gain over entry, in percent, at the close. */
   peakPct?: number
-  /** Entry stamps, copied from the position at close (see Position). */
-  entryLiquidityUsd?: number
-  entryVolume24hUsd?: number
-  entryAgeMinutes?: number
-  /** Re-buy (2026-12-21): copied from the position at close (see Position). */
-  rebuy?: boolean
-  /**
-   * Exit-verification verdict (2026-12-20): stamped onto the stored
-   * trade by the runner's settle step — true when the exit quote
-   * confirmed a real route out, false when the exit was a NO EXIT.
-   * Absent while unmeasured or still pending. The re-buy rule reads
-   * it; the repo engine itself never sets it.
-   */
-  flipVerified?: boolean
 }
 
 export interface EquityPoint {

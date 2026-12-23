@@ -89,9 +89,9 @@ describe("my picks sells and marks", () => {
   it("does not end-of-day sell a manual pick, and does take profit when a fresh price is supplied", () => {
     const settings: Settings = { ...DEFAULT_SETTINGS, endOfDaySell: true, autoRun: false }
     // Bought the prior Pacific evening so the next-morning tick is a
-    // genuine day rollover yet inside the 2h max-hold window — this
+    // genuine day rollover yet inside the 4h max-hold window — this
     // scenario tests the end-of-day source exemption, not the cap.
-    const buyAt = new Date("2026-12-15T06:30:00Z")
+    const buyAt = new Date("2026-12-15T06:00:00Z")
     const held = buyNewListing(freshState(now, settings), {
       coinId: "solana:TOKEN",
       symbol: "NEW",

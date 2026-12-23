@@ -1,7 +1,7 @@
 import { updateSettings } from "/lib/settings.js"
-import { dailyLedger, eraSummary, formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
+import { formatPacificClock, formatPacificStamp, nextBuyLine } from "/lib/tradingDay.js"
 import { filterListings, passesFreshLane } from "/lib/listings.js"
-import { auditTrades, clampSweepAmountUsd, isSuspectPrint, paperSweepableUsd, rideLaneSummary, simAdjustedFigures, solEquivalent, splitRecord, summarizeTrades, tradeLane } from "/lib/scorecard.js"
+import { auditTrades, isSuspectPrint, summarizeTrades, tradeLane } from "/lib/scorecard.js"
 
 const $ = (id) => document.getElementById(id)
 
@@ -11,7 +11,6 @@ const REASONS = {
   end_of_day: "End of day",
   manual: "Sold",
   max_hold: "Max hold",
-  exit_watchdog: "Exit watchdog",
 }
 
 let settingsDirty = false
@@ -33,80 +32,6 @@ function applyBookPayload(payload) {
     account = payload.state
     serverView = payload.view
   }
-  // The paper USDC sim state lives on the runner now (D1 `papersim`,
-  // served as paperSim on every /book payload — Matt's word
-  // 2026-12-20) so it follows him across devices.
-  if (payload && payload.paperSim) {
-    const sim = payload.paperSim
-    const totalSwept = Number.isFinite(sim.totalSwept) && sim.totalSwept > 0 ? sim.totalSwept : 0
-    const last = sim.last && Number.isFinite(sim.last.amountUsd) && typeof sim.last.at === "string"
-      ? { amountUsd: sim.last.amountUsd, at: sim.last.at, ...(sim.last.auto === true ? { auto: true } : {}) }
-      : null
-    paperUsdc = { totalSwept, last }
-  }
-}
-
-// Pipeline strip (2026-12-21, Matt's word): when holdings are empty
-// the book looks idle even while the prescreen pipeline is working.
-// The strip lives in My holdings and reports the watchlist size, how
-// many remembered listings are still aging to the fresh floor, how
-// many have matured into the re-check pool, and the entry screen's
-// last-hour verdicts \u2014 all from the runner's public /watchlist and
-// /screen docs. Best-effort: any fetch failure just hides the strip.
-let pipelineData = { watchlist: null, screen: null }
-
-async function fetchPipeline() {
-  const get = (path) =>
-    fetch(`${RUNNER}${path}`, { headers: { accept: "application/json" } })
-      .then((r) => (r.ok ? r.json() : null))
-      .catch(() => null)
-  const [watchlist, screen] = await Promise.all([get("/watchlist"), get("/screen")])
-  pipelineData = { watchlist, screen }
-  renderPipeline()
-}
-
-function renderPipeline() {
-  const el = $("pipeline-note")
-  if (!el) return
-  const wl = pipelineData.watchlist
-  const settings = (lastState && lastState.settings) || {}
-  if (!wl || !Array.isArray(wl.items) || settings.newListingFreshCatch !== true) {
-    el.hidden = true
-    return
-  }
-  const floorAge = Number(settings.newListingFreshMinAgeMinutes) || 30
-  const buyFloor = Number(settings.newListingFreshMinLiquidityUsd) || 5000
-  const watching = wl.items.length
-  const aging = wl.items.filter((i) => (i.ageMinutes ?? 0) < floorAge).length
-  const matured = watching - aging
-  // Alive (2026-12-21, Matt's word): matured alone overstates pending
-  // \u2014 most matured pools drain under the buy floor within the
-  // hour. Alive = matured AND still at/above the buy floor at the
-  // runner's latest re-check AND not already bought AND not refused
-  // by the entry screen in the last hour.
-  const sc = pipelineData.screen
-  const hourAgo = Date.now() - 3_600_000
-  const recent = sc && Array.isArray(sc.items) ? sc.items.filter((i) => Date.parse(i.at) >= hourAgo) : []
-  const refusedIds = new Set(recent.filter((i) => i.verdict === "refuse").map((i) => i.coinId))
-  const seenIds = new Set(
-    [...((lastState && lastState.positions) || []), ...((lastState && lastState.trades) || [])].map((x) => x.coinId),
-  )
-  const alive = wl.items.filter(
-    (i) =>
-      (i.ageMinutes ?? 0) >= floorAge &&
-      typeof i.lastLiquidityUsd === "number" &&
-      i.lastLiquidityUsd >= buyFloor &&
-      !seenIds.has(i.id) &&
-      !refusedIds.has(i.id),
-  ).length
-  let text = `Pipeline: watching ${watching} young listing${watching === 1 ? "" : "s"} \u00b7 ${aging} still aging to the ${floorAge}-min floor \u00b7 ${matured} matured \u00b7 ${alive} alive at $${buyFloor.toLocaleString("en-US")}+`
-  if (recent.length) {
-    const refused = recent.filter((i) => i.verdict === "refuse").length
-    const deferred = recent.filter((i) => i.verdict === "defer").length
-    text += ` \u00b7 screen last hour: ${refused} refused \u00b7 ${deferred} deferred`
-  }
-  el.textContent = text
-  el.hidden = false
 }
 
 async function fetchBook() {
@@ -251,10 +176,8 @@ function renderTicker(state) {
   }
   const btc = find("BTC")
   const eth = find("ETH")
-  const sol = find("SOL")
   paint("BTC", btc)
   paint("ETH", eth)
-  paint("SOL", sol)
   const verdict = $("ticker-verdict")
   if (verdict) {
     if (!btc) {
@@ -411,7 +334,6 @@ function stackItem(head, rows) {
 function renderPicks(state) {
   const body = $("picks-body")
   if (!body) return
-  noteNewBuys(state.positions || [])
   body.replaceChildren()
   const compare = HOLDING_SORTS[holdingsSort.key] || HOLDING_SORTS.newest
   const rows = [...(state.positions || [])].sort((a, b) => holdingsSort.dir * compare(a, b))
@@ -494,29 +416,26 @@ function renderPicks(state) {
   }
 }
 
-// Trade pops (Matt's word 2026-12-18): when a buy lands or a trade
-// closes, a small $ bubble floats up in the corner naming the coin.
-// Suspect prints and NO EXIT trades never pop on the close side —
-// they are not real closes in the official record. The first render
-// seeds silently.
+// Closed-trade pop (Matt's word 2026-12-18): when a new official
+// closed trade lands, a small $ bubble floats up in the corner.
+// Suspect prints and NO EXIT trades never pop — they are not real
+// closes in the official record. The first render seeds silently.
 const seenClosedTradeIds = new Set()
 let closedTradesSeeded = false
-const seenPositionIds = new Set()
-let positionsSeeded = false
-function popBubble(cls, text) {
+function popClosedTrade(trade) {
   const host = $("trade-pops")
   if (!host) return
-  while (host.children.length >= 8) host.firstChild.remove()
+  while (host.children.length >= 4) host.firstChild.remove()
   const el = document.createElement("div")
-  el.className = `trade-pop ${cls}`
+  el.className = `trade-pop ${trade.pnlUsd > 0 ? "up" : trade.pnlUsd < 0 ? "down" : ""}`
   const coin = document.createElement("span")
   coin.className = "trade-pop-coin"
   coin.textContent = "$"
-  const label = document.createElement("span")
-  label.textContent = text
-  el.append(coin, label)
+  const text = document.createElement("span")
+  text.textContent = `${trade.symbol} closed ${signedMoney(trade.pnlUsd)}`
+  el.append(coin, text)
   host.append(el)
-  setTimeout(() => el.remove(), 30000)
+  setTimeout(() => el.remove(), 4200)
 }
 function noteClosedTrades(trades) {
   const fresh = []
@@ -526,23 +445,7 @@ function noteClosedTrades(trades) {
     if (closedTradesSeeded && !isSuspectPrint(trade) && trade.flipReal !== false) fresh.push(trade)
   }
   closedTradesSeeded = true
-  fresh.slice(-8).forEach((trade, i) => setTimeout(
-    () => popBubble(trade.pnlUsd > 0 ? "up" : trade.pnlUsd < 0 ? "down" : "", `${trade.symbol} closed ${signedMoney(trade.pnlUsd)}`),
-    i * 250,
-  ))
-}
-function noteNewBuys(positions) {
-  const fresh = []
-  for (const position of positions || []) {
-    if (!position.id || seenPositionIds.has(position.id)) continue
-    seenPositionIds.add(position.id)
-    if (positionsSeeded) fresh.push(position)
-  }
-  positionsSeeded = true
-  fresh.slice(-8).forEach((position, i) => setTimeout(
-    () => popBubble("buy", `${position.symbol} bought ${money(position.costUsd)}`),
-    i * 250,
-  ))
+  fresh.slice(-4).forEach((trade, i) => setTimeout(() => popClosedTrade(trade), i * 250))
 }
 
 function renderTrades(state) {
@@ -576,12 +479,7 @@ function renderTrades(state) {
 function renderRideLane(state) {
   const el = $("ride-lane")
   if (!el) return
-  // Scorecard record line only (2026-12-19, Matt's word): recompute the
-  // ride lane from the trades so the official line is Solana-only —
-  // off-Solana riders are unmeasured and ride in the UNMEASURED line
-  // instead. The headline Riders P&L tile still reads the runner's
-  // pooled view.rideLane, the book's true totals.
-  const ride = rideLaneSummary(splitRecord(state.trades || []).official)
+  const ride = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   el.replaceChildren()
   const label = document.createElement("span")
   label.className = "badge riding"
@@ -618,11 +516,6 @@ function renderScorecard(state) {
     empty.textContent = "No closed trades yet — your first scorecard lands with the first sell."
     wrap.append(empty)
     more.textContent = ""
-    const staleUnmeasured = $("score-unmeasured")
-    if (staleUnmeasured) {
-      staleUnmeasured.hidden = true
-      staleUnmeasured.textContent = ""
-    }
     return
   }
   const stats = summarizeTrades(trades)
@@ -638,46 +531,11 @@ function renderScorecard(state) {
   if (stats.worst && stats.worst !== stats.best) parts.push(`worst ${stats.worst.symbol} ${pct(stats.worst.pnlPct)}`)
   const audit = auditTrades(trades)
   summary.textContent = parts.join(" · ")
-  // Official record = measured chains (2026-12-19, Matt's word;
-  // widened 2026-12-20): the entry screen and exit verification cover
-  // Solana (Jupiter) and the EVM chains (Paraswap) for trades closing
-  // in the measurement era, so unmeasured closes — pre-era EVM trades
-  // and unmeasured chains — split out below instead of blending in.
-  const split = splitRecord(trades)
-  const unverified = split.noExit
-  if (audit.flagged.length || unverified.length || split.pending.length || split.unmeasured.length) {
-    const clean = summarizeTrades(split.official)
-    const excluded = [
-      audit.flagged.length ? "suspect prints" : null,
-      split.pending.length ? "trades still being checked" : null,
-      split.unmeasured.length ? "unmeasured trades" : null,
-    ].filter(Boolean).join(", ")
+  const unverified = trades.filter((trade) => trade.flipReal === false && !isSuspectPrint(trade))
+  if (audit.flagged.length || unverified.length) {
+    const clean = summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade) && trade.flipReal !== false))
+    const excluded = [audit.flagged.length ? "suspect prints" : null, unverified.length ? "no-exit trades" : null].filter(Boolean).join(" and ")
     summary.textContent += ` — Official record (${excluded} excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
-    if (unverified.length) {
-      // Stuck-loss accounting (2026-12-20, Matt's word): no-exit
-      // trades are IN the official record above, each counted at
-      // its full stake — a real flip loses the whole buy-in.
-      const stuck = unverified.reduce((sum, trade) => sum + trade.costUsd, 0)
-      summary.textContent += ` · including ${unverified.length} no-exit trade${unverified.length === 1 ? "" : "s"} counted at full stake (${signedMoney(-stuck)})`
-    }
-  }
-  let unmeasuredEl = $("score-unmeasured")
-  if (!unmeasuredEl) {
-    unmeasuredEl = document.createElement("p")
-    unmeasuredEl.id = "score-unmeasured"
-    unmeasuredEl.className = "meta"
-    summary.after(unmeasuredEl)
-  }
-  if (split.unmeasured.length) {
-    const u = summarizeTrades(split.unmeasured)
-    const uRide = rideLaneSummary(split.unmeasured)
-    let line = `UNMEASURED — ${split.unmeasuredChains.join("/")}: ${u.count} closed · ${signedMoney(u.totalPnlUsd)} · not in the official record (closed before EVM verification started, or on an unmeasured chain)`
-    if (uRide.count) line += ` · including ${uRide.count} rider${uRide.count === 1 ? "" : "s"} ${signedMoney(uRide.totalPnlUsd)}`
-    unmeasuredEl.textContent = line
-    unmeasuredEl.hidden = false
-  } else {
-    unmeasuredEl.hidden = true
-    unmeasuredEl.textContent = ""
   }
   const autoIds = new Set(state.seenListingIds || [])
   const shown = trades.slice(0, 24)
@@ -725,7 +583,7 @@ function renderScorecard(state) {
     notes.push(`${audit.flagged.length} card${audit.flagged.length === 1 ? "" : "s"} flagged SUSPECT PRINT (beyond +500% / −99%) — a feed print, not a market move. Flagged trades stay visible but are excluded from the official record in the summary above.`)
   }
   if (unverified.length) {
-    notes.push(`${unverified.length} card${unverified.length === 1 ? "" : "s"} flagged NO EXIT — the trade's own Jupiter quotes show it couldn't have happened in a live flip (no route in or out, or a real sell returns under 10¢ on the dollar). Flagged trades stay visible and count in the official record at full stake — the whole buy-in is lost, because there was no real buyer at the exit.`)
+    notes.push(`${unverified.length} card${unverified.length === 1 ? "" : "s"} flagged NO EXIT — the trade's own Jupiter quotes show it couldn't have happened in a live flip (no route in or out, or a real sell returns under 10¢ on the dollar). Flagged trades stay visible but are excluded from the official record in the summary above.`)
   }
   if (trades.length > shown.length) {
     notes.push(`Showing the latest ${shown.length} of ${trades.length} closed trades — the full ledger is in Closed trades below.`)
@@ -747,10 +605,8 @@ function drawChart(state) {
     return
   }
   const values = points.map((point) => point.equity)
-  const rawMin = Math.min(...values, state.baseline)
-  const rawMax = Math.max(...values, state.baseline)
-  let min = rawMin
-  let max = rawMax
+  let min = Math.min(...values, state.baseline)
+  let max = Math.max(...values, state.baseline)
   if (max - min < 1) {
     min -= 25
     max += 25
@@ -759,7 +615,7 @@ function drawChart(state) {
     min -= pad
     max += pad
   }
-  const left = 52
+  const left = 8
   const right = 8
   const top = 12
   const bottom = 16
@@ -790,163 +646,30 @@ function drawChart(state) {
     x1: left, x2: width - right, y1: baseY, y2: baseY,
     stroke: "#93a396", "stroke-dasharray": "3 5", "stroke-width": "1",
   }))
-  // Axis labels + faint gridlines at the period high / low, and the
-  // starting-balance line when it sits clear of both (2026-12-19:
-  // Matt asked for a more informative graph).
-  const axisLabel = (value, yPos) => {
-    const text = el("text", {
-      x: left - 6, y: yPos + 3.5, fill: "#93a396", "font-size": "10.5", "text-anchor": "end",
-    })
-    text.textContent = money(value)
-    svg.append(text)
-  }
-  for (const edge of [rawMax, rawMin]) {
-    const gy = y(edge)
-    svg.append(el("line", {
-      x1: left, x2: width - right, y1: gy, y2: gy,
-      stroke: "#93a396", "stroke-opacity": "0.22", "stroke-width": "1",
-    }))
-    axisLabel(edge, gy)
-  }
-  if (Math.abs(baseY - y(rawMax)) > 13 && Math.abs(baseY - y(rawMin)) > 13) {
-    axisLabel(state.baseline, baseY)
-  }
   svg.append(el("path", { d: line, fill: "none", stroke: color, "stroke-width": "2.4", "stroke-linejoin": "round", "stroke-linecap": "round" }))
   const last = coords[coords.length - 1]
   svg.append(el("circle", { cx: last[0], cy: last[1], r: "3.5", fill: color }))
-  const firstPoint = points[0]
-  const lastPoint = points[points.length - 1]
-  const midPoint = points[Math.floor((points.length - 1) / 2)]
-  times.textContent = points.length > 2
-    ? `${when(firstPoint.t)}  →  ${when(midPoint.t)}  →  ${when(lastPoint.t)}`
-    : `${when(firstPoint.t)}  →  ${when(lastPoint.t)}`
-  const change = lastPoint.equity - firstPoint.equity
-  const changePct = firstPoint.equity ? (change / firstPoint.equity) * 100 : 0
-  $("chart-meta").textContent = `Official equity ${money(lastPoint.equity)} · started at ${money(firstPoint.equity)} · ${signedMoney(change)} (${pct(changePct)}) all-time · High ${money(rawMax)} · Low ${money(rawMin)}`
-}
-
-// Daily record section (Matt's word 2026-12-20: "make a tab that
-// records each days data like P/L ... by dates"). One row per Pacific
-// day from the official equity curve + the day's official closes —
-// suspects and still-being-checked trades are left out of the counts
-// and realized figures; NO EXIT trades are IN, counted at full stake
-// (−costUsd, −100%) per stuck-loss accounting (2026-12-20), matching
-// the Scorecard and the headline.
-function renderDaily(state) {
-  const body = $("daily-body")
-  if (!body) return
-  const official = (state.trades || [])
-    .filter((trade) => !isSuspectPrint(trade) && !trade.verifyPending)
-    .map((trade) => (trade.flipReal === false ? { ...trade, pnlUsd: -trade.costUsd, pnlPct: -100 } : trade))
-  const rows = dailyLedger(state.equityCurve || [], official, new Date())
-  body.replaceChildren()
-  if (!rows.length) {
-    const p = document.createElement("p")
-    p.className = "meta"
-    p.textContent = "No days recorded yet."
-    body.append(p)
-    return
-  }
-  for (const row of rows) {
-    const wrap = document.createElement("div")
-    wrap.className = "daily-row"
-    const head = document.createElement("div")
-    head.className = "daily-head"
-    const date = document.createElement("span")
-    date.className = "daily-date"
-    date.textContent = `${row.dateLabel} · Day ${row.eraDay}`
-    const pnl = document.createElement("span")
-    pnl.className = `daily-pnl ${tone(row.dayPnl)}`
-    pnl.textContent = signedMoney(row.dayPnl)
-    head.append(date, pnl)
-    const meta = document.createElement("p")
-    meta.className = "daily-meta"
-    const bits = [
-      row.periodLabel,
-      `End equity ${money(row.endEquity)}`,
-      `${row.closed} closed · ${row.wins}W–${row.losses}L`,
-      `realized ${signedMoney(row.realizedPnl)}`,
-    ]
-    if (row.riders) bits.push(`${row.riders} rider${row.riders === 1 ? "" : "s"} ${signedMoney(row.riderPnl)}`)
-    meta.textContent = bits.join(" · ")
-    wrap.append(head, meta)
-    body.append(wrap)
-  }
+  times.textContent = `${when(points[0].t)}  →  ${when(points[points.length - 1].t)}`
+  $("chart-meta").textContent = `Official equity ${money(points[points.length - 1].equity)} · started at ${money(points[0].equity)}`
 }
 
 function render(state) {
   lastState = state
   $("strategy").textContent = state.strategy || ""
-  // Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
-  // sim drop the cash tile when I sweep"): in paper mode the Cash,
-  // Equity and Total P&L tiles show the book AS IF the profit the
-  // USDC sim has swept had already left it, so a sim sweep visibly
-  // moves money out of the tiles. The paper engine and the runner's
-  // state are untouched — the equity chart and the footer raw line
-  // below keep the official un-swept record. In Live Test mode the
-  // sim is hidden and no adjustment applies.
-  const startBalance = state.settings?.startingBalance || 100
-  const fig = resolveMode(state.mode) === "live"
-    ? { cash: state.cash, equity: state.equity, totalPnl: state.totalPnl }
-    : simAdjustedFigures({ cash: state.cash, equity: state.equity, startingBalance: startBalance }, paperUsdc.totalSwept)
-  $("cash").textContent = money(fig.cash)
-  $("equity").textContent = money(fig.equity)
-  // SOL readings under Cash and Equity (Matt's word 2026-12-20:
-  // "attach my amount in cash and equity to the SOL price as well so
-  // get a fair assessment"). The dollar tiles drift with SOL's price
-  // because a live bankroll sits in SOL; the same figures in SOL
-  // strip that drift out. Computed from the DISPLAYED figures (the
-  // sim-adjusted ones in paper mode) so the line always agrees with
-  // the tile above it, priced off the watchlist SOL quote the ticker
-  // strip uses. No usable SOL price → the line stays blank.
-  const solCoin = (state.watchlist || []).find((coin) => coin.symbol === "SOL")
-  const solPrice = solCoin ? solCoin.price : Number.NaN
-  const paintSol = (id, usd) => {
-    const el = $(id)
-    if (!el) return
-    const sol = solEquivalent(usd, solPrice)
-    el.textContent = sol === null ? "" : `≈ ${sol >= 1 ? sol.toFixed(2) : sol.toFixed(4)} SOL @ $${px(solPrice)}`
-  }
-  paintSol("cash-sol", fig.cash)
-  paintSol("equity-sol", fig.equity)
+  $("cash").textContent = money(state.cash)
+  $("equity").textContent = money(state.equity)
   const pnl = $("pnl")
-  pnl.className = `stat ${tone(fig.totalPnl)}`
+  pnl.className = `stat ${tone(state.totalPnl)}`
   pnl.replaceChildren()
   const pnlArrow = document.createElement("span")
   pnlArrow.className = "pnl-arrow"
-  pnlArrow.textContent = fig.totalPnl > 0 ? "▲" : fig.totalPnl < 0 ? "▼" : "•"
+  pnlArrow.textContent = state.totalPnl > 0 ? "▲" : state.totalPnl < 0 ? "▼" : "•"
   const pnlPct = document.createElement("span")
   pnlPct.className = "pnl-pct"
-  pnlPct.textContent = ` (${pct((fig.totalPnl / startBalance) * 100)})`
-  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(fig.totalPnl)}`), pnlPct)
-  // Potential total (Matt's word 2026-12-20): realized + open summed
-  // on the split line — what the book would stand at if every open
-  // position closed at its current mark.
-  // Swept profit leaves this line too (Matt's word 2026-12-21,
-  // "you need to remove the $2.00 right? since I took it"): the
-  // tiles above already drop sim-swept profit via simAdjustedFigures,
-  // but the split line kept showing the full official realized, so
-  // swept money was counted twice on the same tile. In paper mode
-  // the line now shows realized NET of the sim's total swept (and
-  // the Potential total follows it); the official un-swept record
-  // still lives in the footer raw line and the sim strip itself.
-  // Live Test mode: no sim, no adjustment.
-  // Realized highlighted green/red by sign (Matt's word 2026-12-21):
-  // only the realized amount takes the tone color; the rest of the
-  // split line stays muted.
-  const splitEl = $("pnl-split")
-  splitEl.textContent = ""
-  const simSweptShown = resolveMode(state.mode) === "live" ? 0 : (fig.sweptShown || 0)
-  const shownRealized = Math.round((state.realizedPnl - simSweptShown) * 100) / 100
-  const realizedSpan = document.createElement("span")
-  realizedSpan.className = tone(shownRealized)
-  realizedSpan.style.fontWeight = "600"
-  realizedSpan.textContent = signedMoney(shownRealized)
-  splitEl.append(
-    "Realized ",
-    realizedSpan,
-    ` · open ${signedMoney(state.unrealizedPnl)} · Potential total ${signedMoney(shownRealized + state.unrealizedPnl)}`,
-  )
+  const startBalance = state.settings?.startingBalance || 100
+  pnlPct.textContent = ` (${pct((state.totalPnl / startBalance) * 100)})`
+  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(state.totalPnl)}`), pnlPct)
+  $("pnl-split").textContent = `Realized ${signedMoney(state.realizedPnl)} · open ${signedMoney(state.unrealizedPnl)}`
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
   const ridersPnl = $("riders-pnl")
   ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
@@ -959,34 +682,21 @@ function render(state) {
   const heldOut = state.markSuspectExcludedUsd || 0
   const u = state.unroutableUsd || 0
   const uCount = state.unroutableCount || 0
-  const uLoss = state.unroutableLossUsd || 0
-  const p = state.pendingVerifyUsd || 0
-  const pCount = state.pendingVerifyCount || 0
-  if (q || heldOut || uCount || pCount) {
+  if (q || heldOut || uCount) {
     rawLine.hidden = false
-    // Raw reconstruction: the headline subtracts the failed trades'
-    // paper P&L (u) AND their full stakes (uLoss), plus pending (p),
-    // so the "booked" figures add all of it back.
     const parts = [
-      `Including everything the paper book booked: cash ${money(state.cash + q + u + uLoss + p)} · equity ${money(state.equity + q + heldOut + u + uLoss + p)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u + uLoss + p)}`,
+      `Including everything the paper book booked: cash ${money(state.cash + q + u)} · equity ${money(state.equity + q + heldOut + u)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u)}`,
     ]
     if (q) {
       parts.push(`${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}`)
     }
     if (uCount) {
-      parts.push(`${uCount} no-exit trade${uCount === 1 ? "" : "s"} counted as full-stake losses (${signedMoney(-uLoss)}; paper had booked ${signedMoney(u)}) — no real buyer at the exit quote`)
+      parts.push(`${signedMoney(u)} held out from ${uCount} no-exit trade${uCount === 1 ? "" : "s"} — no real buyer at the exit quote`)
     }
     if (heldOut) {
       parts.push(`${signedMoney(heldOut)} of suspect open marks held out of equity on ${state.markSuspectCount} position${state.markSuspectCount === 1 ? "" : "s"} — valued at the last trusted mark instead`)
     }
-    let line = parts.join(" — ")
-    if (pCount) {
-      // Banked realized (2026-12-19): money whose exit check has not
-      // landed yet is not in the headline numbers — it sits here,
-      // visible, until the check resolves it in or out.
-      line += ` · ${signedMoney(p)} in ${pCount} trade${pCount === 1 ? "" : "s"} still being checked`
-    }
-    rawLine.textContent = `${line}. The headline numbers above are the official record.`
+    rawLine.textContent = `${parts.join(" — ")}. The headline numbers above are the official record.`
   } else {
     rawLine.hidden = true
     rawLine.textContent = ""
@@ -998,17 +708,6 @@ function render(state) {
     : state.ranToday
       ? `Ran ${when(state.lastRunAt)} · next ${when(state.nextDayStart)}`
       : `Not run yet · next ${when(state.nextDayStart)}`
-  try {
-    const era = eraSummary(state.equityCurve || [], fig.equity, new Date(), fig.totalPnl)
-    $("era-meta").textContent = era.todayPnl === null
-      ? `Today — · Since ${era.eraStartLabel} · Day ${era.eraDay}`
-      : era.todayEchoesTotal
-        ? `Since ${era.eraStartLabel} · Day ${era.eraDay}`
-        : `Today ${signedMoney(era.todayPnl)} · Since ${era.eraStartLabel} · Day ${era.eraDay}`
-  } catch {
-    const todayLabel = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric" }).format(new Date())
-    $("era-meta").textContent = `Today — · Since ${todayLabel} · Day 1`
-  }
   $("day-meta").textContent = picksOff
     ? "New listings buy themselves around the clock — no daily run."
     : state.ranToday ? "Today's buys are in the book." : "Waiting for today's run."
@@ -1021,15 +720,12 @@ function render(state) {
   run.disabled = busy || state.ranToday
   run.textContent = state.ranToday ? "Today's picks are in" : "Run today's picks"
   fillSettings(state.settings)
-  paintMode(state)
-  renderPaperUsdc(state)
   renderTicker(state)
   renderWatch(state)
   renderPicks(state)
   renderTrades(state)
   renderScorecard(state)
   drawChart(state)
-  renderDaily(state)
   paintNextBuy()
   renderListings()
 }
@@ -1060,403 +756,6 @@ function paintNextBuy() {
 
 function showAccount() {
   if (serverView) render(serverView)
-}
-
-// Paper-mode USDC sweep simulation (Matt's word 2026-12-19): a
-// rehearsal of the live lane's "Take profit → USDC" button, shown
-// only in paper mode so Matt can walk the flow before the live lane
-// is ever armed. The paper engine is never touched — but since
-// 2026-12-20 (Matt's word, "Make the sim drop the cash tile when I
-// sweep") the headline tiles show the book as if the swept profit
-// had already left it (see simAdjustedFigures in render), so the
-// rehearsal moves the same numbers the live sweep will. In live, a
-// real sweep converts SOL to USDC inside the same wallet, so total
-// value doesn't change there either. State lives on the runner (D1
-// `papersim`, moved server-side 2026-12-20 at Matt's word so it
-// follows him across devices): applyBookPayload refreshes it from
-// every /book payload's paperSim field, and the sweep/reset buttons
-// POST sim-sweep / sim-reset intents. Sweepable is the book's
-// official realized P&L (the /book view's realizedPnl,
-// exit-verification adjusted) minus what the sim already swept;
-// paperSweepableUsd clamps it at $0, and a book reset clears the
-// server-side sim back to zero with the fresh book.
-let paperUsdc = { totalSwept: 0, last: null }
-
-// The sweepable total the amount input was last prefilled with;
-// the input re-prefills whenever that total changes (a new trade
-// banked more profit, or a sweep took some) — except while Matt is
-// typing in it, so an edit is never clobbered mid-keystroke.
-let paperUsdcPrefillFor = null
-
-function renderPaperUsdc(view) {
-  const strip = $("paper-usdc")
-  if (!strip) return
-  const realized = view && typeof view.realizedPnl === "number" ? view.realizedPnl : 0
-  const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
-  const amountInput = $("paper-usdc-amount")
-  if (amountInput && paperUsdcPrefillFor !== sweepable && document.activeElement !== amountInput) {
-    paperUsdcPrefillFor = sweepable
-    amountInput.value = sweepable > 0 ? sweepable.toFixed(2) : ""
-    amountInput.classList.remove("invalid")
-  }
-  $("paper-usdc-balance").textContent = money(paperUsdc.totalSwept)
-  const btn = $("paper-usdc-sweep")
-  if (btn) {
-    btn.disabled = sweepable <= 0
-    btn.textContent = sweepable > 0
-      ? `Take profit → USDC (sim) (${money(sweepable)})`
-      : "Take profit → USDC (sim)"
-  }
-  const note = $("paper-usdc-note")
-  if (note) {
-    note.textContent = paperUsdc.last
-      ? paperUsdc.last.auto
-        ? `Auto-swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} (take profit) — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
-        : `Swept ${signedMoney(paperUsdc.last.amountUsd)} · ${when(paperUsdc.last.at)} — rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.`
-      : "Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it."
-  }
-  const reset = $("paper-usdc-reset")
-  if (reset) reset.hidden = !(paperUsdc.totalSwept > 0 || paperUsdc.last)
-}
-
-function sweepPaperProfit() {
-  const realized = serverView && typeof serverView.realizedPnl === "number" ? serverView.realizedPnl : 0
-  const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
-  if (sweepable <= 0) return
-  // Partial amounts (Matt's word 2026-12-19): sweep what the amount
-  // input says, clamped to the sweepable total — never silently all
-  // of it. An empty/invalid amount just flags the input.
-  const amountInput = $("paper-usdc-amount")
-  const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, sweepable)
-  if (amount <= 0) {
-    if (amountInput) {
-      amountInput.classList.add("invalid")
-      amountInput.focus()
-    }
-    return
-  }
-  if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC? Paper sim — no real money moves.`)) return
-  // The sim state is the runner's now: the sim-sweep intent updates
-  // it server-side and the response's book payload carries the fresh
-  // paperSim back into applyBookPayload.
-  enqueue(async () => {
-    try {
-      const payload = await sendIntent({ type: "sim-sweep", amountUsd: amount })
-      if (payload && payload.message) setMessage(payload.message)
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The sim sweep didn't happen.", true)
-    } finally {
-      // The headline tiles carry the sim adjustment now, so a sweep
-      // (or a reset) re-renders the whole account, not just the strip.
-      showAccount()
-    }
-  })
-}
-
-function resetPaperUsdc() {
-  enqueue(async () => {
-    try {
-      const payload = await sendIntent({ type: "sim-reset" })
-      if (payload && payload.message) setMessage(payload.message)
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The sim reset didn't happen.", true)
-    } finally {
-      showAccount()
-    }
-  })
-}
-
-// Paper / Live Test mode toggle (Matt's word 2026-12-19). The runner's
-// settings intent whitelists fields and silently drops `mode` today,
-// so the toggle persists per-browser in localStorage ("daydip-mode")
-// and that is the site's source of truth until the runner live module
-// lands; the settings intent is still sent on every switch so it
-// starts working the moment the runner learns the field. The default
-// comes from the /book view's mode field when present, else "paper".
-// The toggle alone never arms live trading — the runner only executes
-// live trades when it is armed with a wallet key.
-let siteMode = "paper"
-let liveBookInFlight = false
-let liveBookFetchedAt = 0
-let liveSweepNote = ""
-
-function storedMode() {
-  try {
-    return localStorage.getItem("daydip-mode")
-  } catch {
-    return null
-  }
-}
-
-function saveMode(mode) {
-  try {
-    localStorage.setItem("daydip-mode", mode)
-  } catch {
-    // the choice just won't persist in this browser
-  }
-}
-
-function resolveMode(viewMode) {
-  const stored = storedMode()
-  if (stored === "live" || stored === "paper") return stored
-  return viewMode === "live" ? "live" : "paper"
-}
-
-function paintMode(view) {
-  siteMode = resolveMode(view && view.mode)
-  const live = siteMode === "live"
-  const paperBtn = $("mode-paper")
-  const liveBtn = $("mode-live")
-  if (paperBtn && liveBtn) {
-    paperBtn.classList.toggle("active", !live)
-    paperBtn.setAttribute("aria-pressed", live ? "false" : "true")
-    liveBtn.classList.toggle("active", live)
-    liveBtn.setAttribute("aria-pressed", live ? "true" : "false")
-  }
-  const banner = $("live-banner")
-  if (banner) banner.hidden = !live
-  const card = $("live-test-card")
-  if (card) card.hidden = !live
-  // The USDC sweep rehearsal is the paper-mode mirror of the live
-  // sweep button: visible only in paper mode.
-  const sim = $("paper-usdc")
-  if (sim) sim.hidden = live
-  if (live) maybeFetchLiveBook()
-}
-
-function setMode(next) {
-  if (next === siteMode) return
-  const prev = siteMode
-  siteMode = next
-  saveMode(next)
-  paintMode(serverView)
-  enqueue(async () => {
-    try {
-      await sendIntent({ type: "settings", patch: { mode: next } })
-      setMessage(next === "live"
-        ? "Live test mode on — real SOL trades at $2 test size. The paper book keeps running as the control."
-        : "Paper mode — no real money.")
-    } catch (error) {
-      siteMode = prev
-      saveMode(prev)
-      paintMode(serverView)
-      setMessage(error instanceof Error ? error.message : "The mode switch didn't happen.", true)
-    } finally {
-      showAccount()
-    }
-  })
-}
-
-function maybeFetchLiveBook() {
-  if (liveBookInFlight) return
-  if (Date.now() - liveBookFetchedAt < 15_000) return
-  fetchLiveBook()
-}
-
-async function fetchLiveBook() {
-  if (liveBookInFlight) return
-  liveBookInFlight = true
-  try {
-    const response = await fetch(`${RUNNER}/livebook`, { headers: { accept: "application/json" } })
-    if (!response.ok) throw new Error("live book unavailable")
-    renderLiveBook(await response.json())
-  } catch {
-    renderLiveBook(null)
-  } finally {
-    liveBookInFlight = false
-    liveBookFetchedAt = Date.now()
-  }
-}
-
-// Take profit → USDC: confirm the amount, POST the sweep intent
-// with the stored book key, then re-fetch /livebook and show the
-// outcome (swept amount + short tx note, or the refusal/failure
-// message) in the section via liveSweepNote. The amount comes from
-// the amount input beside the button (Matt's word 2026-12-19):
-// a partial amount leaves the rest of the profit in the wallet to
-// trade with; the runner clamps it to the sweepable total, and an
-// invalid amount just flags the input instead of sweeping.
-async function sweepLiveProfit(button, amountInput, sweepable) {
-  if (button.disabled) return
-  let amountUsd
-  if (sweepable > 0) {
-    const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, sweepable)
-    if (amount <= 0) {
-      if (amountInput) {
-        amountInput.classList.add("invalid")
-        amountInput.focus()
-      }
-      return
-    }
-    if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC?`)) return
-    amountUsd = amount
-  }
-  button.disabled = true
-  try {
-    const payload = await sendIntent(amountUsd ? { type: "sweep-usdc", amountUsd } : { type: "sweep-usdc" })
-    const parts = [payload && payload.message ? payload.message : "The sweep didn't happen."]
-    if (payload && payload.sweep && payload.sweep.txSig) {
-      parts.push(`Tx ${String(payload.sweep.txSig).slice(0, 8)}… · ${money(Number(payload.sweep.usdcAmount) || 0)} USDC received.`)
-    }
-    liveSweepNote = parts.join(" ")
-  } catch (error) {
-    liveSweepNote = error instanceof Error ? error.message : "The sweep didn't happen."
-  } finally {
-    liveBookFetchedAt = 0
-    await fetchLiveBook()
-  }
-}
-
-// The live book counts as armed only when the runner returns a real
-// book shape; a 404, an error, or an empty/not-armed payload all land
-// on the same "not armed" line and never break the rest of the page.
-function liveBookArmed(payload) {
-  if (!payload || typeof payload !== "object") return false
-  if (payload.armed === false) return false
-  return payload.armed === true
-    || Array.isArray(payload.positions)
-    || Array.isArray(payload.trades)
-    || typeof payload.cashSol === "number"
-    || typeof payload.cashUsd === "number"
-    || typeof payload.cash === "number"
-}
-
-function renderLiveBook(payload) {
-  const body = $("live-body")
-  if (!body) return
-  const summary = $("live-summary")
-  body.replaceChildren()
-  if (!liveBookArmed(payload)) {
-    if (summary) summary.textContent = "Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control."
-    const note = document.createElement("p")
-    note.className = "empty-note"
-    note.textContent = "Live test not armed yet — wallet key not connected."
-    body.append(note)
-    return
-  }
-  const positions = Array.isArray(payload.positions) ? payload.positions : []
-  const trades = Array.isArray(payload.trades) ? payload.trades : []
-  const realized = typeof payload.realizedPnl === "number"
-    ? payload.realizedPnl
-    : trades.reduce((sum, trade) => sum + (Number(trade.pnlUsd) || 0), 0)
-  if (summary) {
-    const cashBits = []
-    if (typeof payload.cashSol === "number") cashBits.push(`${qty(payload.cashSol)} SOL`)
-    if (typeof payload.cashUsd === "number") cashBits.push(money(payload.cashUsd))
-    else if (typeof payload.cash === "number") cashBits.push(money(payload.cash))
-    const sweptBit = typeof payload.totalSweptUsd === "number" && payload.totalSweptUsd > 0
-      ? ` · Swept to USDC: ${money(payload.totalSweptUsd)} total`
-      : ""
-    summary.textContent = `${cashBits.length ? `Live cash ${cashBits.join(" · ")} · ` : ""}${positions.length} open · ${trades.length} closed · real P&L ${signedMoney(realized)}${sweptBit}`
-  }
-  // Take profit sweep: converts realized live profit from SOL to
-  // USDC on demand (runner intent "sweep-usdc"). Rendered only in
-  // this armed branch — disarmed payloads keep the plain note above
-  // and never offer a working button.
-  const sweepable = typeof payload.sweepableUsd === "number" ? payload.sweepableUsd : 0
-  const sweepRow = document.createElement("div")
-  sweepRow.className = "sweep-row"
-  const sweepAmountLabel = document.createElement("label")
-  sweepAmountLabel.className = "sweep-amount-label"
-  sweepAmountLabel.textContent = "Amount $ "
-  const sweepAmountInput = document.createElement("input")
-  sweepAmountInput.type = "number"
-  sweepAmountInput.min = "0"
-  sweepAmountInput.step = "0.01"
-  sweepAmountInput.inputMode = "decimal"
-  sweepAmountInput.className = "sweep-amount-input"
-  sweepAmountInput.setAttribute("aria-label", "Sweep amount in USD")
-  sweepAmountInput.value = sweepable > 0 ? sweepable.toFixed(2) : ""
-  sweepAmountInput.addEventListener("input", () => sweepAmountInput.classList.remove("invalid"))
-  sweepAmountLabel.append(sweepAmountInput)
-  const sweepBtn = document.createElement("button")
-  sweepBtn.type = "button"
-  sweepBtn.textContent = sweepable > 0 ? `Take profit → USDC (${money(sweepable)})` : "Take profit → USDC"
-  sweepBtn.addEventListener("click", () => sweepLiveProfit(sweepBtn, sweepAmountInput, sweepable))
-  sweepRow.append(sweepAmountLabel, sweepBtn)
-  body.append(sweepRow)
-  if (liveSweepNote) {
-    const note = document.createElement("p")
-    note.className = "meta"
-    note.textContent = liveSweepNote
-    body.append(note)
-  }
-  if (!positions.length && !trades.length) {
-    const note = document.createElement("p")
-    note.className = "empty-note"
-    note.textContent = "Live test is armed — no live trades yet."
-    body.append(note)
-    return
-  }
-  for (const position of positions) {
-    const head = document.createElement("div")
-    head.className = "stack-head"
-    const coin = document.createElement("div")
-    coin.className = "coin"
-    const symbol = document.createElement("span")
-    symbol.className = "symbol"
-    symbol.textContent = position.symbol || position.coinId || "—"
-    coin.append(symbol)
-    if (position.name && position.name !== position.symbol) {
-      const name = document.createElement("span")
-      name.className = "name"
-      name.textContent = position.name
-      coin.append(name)
-    }
-    const badge = document.createElement("span")
-    badge.className = "badge"
-    badge.textContent = "LIVE"
-    coin.append(badge)
-    head.append(coin)
-    const rows = []
-    if (position.openedAt) rows.push(kvRow("Bought", when(position.openedAt)))
-    if (typeof position.qty === "number") rows.push(kvRow("Qty", qty(position.qty)))
-    if (typeof position.costUsd === "number") rows.push(kvRow("In", money(position.costUsd)))
-    if (typeof position.entryPrice === "number") rows.push(kvRow("Entry", px(position.entryPrice)))
-    if (typeof position.lastPrice === "number") rows.push(kvRow("Last", px(position.lastPrice)))
-    if (typeof position.valueUsd === "number") rows.push(kvRow("Value", money(position.valueUsd)))
-    const openPnl = typeof position.unrealizedPnl === "number" ? position.unrealizedPnl
-      : typeof position.pnlUsd === "number" ? position.pnlUsd : null
-    if (openPnl !== null) {
-      rows.push(kvRow("P&L", typeof position.unrealizedPct === "number"
-        ? `${signedMoney(openPnl)} (${pct(position.unrealizedPct)})`
-        : signedMoney(openPnl), tone(openPnl)))
-    }
-    body.append(stackItem(head, rows))
-  }
-  for (const trade of trades) {
-    const head = document.createElement("div")
-    head.className = "stack-head"
-    const coin = document.createElement("div")
-    coin.className = "coin"
-    const symbol = document.createElement("span")
-    symbol.className = "symbol"
-    symbol.textContent = trade.symbol || trade.coinId || "—"
-    coin.append(symbol)
-    if (trade.name && trade.name !== trade.symbol) {
-      const name = document.createElement("span")
-      name.className = "name"
-      name.textContent = trade.name
-      coin.append(name)
-    }
-    const badge = document.createElement("span")
-    badge.className = "badge"
-    badge.textContent = "CLOSED"
-    coin.append(badge)
-    head.append(coin)
-    const rows = []
-    if (trade.closedAt) rows.push(kvRow("Closed", when(trade.closedAt)))
-    if (typeof trade.costUsd === "number") rows.push(kvRow("In", money(trade.costUsd)))
-    if (typeof trade.proceedsUsd === "number") rows.push(kvRow("Out", money(trade.proceedsUsd)))
-    if (typeof trade.entryPrice === "number") rows.push(kvRow("Entry", px(trade.entryPrice)))
-    if (typeof trade.exitPrice === "number") rows.push(kvRow("Exit", px(trade.exitPrice)))
-    if (typeof trade.pnlUsd === "number") {
-      rows.push(kvRow("P&L", typeof trade.pnlPct === "number"
-        ? `${signedMoney(trade.pnlUsd)} (${pct(trade.pnlPct)})`
-        : signedMoney(trade.pnlUsd), tone(trade.pnlUsd)))
-    }
-    body.append(stackItem(head, rows))
-  }
 }
 
 function listingFilters(settings) {
@@ -1646,7 +945,6 @@ async function refreshBook(options = {}) {
   try {
     if (refreshListings) listingsOk = await fetchListings()
     await fetchBook()
-    void fetchPipeline()
     showAccount()
     if (refreshListings && listingsOk) stampListingsUpdated()
     if (announce) setMessage("")
@@ -1922,29 +1220,6 @@ for (const btn of document.querySelectorAll("[data-collapse]")) {
     paint()
   })
 }
-
-// Paper / Live Test toggle wiring — the segmented control in the
-// header. paintMode re-runs on every /book render, so the toggle,
-// banner, and Live test section always follow the resolved mode.
-const modePaperBtn = $("mode-paper")
-const modeLiveBtn = $("mode-live")
-if (modePaperBtn && modeLiveBtn) {
-  modePaperBtn.addEventListener("click", () => setMode("paper"))
-  modeLiveBtn.addEventListener("click", () => setMode("live"))
-  paintMode(serverView)
-}
-
-// Paper USDC sim wiring — the sweep and reset-sim buttons on the
-// rehearsal strip under the headline stats.
-const paperSweepBtn = $("paper-usdc-sweep")
-if (paperSweepBtn) paperSweepBtn.addEventListener("click", sweepPaperProfit)
-const paperUsdcAmountInput = $("paper-usdc-amount")
-if (paperUsdcAmountInput) {
-  paperUsdcAmountInput.addEventListener("input", () => paperUsdcAmountInput.classList.remove("invalid"))
-}
-const paperUsdcResetBtn = $("paper-usdc-reset")
-if (paperUsdcResetBtn) paperUsdcResetBtn.addEventListener("click", resetPaperUsdc)
-renderPaperUsdc(serverView)
 
 const themeToggle = $("theme-toggle")
 function paintThemeButton() {
