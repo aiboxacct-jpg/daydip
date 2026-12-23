@@ -387,7 +387,7 @@ function renderNextPicks() {
       grid.replaceChildren()
       const note = document.createElement("p")
       note.className = "empty-note"
-      note.textContent = "No route-confirmed picks right now — next screen in ~15 min."
+      note.textContent = "No route-confirmed picks right now — next screen in ~5 min."
       grid.append(note)
     }
     return
@@ -416,7 +416,7 @@ function renderNextPicks() {
   if (!visiblePicks.length) {
     const note = document.createElement("p")
     note.className = "empty-note"
-    note.textContent = "No route-confirmed picks right now — next screen in ~15 min."
+    note.textContent = "No route-confirmed picks right now — next screen in ~5 min."
     grid.append(note)
     return
   }

@@ -1059,3 +1059,17 @@ Site tiles (push127):
   Closed trades rows and the Record headline tile carry the
   record now. app.js needs no change: renderScorecard and
   renderRideLane already guard missing elements and skip.
+
+## 2026-12-23 ~10:38 AM PT — Picks screen every 5 min, test 20 (runner + push132)
+
+- Picks cadence widened — Matt 2026-12-23: "should we bump it
+  up to every 5 minutes? also, do 10 tokens?" → approved as
+  proposed: screen every 5 minutes, test 20, show 10.
+- Runner: PICKS_REFRESH_MS 10 min → 5 min; PICKS_TEST_MAX
+  12 → 20; PICKS_RETURN_MAX stays 10. Every gate unchanged
+  (≤2h old, liq ≥$5K, change ≥+5%, route both ways, buy gap
+  > −50%, round-trip ≤25%). Harnesses test-probe,
+  test-probeauto, test-screen, test-tick all pass; deployed
+  2026-12-23 ~10:38 AM PT.
+- Site (push132): the two "next screen in ~15 min" empty-picks
+  notes now read "~5 min" to match the new cadence.
