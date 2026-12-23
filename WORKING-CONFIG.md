@@ -778,3 +778,20 @@ Total P&L tile was too dim to read ("bold white letters I can't see
 them"). #pnl-split now renders in var(--ink) at weight 700 instead
 of the muted .meta style — near-white on the dark theme, near-black
 on light. Scoped to that one line; other .meta text unchanged.
+
+## 2026-12-22 ~10:00 PM PT — corpses count at −stake in the official record (push122 + runner)
+
+Matt's word 9:58 PM PT ("if there is a corpse we need to take away
+from somewhere" → chose "Deduct from realized & equity"): a NO EXIT
+close now counts at −stake in the official numbers instead of being
+held out at $0. Runner: applyExitVerification deducts paper P&L +
+full stake per non-suspect corpse from cash/equity/realized/total
+(unroutableUsd = the total deducted), rider corpses count at −stake
+in the ride lane, and the official equity curve deducts the same.
+The auto-sweep cap (net realized) tightens automatically. Site
+(this push): the scorecard's Official record line counts no-exit
+trades at −stake instead of excluding them, and the raw line reads
+"deducted for N no-exit trades — stake gone". Verified live on the
+pre-reset book: realized +$2.80 → −$7.20, equity −$10.00 on the
+DOUGH corpse (unroutableUsd $0.80 → $10.80). Book + sim reset right
+after at Matt's word.

@@ -593,9 +593,9 @@ function renderScorecard(state) {
   summary.textContent = parts.join(" · ")
   const unverified = trades.filter((trade) => trade.flipReal === false && !isSuspectPrint(trade))
   if (audit.flagged.length || unverified.length) {
-    const clean = summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade) && trade.flipReal !== false))
-    const excluded = [audit.flagged.length ? "suspect prints" : null, unverified.length ? "no-exit trades" : null].filter(Boolean).join(" and ")
-    summary.textContent += ` — Official record (${excluded} excluded): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
+    const clean = summarizeTrades(trades.filter((trade) => !isSuspectPrint(trade)).map((trade) => trade.flipReal === false ? { ...trade, pnlUsd: -trade.costUsd, pnlPct: -100 } : trade))
+    const excluded = [audit.flagged.length ? "suspect prints excluded" : null, unverified.length ? "no-exit trades counted at −stake" : null].filter(Boolean).join(", ")
+    summary.textContent += ` — Official record (${excluded}): ${clean.count} closed · ${clean.wins}–${clean.losses} · win rate ${clean.winRatePct == null ? "—" : `${clean.winRatePct.toFixed(1)}%`} · realized ${signedMoney(clean.totalPnlUsd)}`
   }
   const autoIds = new Set(state.seenListingIds || [])
   const shown = trades.slice(0, 24)
@@ -767,7 +767,7 @@ function render(state) {
       parts.push(`${signedMoney(q)} quarantined from ${state.suspectCount} flagged trade${state.suspectCount === 1 ? "" : "s"}`)
     }
     if (uCount) {
-      parts.push(`${signedMoney(u)} held out from ${uCount} no-exit trade${uCount === 1 ? "" : "s"} — no real buyer at the exit quote`)
+      parts.push(`${signedMoney(u)} deducted for ${uCount} no-exit trade${uCount === 1 ? "" : "s"} — stake gone, no real buyer at the exit quote`)
     }
     if (heldOut) {
       parts.push(`${signedMoney(heldOut)} of suspect open marks held out of equity on ${state.markSuspectCount} position${state.markSuspectCount === 1 ? "" : "s"} — valued at the last trusted mark instead`)
