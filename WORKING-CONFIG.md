@@ -1199,3 +1199,45 @@ Trim within the hour (push153): live rows rose 54 → 89 after the parser fix, b
 At Matt's word (he picked the guarded option over a plain 24h raise or full removal): the picks age cap widened 2h -> 72h, but coins older than the 2h fresh lane must show $25K+ liquidity (PICKS_AGED_MIN_LIQ_USD); the fresh lane keeps age <= 2h at >= $2K. Picks test pool 20 -> 30 so aged deep coins cannot crowd the fresh flow out of screening. Runner worker.ts: PICKS_MAX_AGE_H = 72, isFreshLane applies the age-conditional floor; backup worker-pre-age72.ts. Why: the feed widening (push151-153) surfaced PILLY (62.9h old, $92.5K liq, +135%) and GPRO (17.9h, $41.7K liq) that the 2h cap barred from picks entirely. Harnesses: full suite green (test-tick/test-intent exit 0; all named suites PASS). Deployed 2026-12-24 ~6:52 AM PT; health ok, probeAuto ON.
 
 VERIFIED LIVE on the 6:53 AM PT picks compute: board of 10, all aged — PILLY PASS (age 3,776 min, liq $92,502), GPRO PASS (1,077 min, $41,744), QSOLC PASS, PLAY PASS, QBTC PASS; traps SKYNET / KEKIMAS / FLOKIMAS / GRINCHMAS "no route in", JUNE "fake feed price". Within minutes the ladder had acted on the new board: PILLY in at the $5 step, QSOLC and GPRO in as $0.10 probes (all probe-auto). Note the board's top-10-by-liquidity shape now skews aged/deep; fresh coins still surface in other computes and through the ladder recheck.
+
+## 2026-12-24 — Cumulative lifetime counters (Matt's word: "make realized a cumulative counter that never drops history")
+
+- **Defect found (Matt: "Uh oh why we losing now?"):** realized was re-summed
+  from `state.trades`, which `closePosition` caps at 500. Book #3 crossed 500
+  closes on the morning of Dec 24, and from then on every new close evicted
+  the oldest surviving trade from the headline: realized fell $259.31 →
+  $198.48 in ~40 min while trading netted +$18.90. Worse, `normalizeState`'s
+  quarantine "heal" arbitrated cash/quarantinedUsd against the same windowed
+  ledger on every load and wrote both down to the window's figures (cash
+  $383.35 true → $256.46 stored; SKYNET's $61,664.03 suspect print dropped
+  out of quarantine). The exit-verify corpse deduction had the same disease:
+  flips were recomputed per read from the 300-item quotes doc, so corpse
+  stakes evaporated as evidence aged out ($40.20 → $20.10 in-window).
+- **paper.ts:** `closePosition` now maintains cumulative counters on state
+  (`lifetimeRealizedPnl/Wins/Losses/Closes/WinsUsd/LossesUsd`, non-suspect
+  only), seeded from the visible trades on the first close of an older book.
+- **view.ts:** headline `realizedPnl` reads the counter; the view also
+  carries `lifetime {...}` (gross figures) for the reporting jobs.
+- **normalize.ts:** the quarantine heal no longer touches cash or
+  quarantinedUsd when the marker is present; the ledger arbitration runs
+  only for genuinely un-migrated (marker-absent) books.
+- **runner:** exit-verify flips are now a cumulative store (D1 doc
+  `exitverify`, keyed by trade id). Reads union stored flips with the live
+  quote check and never write; the tick persists new flips (single writer
+  under the tick lock); a stored flip is permanent for the life of the book
+  (reset clears the store). The view carries `heldOut {count, stakesUsd,
+  pnlReversedUsd, deductedUsd}`. Also restored the `enginePaused` check at
+  the top of runTick — it had been lost in a runner rewrite, so
+  pause_engine.py was a no-op — and added one-shot intents `lifetime-seed`
+  (counters + cash/quarantine repair) and `exitverify-seed` (store-only
+  repair).
+- **Seeded live 2026-12-24 ~8:20 AM PT** from the Christmas Eve snapshot
+  unioned with the live trades window (603 closes, complete for book #3).
+  Cash verified two independent ways to the cent ($383.35 at seed time):
+  direct ledger over the union, and a corrected walk forward from the
+  snapshot's proven cash. Seeded: gross realized $303.55, 136W–65L at seed
+  instant, quarantine restored to $2,293,233.96, 12 flips stored (10
+  non-suspect corpses, $40.20 stakes, $46.12 deducted) → official realized
+  $257.43 at seed instant. First seed's read-path store design raced and
+  lost flips twice before the read-only + tick-writer redesign; final
+  verification showed heldOut stable across reads and ticks.

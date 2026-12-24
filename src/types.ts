@@ -158,6 +158,23 @@ export interface AppState {
    * existed; normalizeState migrates those books once from their trades.
    */
   quarantinedUsd?: number
+  /**
+   * Cumulative lifetime counters (Matt's word 2026-12-24: "make realized
+   * a cumulative counter that never drops history"). trades[] is capped
+   * at 500, so any sum over it silently forgets old closes once a book
+   * passes 500 trades; these counters move only when a trade closes and
+   * are the official record. Suspect prints never count here (their P&L
+   * lives in quarantinedUsd). Undefined on books saved before they
+   * existed; closePosition seeds them from the visible trades on the
+   * first close after the upgrade, and the runner's lifetime-seed
+   * intent can seed them exactly from an archived full history.
+   */
+  lifetimeRealizedPnl?: number
+  lifetimeWins?: number
+  lifetimeLosses?: number
+  lifetimeCloses?: number
+  lifetimeWinsUsd?: number
+  lifetimeLossesUsd?: number
   baseline: number
   positions: Position[]
   trades: ClosedTrade[]

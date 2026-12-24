@@ -330,12 +330,56 @@ function closePosition(
   // trade stays in the ledger (flagged on the Scorecard); only its money
   // is parked in quarantinedUsd, so headline cash/equity/P&L stay real.
   const suspect = isSuspectPrint(trade)
+  const life = lifetimeBase(state)
   return {
     ...state,
     cash: roundMoney(state.cash + proceeds - (suspect ? pnl : 0)),
     quarantinedUsd: roundMoney((state.quarantinedUsd ?? 0) + (suspect ? pnl : 0)),
+    lifetimeRealizedPnl: roundMoney(life.realized + (suspect ? 0 : pnl)),
+    lifetimeWins: life.wins + (!suspect && pnl > 0 ? 1 : 0),
+    lifetimeLosses: life.losses + (!suspect && pnl < 0 ? 1 : 0),
+    lifetimeCloses: life.closes + (suspect ? 0 : 1),
+    lifetimeWinsUsd: roundMoney(life.winsUsd + (!suspect && pnl > 0 ? pnl : 0)),
+    lifetimeLossesUsd: roundMoney(life.lossesUsd + (!suspect && pnl < 0 ? -pnl : 0)),
     positions: state.positions.filter((item) => item.id !== position.id),
     trades: [trade, ...state.trades].slice(0, 500),
+  }
+}
+
+/**
+ * The lifetime counters' current values: the stored counters when the
+ * book carries them, otherwise a one-time seed summed from the trades
+ * still visible (books saved before the counters existed). state.trades
+ * at close time is the history BEFORE the closing trade, so the seed
+ * plus this close is exact for books that never passed the 500 cap;
+ * the runner's lifetime-seed intent repairs books that already did.
+ */
+function lifetimeBase(state          )   
+                  
+              
+                
+                
+                 
+                   
+  {
+  if (typeof state.lifetimeRealizedPnl === "number") {
+    return {
+      realized: state.lifetimeRealizedPnl,
+      wins: state.lifetimeWins ?? 0,
+      losses: state.lifetimeLosses ?? 0,
+      closes: state.lifetimeCloses ?? 0,
+      winsUsd: state.lifetimeWinsUsd ?? 0,
+      lossesUsd: state.lifetimeLossesUsd ?? 0,
+    }
+  }
+  const counted = state.trades.filter((t) => !isSuspectPrint(t))
+  return {
+    realized: roundMoney(counted.reduce((sum, t) => sum + t.pnlUsd, 0)),
+    wins: counted.filter((t) => t.pnlUsd > 0).length,
+    losses: counted.filter((t) => t.pnlUsd < 0).length,
+    closes: counted.length,
+    winsUsd: roundMoney(counted.filter((t) => t.pnlUsd > 0).reduce((sum, t) => sum + t.pnlUsd, 0)),
+    lossesUsd: roundMoney(counted.filter((t) => t.pnlUsd < 0).reduce((sum, t) => sum - t.pnlUsd, 0)),
   }
 }
 

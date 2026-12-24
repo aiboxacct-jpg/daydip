@@ -82,8 +82,28 @@ export function present(state: AppState, now = new Date()): Dashboard {
   const equity = state.cash + positionsValue
   const suspectCount = state.trades.filter(isSuspectPrint).length
   const quarantinedUsd = state.quarantinedUsd ?? quarantinedTotal(state.trades)
-  // Headline realized P&L is the official record: suspect prints excluded.
-  const realizedPnl = state.trades.reduce((sum, trade) => sum + (isSuspectPrint(trade) ? 0 : trade.pnlUsd), 0)
+  // Headline realized P&L is the official record: suspect prints
+  // excluded. Since 2026-12-24 it reads the cumulative lifetime counter
+  // (Matt's word: "make realized a cumulative counter that never drops
+  // history") — trades[] is capped at 500, so summing it forgets old
+  // closes. Books without the counter fall back to the visible sum.
+  const realizedPnl =
+    typeof state.lifetimeRealizedPnl === "number"
+      ? state.lifetimeRealizedPnl
+      : state.trades.reduce((sum, trade) => sum + (isSuspectPrint(trade) ? 0 : trade.pnlUsd), 0)
+  const countedTrades = state.trades.filter((trade) => !isSuspectPrint(trade))
+  const lifetime = {
+    grossRealizedPnl: realizedPnl,
+    wins: state.lifetimeWins ?? countedTrades.filter((trade) => trade.pnlUsd > 0).length,
+    losses: state.lifetimeLosses ?? countedTrades.filter((trade) => trade.pnlUsd < 0).length,
+    closes: state.lifetimeCloses ?? countedTrades.length,
+    winsUsd:
+      state.lifetimeWinsUsd ??
+      roundMoney(countedTrades.filter((trade) => trade.pnlUsd > 0).reduce((sum, trade) => sum + trade.pnlUsd, 0)),
+    lossesUsd:
+      state.lifetimeLossesUsd ??
+      roundMoney(countedTrades.filter((trade) => trade.pnlUsd < 0).reduce((sum, trade) => sum - trade.pnlUsd, 0)),
+  }
   const unrealizedPnl = positions.reduce((sum, position) => sum + position.unrealizedPnl, 0)
   const totalPnl = equity - state.baseline
   const clock = describeTradingClock(now, state.settings)
@@ -110,6 +130,7 @@ export function present(state: AppState, now = new Date()): Dashboard {
     markSuspectCount,
     markSuspectExcludedUsd,
     realizedPnl,
+    lifetime,
     rideLane: rideLaneSummary(state.trades),
     unrealizedPnl,
     totalPnl,

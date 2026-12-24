@@ -148,6 +148,22 @@ export function normalizeState(raw: unknown): AppState {
     lastQuoteAt: typeof raw.lastQuoteAt === "string" ? raw.lastQuoteAt : null,
     lastStale: raw.lastStale === true,
     lastWarning: typeof raw.lastWarning === "string" ? raw.lastWarning : null,
+    lifetimeRealizedPnl:
+      typeof raw.lifetimeRealizedPnl === "number" && Number.isFinite(raw.lifetimeRealizedPnl)
+        ? raw.lifetimeRealizedPnl
+        : undefined,
+    lifetimeWins:
+      typeof raw.lifetimeWins === "number" && Number.isFinite(raw.lifetimeWins) ? raw.lifetimeWins : undefined,
+    lifetimeLosses:
+      typeof raw.lifetimeLosses === "number" && Number.isFinite(raw.lifetimeLosses) ? raw.lifetimeLosses : undefined,
+    lifetimeCloses:
+      typeof raw.lifetimeCloses === "number" && Number.isFinite(raw.lifetimeCloses) ? raw.lifetimeCloses : undefined,
+    lifetimeWinsUsd:
+      typeof raw.lifetimeWinsUsd === "number" && Number.isFinite(raw.lifetimeWinsUsd) ? raw.lifetimeWinsUsd : undefined,
+    lifetimeLossesUsd:
+      typeof raw.lifetimeLossesUsd === "number" && Number.isFinite(raw.lifetimeLossesUsd)
+        ? raw.lifetimeLossesUsd
+        : undefined,
     newListingDay: typeof raw.newListingDay === "string" ? raw.newListingDay : null,
     newListingBoughtIds: Array.isArray(raw.newListingBoughtIds)
       ? raw.newListingBoughtIds.filter((id): id is string => typeof id === "string").slice(0, 100)
@@ -186,11 +202,16 @@ function applyQuarantine(loaded: AppState, raw: Record<string, unknown>): AppSta
   const rawCash = roundMoney(loaded.baseline - openCosts - closedCosts + closedProceeds)
   const officialCash = roundMoney(rawCash - total)
   if (typeof raw.quarantinedUsd === "number" && Number.isFinite(raw.quarantinedUsd)) {
-    // Migrated book: cash must equal the ledger's official figure. If a
-    // repeat migration already over-subtracted it, the ledger repairs it.
-    return Math.abs(loaded.cash - officialCash) > 0.05
-      ? { ...loaded, quarantinedUsd: total, cash: officialCash }
-      : { ...loaded, quarantinedUsd: total }
+    // Migrated book: the marker and the stored cash are authoritative -
+    // closePosition maintains both incrementally. (2026-12-24 fix: this
+    // branch used to "repair" cash from the trades ledger whenever it
+    // disagreed, but trades[] is capped at 500, so once a book passed
+    // 500 closes the ledger here is only a window and the repair wrote
+    // real cash and quarantine down to the window's figures - the
+    // Christmas Eve book lost $126.89 of cash and a $61,664 suspect
+    // print out of its quarantine that way. The ledger arbitration
+    // below now runs only when the marker is genuinely absent.)
+    return { ...loaded, quarantinedUsd: raw.quarantinedUsd }
   }
   if (Math.abs(loaded.cash - rawCash) > 0.05) {
     // Marker lost (an older build round-tripped the book) and cash is not
