@@ -141,8 +141,14 @@ export function listingsFromGeckoTerminal(payload: unknown): NewListing[] {
     const change = isRecord(attrs.price_change_percentage) ? num(attrs.price_change_percentage.h24) : null
     const listedAt = typeof attrs.pool_created_at === "string" ? attrs.pool_created_at : ""
     const poolAddress = typeof attrs.address === "string" ? attrs.address : ""
-    const network = relId(row, "network")
     const tokenKey = relId(row, "base_token")
+    // Per-network endpoints (/networks/solana/...) OMIT the network
+    // relationship — their rows carry only base_token/quote_token/dex,
+    // and the token id is prefixed with the network ("solana_<mint>").
+    // Fall back to that prefix, or every per-network row is dropped
+    // (this silently zeroed the 2026-12-24 feed widening's new sources
+    // until caught in local verification the same morning).
+    const network = relId(row, "network") || (tokenKey.includes("_") ? tokenKey.split("_")[0] : "")
     const dexKey = relId(row, "dex")
     const token = included.get(`token:${tokenKey}`)
     const tokenAttrs = token && isRecord(token.attributes) ? token.attributes : undefined
