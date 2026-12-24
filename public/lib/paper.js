@@ -415,6 +415,13 @@ export function applyRiskExits(
   // 2 consecutive ticks. One-tick prints from thin pools (a momentary
   // +100,000% spike, or a gap to $0) no longer book fantasy fills in
   // either direction; real moves survive two ticks easily.
+  // Probe exception (Matt's word 2026-12-23 7:59 PM PT: "Speed up
+  // probe exits to 1 tick"): probe-ladder positions (steps under the
+  // top step) confirm on ONE tick — pools die in ~3 minutes, so a
+  // probe's protection is getting out inside the first window, and
+  // the exit check still judges the close (a fake print whose sell
+  // quote is dead lands as a corpse, never a counted win). The top
+  // step keeps the 2-tick guard.
   // Fill-at-line (Matt's word, 2026-12-15): once the guard confirms, a
   // take-profit books at exactly the take-profit price and a stop-loss
   // at exactly the stop price — never at the (possibly far-gapped)
@@ -485,16 +492,17 @@ export function applyRiskExits(
       }
       continue
     }
+    const confirmTicks = isProbeStep(current.ladderStepUsd) ? 1 : 2
     if (price <= current.stopLossPrice) {
       const sl = base.sl + 1
-      if (sl >= 2) {
+      if (sl >= confirmTicks) {
         next = closePosition(next, current, current.stopLossPrice, "stop_loss", now, id, router)
       } else {
         counters.set(current.id, { ...base, tp: 0, sl, marks, peak })
       }
     } else if (price >= current.takeProfitPrice) {
       const tp = base.tp + 1
-      if (tp >= 2) {
+      if (tp >= confirmTicks) {
         // Ride conversion: momentum means the last two tick-to-tick
         // moves both rose strictly and this mark is the highest since
         // entry (base.peak excludes the current mark). Anything less
