@@ -6,25 +6,23 @@ export const LISTING_CACHE_CONTROL = "public, s-maxage=60, stale-while-revalidat
 
 const NO_STORE = "no-store"
 const GT_URLS = [
-  "https://api.geckoterminal.com/api/v2/networks/new_pools?page=1&include=base_token,dex",
-  "https://api.geckoterminal.com/api/v2/networks/new_pools?page=2&include=base_token,dex",
-  "https://api.geckoterminal.com/api/v2/networks/trending_pools?page=1&include=base_token,dex",
   // Feed widening (Matt's word 2026-12-24, the STABLEHOUSE miss): the
-  // cross-network new_pools pages above only cover ~25 seconds of pool
-  // creations, so a coin that builds volume over 15-20 minutes scrolls
-  // off before the picks pipeline ever sees it. Add Solana-specific
-  // depth: new_pools pages 1-5 (~2 minutes of births) and the Solana
-  // trending pages 1-3 (where movers like PILLY/GPRO actually show up;
-  // the cross-network trending page is all majors). Per-URL failures
-  // (e.g. a 429) are already tolerated by loadGeckoTerminal.
-  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=1&include=base_token,dex",
-  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=2&include=base_token,dex",
-  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=3&include=base_token,dex",
-  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=4&include=base_token,dex",
-  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=5&include=base_token,dex",
+  // old sources — cross-network new_pools pages 1-2 (~25 seconds of
+  // pool creations) plus cross-network trending page 1 (all majors) —
+  // structurally missed coins that build volume over 15-20 minutes.
+  // Solana trending pages 1-3 are where movers like PILLY/GPRO show
+  // up, so they fetch FIRST. GT's free tier rate-limits per IP
+  // (observed the same morning: 429s under an 11-call load, including
+  // from Vercel's shared egress), so the list is kept to six calls:
+  // the three Solana trending pages, cross-network trending (EVM
+  // movers), and two birth pages. Failed pages get one retry pass in
+  // loadGeckoTerminal.
   "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1&include=base_token,dex",
   "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=2&include=base_token,dex",
   "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=3&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/trending_pools?page=1&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=1&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/new_pools?page=1&include=base_token,dex",
 ]
 
 function cacheHeaders(value: string): Record<string, string> {
@@ -38,12 +36,31 @@ function cacheHeaders(value: string): Record<string, string> {
 async function loadGeckoTerminal(): Promise<NewListing[]> {
   const listings: NewListing[] = []
   const errors: string[] = []
+  const failed: string[] = []
   for (const url of GT_URLS) {
     try {
       const payload = await fetchJson(url, "GeckoTerminal")
       listings.push(...listingsFromGeckoTerminal(payload))
     } catch (error) {
       errors.push(error instanceof Error ? error.message : String(error))
+      failed.push(url)
+    }
+  }
+  // One retry pass for failed pages (2026-12-24, feed widening): GT's
+  // free tier 429s individual pages under burst load — from Vercel's
+  // shared egress IPs the Solana trending pages were the usual
+  // casualties, silently dropping exactly the movers the widening
+  // exists to catch. A single delayed retry recovers most of them;
+  // a page that fails twice is skipped as before.
+  if (failed.length > 0 && listings.length > 0) {
+    await new Promise((resolve) => setTimeout(resolve, 1200))
+    for (const url of failed) {
+      try {
+        const payload = await fetchJson(url, "GeckoTerminal")
+        listings.push(...listingsFromGeckoTerminal(payload))
+      } catch (error) {
+        console.error(`[day-dip] GeckoTerminal retry failed for ${url}: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
   }
   if (listings.length === 0) throw new Error(errors.join("; ") || "GeckoTerminal returned no priced pools")
