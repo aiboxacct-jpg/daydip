@@ -636,3 +636,46 @@ button.np-sell:disabled { opacity: .55; cursor: default; }
   color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 6px;
   white-space: nowrap;
 }
+
+/* Mobile pass (Matt's word 2026-12-24, from his iPhone screenshot):
+   the desk was built desktop-first — on a phone the stat tiles
+   orphaned their last row, the sweep strip's buttons wrapped
+   ragged, and tap targets ran small. Everything below applies only
+   at phone widths; the desktop layout is untouched. */
+@media (max-width: 640px) {
+  .banner { font-size: 11.5px; padding: 8px 12px; letter-spacing: 0.05em; }
+  main { padding: 18px 0 calc(72px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 42px; }
+  .clock { font-size: 26px; }
+  .top-actions button { min-height: 44px; padding: 10px 16px; }
+
+  /* Stat tiles: two across, tighter, and the Trading day tile
+     spans the full row instead of orphaning half of it. */
+  .stats { gap: 8px; margin-bottom: 12px; }
+  .stats article { padding: 12px 13px 10px; border-radius: 14px; }
+  .stats .kicker { margin-bottom: 4px; font-size: 11px; }
+  .stats article:last-child { grid-column: 1 / -1; }
+  .stat.day { font-size: 22px; }
+
+  /* Sweep strip stacks: balance on top, the amount row full
+     width, then one full-width button per row at tap height. */
+  .usdc-sim { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px; }
+  .usdc-sim-side { margin-left: 0; flex-direction: column; align-items: stretch; gap: 8px; }
+  .sweep-amount-label { justify-content: space-between; font-size: 14px; }
+  input[type="number"].sweep-amount-input { flex: 1; width: auto; min-width: 0; height: 46px; font-size: 16px; }
+  .usdc-sim-side button { width: 100%; min-height: 48px; padding: 12px 14px; }
+  .usdc-sim-side .text-link { width: auto; min-height: 0; padding: 4px 0; align-self: flex-end; }
+
+  /* Section heads may wrap instead of overflowing. */
+  .desk-head { flex-wrap: wrap; }
+  .desk-head .meta { white-space: normal; }
+
+  /* Bigger tap targets on the position strips and pick tiles. */
+  button.os-sell { padding: 8px 14px; font-size: 13px; }
+  button.np-sell { padding: 8px 14px; font-size: 13px; }
+  button.np-dismiss { padding: 8px 10px; top: 0; right: 0; }
+  .np-ladder-chip .lw-sell { padding: 3px 10px; }
+
+  /* Trade pops sit above the browser chrome, not under it. */
+  .trade-pops { bottom: calc(16px + env(safe-area-inset-bottom)); right: 10px; }
+}

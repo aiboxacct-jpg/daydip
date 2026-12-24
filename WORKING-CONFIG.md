@@ -1241,3 +1241,17 @@ VERIFIED LIVE on the 6:53 AM PT picks compute: board of 10, all aged — PILLY P
   $257.43 at seed instant. First seed's read-path store design raced and
   lost flips twice before the read-only + tick-writer redesign; final
   verification showed heldOut stable across reads and ticks.
+
+## 2026-12-24 — Mobile layout pass (Matt's word, from his iPhone screenshot)
+
+CSS only (`public/styles.css`), one `@media (max-width: 640px)` block appended
+at the end of the file so it wins at phone widths; the desktop layout is
+untouched. Fixes, all from the screenshot: the stat-tile grid orphaned its
+last row (Trading day sat half-width beside dead space) — tiles are tighter
+now and the last tile spans the full row; the USDC sweep strip stacked
+ragged — it now runs vertically with a full-width amount row (16px input,
+no iOS focus zoom) and full-width 48px buttons; tap targets on the header,
+position strips and pick tiles raised to ~44px+; section heads may wrap
+instead of overflowing; the page bottom pads for the iOS safe area so the
+last lines are not hidden under the browser chrome, and the trade pops sit
+above it too.
