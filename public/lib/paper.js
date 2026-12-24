@@ -134,11 +134,12 @@ export function buyDaily(
 
 // Probe ladder lines (Matt's word 2026-12-23): a probe must prove
 // its exit route small — it flat-sells at +4% and stops at −4%, and
-// never converts to a rider. Only the top step ($10) trades under
-// the normal settings lines with rider conversion allowed.
+// never converts to a rider. Only the top step ($5 since Matt set
+// the big buy to $5 on 2026-12-23) trades under the normal
+// settings lines with rider conversion allowed.
 const PROBE_TAKE_PROFIT_PCT = 4
 const PROBE_STOP_LOSS_PCT = 4
-const LADDER_TOP_STEP_USD = 10
+const LADDER_TOP_STEP_USD = 5
 
 export function isProbeStep(ladderStepUsd                    )          {
   return typeof ladderStepUsd === "number" && ladderStepUsd > 0 && ladderStepUsd < LADDER_TOP_STEP_USD
@@ -498,7 +499,7 @@ export function applyRiskExits(
         // moves both rose strictly and this mark is the highest since
         // entry (base.peak excludes the current mark). Anything less
         // sells at the line exactly as before. Probe-ladder positions
-        // (steps under $10) never convert — a probe always flat-sells
+        // (steps under the top step) never convert — a probe always flat-sells
         // at its line (Matt's word 2026-12-23).
         const rising = marks.length >= 3 && marks[2] > marks[1] && marks[1] > marks[0]
         if (!isProbeStep(current.ladderStepUsd) && rising && price >= base.peak) {
