@@ -648,7 +648,7 @@ function renderIncoming() {
   const measuredChains = new Set(["solana", "ethereum", "base", "bnb chain", "robinhood"])
   for (const listing of feedListings) {
     if (!measuredChains.has(String(listing.chain || "").toLowerCase())) continue
-    if ((listing.liquidityUsd || 0) < 5000) continue
+    if ((listing.liquidityUsd || 0) < 2000) continue
     if ((listing.change24hPct || 0) < 5) continue
     const listedAt = Date.parse(listing.listedAt || "")
     if (!Number.isFinite(listedAt) || (now - listedAt) / 60000 > 120) continue
