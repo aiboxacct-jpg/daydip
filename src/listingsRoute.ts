@@ -9,6 +9,22 @@ const GT_URLS = [
   "https://api.geckoterminal.com/api/v2/networks/new_pools?page=1&include=base_token,dex",
   "https://api.geckoterminal.com/api/v2/networks/new_pools?page=2&include=base_token,dex",
   "https://api.geckoterminal.com/api/v2/networks/trending_pools?page=1&include=base_token,dex",
+  // Feed widening (Matt's word 2026-12-24, the STABLEHOUSE miss): the
+  // cross-network new_pools pages above only cover ~25 seconds of pool
+  // creations, so a coin that builds volume over 15-20 minutes scrolls
+  // off before the picks pipeline ever sees it. Add Solana-specific
+  // depth: new_pools pages 1-5 (~2 minutes of births) and the Solana
+  // trending pages 1-3 (where movers like PILLY/GPRO actually show up;
+  // the cross-network trending page is all majors). Per-URL failures
+  // (e.g. a 429) are already tolerated by loadGeckoTerminal.
+  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=1&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=2&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=3&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=4&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/new_pools?page=5&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=2&include=base_token,dex",
+  "https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=3&include=base_token,dex",
 ]
 
 function cacheHeaders(value: string): Record<string, string> {
@@ -36,7 +52,10 @@ async function loadGeckoTerminal(): Promise<NewListing[]> {
     const prev = byId.get(listing.id)
     if (!prev || listing.liquidityUsd > prev.liquidityUsd) byId.set(listing.id, listing)
   }
-  return [...byId.values()].sort((a, b) => Date.parse(b.listedAt) - Date.parse(a.listedAt)).slice(0, 80)
+  // Cap raised 80 -> 200 with the 2026-12-24 feed widening: the sort is
+  // newest-first, so at 80 the flood of seconds-old pools crowded out
+  // the older trending rows the widening exists to keep.
+  return [...byId.values()].sort((a, b) => Date.parse(b.listedAt) - Date.parse(a.listedAt)).slice(0, 200)
 }
 
 async function loadDexScreener(): Promise<NewListing[]> {
