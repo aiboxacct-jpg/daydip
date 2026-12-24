@@ -40,6 +40,11 @@ function applyBookPayload(payload) {
       : null
     paperUsdc = { totalSwept, last, autoSweep: sim.autoSweep !== false }
   }
+  // Per-day breakdown rows (Matt's word 2026-12-24), served as
+  // `daily` on every /book payload and rendered into the Daily tab.
+  if (payload && Array.isArray(payload.daily)) {
+    dailyDays = payload.daily
+  }
 }
 
 async function fetchBook() {
@@ -796,6 +801,7 @@ function renderScorecard(state) {
 
 function render(state) {
   lastState = state
+  renderDaily()
   $("strategy").textContent = state.strategy || ""
   // Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
   // sim drop the cash tile when I sweep"): the Cash, Equity and Total
@@ -1008,11 +1014,75 @@ function showAccount() {
 // last.auto set, and the note below says so.
 let paperUsdc = { totalSwept: 0, last: null, autoSweep: true }
 
+// Daily-tab rows from the latest /book payload (see applyBookPayload).
+let dailyDays = []
+
 // The sweepable total the amount input was last prefilled with;
 // the input re-prefills whenever that total changes (a new trade
 // banked more profit, or a sweep took some) — except while Matt is
 // typing in it, so an edit is never clobbered mid-keystroke.
 let paperUsdcPrefillFor = null
+
+// Daily tab (Matt's word 2026-12-24): one row per Pacific calendar
+// day from the runner's `daily` rows — the day's record, its realized
+// net of that day's corpse deductions, and the USDC swept that day —
+// plus a totals row over the recorded days.
+function renderDaily() {
+  const wrap = $("daily-rows")
+  if (!wrap) return
+  wrap.replaceChildren()
+  if (!dailyDays.length) {
+    const p = document.createElement("p")
+    p.className = "meta"
+    p.textContent = "No days recorded yet."
+    wrap.appendChild(p)
+    return
+  }
+  const fmtDay = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })
+  let tw = 0, tl = 0, treal = 0, tswept = 0, tcorpses = 0
+  const addRow = (label, d, isTotal) => {
+    const row = document.createElement("div")
+    row.className = isTotal ? "daily-row daily-total" : "daily-row"
+    const dateEl = document.createElement("div")
+    dateEl.className = "daily-date"
+    dateEl.textContent = label
+    const main = document.createElement("div")
+    main.className = "daily-main"
+    const wl = document.createElement("span")
+    wl.className = "daily-wl"
+    wl.textContent = `${d.wins}W – ${d.losses}L`
+    const real = document.createElement("span")
+    real.className = `daily-real ${tone(d.realizedUsd || 0)}`
+    real.textContent = signedMoney(d.realizedUsd || 0)
+    main.append(wl, document.createTextNode(" · "), real)
+    const meta = document.createElement("div")
+    meta.className = "daily-meta meta"
+    const corpseBit = d.corpses
+      ? ` · ☠️ ${d.corpses} corpse${d.corpses === 1 ? "" : "s"} (${signedMoney(-(d.corpseDeductedUsd || 0))})`
+      : " · ☠️ 0 corpses"
+    meta.textContent = `💵 USDC swept ${money(d.sweptUsd || 0)}${corpseBit} · ${d.closes || 0} closes`
+    row.append(dateEl, main, meta)
+    wrap.appendChild(row)
+  }
+  for (const d of dailyDays) {
+    tw += d.wins || 0
+    tl += d.losses || 0
+    treal += d.realizedUsd || 0
+    tswept += d.sweptUsd || 0
+    tcorpses += d.corpses || 0
+    const [y, m, dd] = String(d.date).split("-").map(Number)
+    addRow(fmtDay.format(new Date(Date.UTC(y, (m || 1) - 1, dd || 1))), d, false)
+  }
+  addRow(`Total · ${dailyDays.length} recorded day${dailyDays.length === 1 ? "" : "s"}`, {
+    wins: tw,
+    losses: tl,
+    closes: dailyDays.reduce((s, d) => s + (d.closes || 0), 0),
+    realizedUsd: Math.round(treal * 100) / 100,
+    sweptUsd: Math.round(tswept * 100) / 100,
+    corpses: tcorpses,
+    corpseDeductedUsd: Math.round(dailyDays.reduce((s, d) => s + (d.corpseDeductedUsd || 0), 0) * 100) / 100,
+  }, true)
+}
 
 function renderPaperUsdc(view) {
   const strip = $("paper-usdc")
@@ -1324,3 +1394,24 @@ themeToggle.addEventListener("click", () => {
   paintThemeButton()
 })
 paintThemeButton()
+
+// View tabs (Matt's word 2026-12-24): Book shows the desk; Daily
+// shows only the daily breakdown section (body.daily-mode hides the
+// rest of <main> in CSS). Book is the default on every load.
+const tabBook = $("tab-book")
+const tabDaily = $("tab-daily")
+const dailySection = $("daily-breakdown")
+function setViewTab(daily) {
+  document.body.classList.toggle("daily-mode", daily)
+  if (dailySection) dailySection.hidden = !daily
+  if (tabBook) {
+    tabBook.classList.toggle("active", !daily)
+    tabBook.setAttribute("aria-pressed", String(!daily))
+  }
+  if (tabDaily) {
+    tabDaily.classList.toggle("active", daily)
+    tabDaily.setAttribute("aria-pressed", String(daily))
+  }
+}
+if (tabBook) tabBook.addEventListener("click", () => setViewTab(false))
+if (tabDaily) tabDaily.addEventListener("click", () => setViewTab(true))

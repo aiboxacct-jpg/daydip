@@ -55,6 +55,14 @@
 
     <p id="message" class="message" role="status"></p>
 
+    <!-- View tabs (Matt's word 2026-12-24: "start breaking it down
+         per day midnight to midnight and record it in a tab"). Book is
+         the desk as always; Daily shows the per-day breakdown. -->
+    <nav class="view-tabs" aria-label="Views">
+      <button id="tab-book" type="button" class="view-tab active" aria-pressed="true">Book</button>
+      <button id="tab-daily" type="button" class="view-tab" aria-pressed="false">Daily</button>
+    </nav>
+
     <!-- Manual Desk (Matt's word 2026-12-23): the first screen is the
          desk — headline tiles, the sweep strip, open positions as
          one-line strips, the route-tested Next picks, and the latest
@@ -152,6 +160,21 @@
          shouldn't be there no need for that"). The compact Closed
          trades rows above carry the record; app.js guards the
          now-missing scorecard elements and skips rendering it. -->
+
+    <!-- Daily breakdown (Matt's word 2026-12-24): one row per Pacific
+         calendar day — record, realized net of that day's corpse
+         deductions, and USDC swept that day. Served by the runner as
+         `daily` on /book; shown by the Daily tab. -->
+    <section id="daily-breakdown" class="daily-breakdown" aria-label="Daily breakdown" hidden>
+      <div class="desk-head">
+        <h2>Daily breakdown</h2>
+        <p class="meta">Midnight to midnight · Pacific</p>
+      </div>
+      <div id="daily-rows" class="daily-rows">
+        <p class="meta">No days recorded yet.</p>
+      </div>
+      <p class="meta daily-note">Recording started Dec 24, 2026 at 2:11 PM PT — today's closes and USDC count from then, while today's corpse deductions cover the whole day, so today is not a clean day. Every day from Dec 25 is a full midnight-to-midnight day. A corpse deduction lands on the day its trade closed.</p>
+    </section>
 
   </main>
   <div id="trade-pops" class="trade-pops" aria-hidden="true"></div>

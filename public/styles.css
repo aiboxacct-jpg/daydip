@@ -679,3 +679,34 @@ button.np-sell:disabled { opacity: .55; cursor: default; }
   /* Trade pops sit above the browser chrome, not under it. */
   .trade-pops { bottom: calc(16px + env(safe-area-inset-bottom)); right: 10px; }
 }
+
+/* View tabs + Daily breakdown (Matt's word 2026-12-24: per-day
+   record, midnight to midnight Pacific, in a tab). */
+.view-tabs { display: flex; gap: 8px; margin: 2px 0 14px; }
+.view-tab {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.view-tab.active { color: var(--ink); border-color: var(--mint); }
+body.daily-mode main > section:not(#daily-breakdown),
+body.daily-mode main > p,
+body.daily-mode main > div { display: none !important; }
+.daily-rows { display: flex; flex-direction: column; gap: 8px; }
+.daily-row {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.daily-row.daily-total { border-color: var(--mint); }
+.daily-date { font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: 0.02em; }
+.daily-main { font-size: 19px; font-weight: 800; margin-top: 2px; }
+.daily-meta { margin-top: 2px; }
+.daily-note { margin-top: 12px; }

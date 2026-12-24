@@ -1255,3 +1255,41 @@ position strips and pick tiles raised to ~44px+; section heads may wrap
 instead of overflowing; the page bottom pads for the iOS safe area so the
 last lines are not hidden under the browser chrome, and the trade pops sit
 above it too.
+
+## 2026-12-24 — Daily breakdown tab (Matt's word: "start breaking it down per day midnight to midnight and record it in a tab")
+
+Per-Pacific-calendar-day record, midnight to midnight, in three stores
+joined at serve time by PT date (YYYY-MM-DD):
+
+- **Closes** — `AppState.dailyLedger` (src/types.ts, carried by
+  normalize.ts, pruned to 120 days): bumped in `closePosition`
+  (src/paper.ts) for every counted (non-suspect) close with the close's
+  PT date: wins/losses/closes/winsUsd/lossesUsd/realizedUsd.
+- **USDC swept** — `paperSim.dailySwept` on the runner's papersim doc:
+  bumped wherever totalSwept moves (auto-sweep and sim-sweep add,
+  sim-unsweep subtracts, each on the day the move happens).
+- **Corpse deductions** — derived in the runner's applyExitVerification
+  from the cumulative flip store, grouped by each flipped trade's
+  close date (`view.dailyCorpses`), so a day's net realized = that
+  day's counted closes minus the deductions of that same day's closes,
+  whenever the flip lands.
+
+`bookPayload` joins them into top-level `daily` rows on /book
+(newest first, 90 days): date, W/L, closes, gross realized, corpses /
+stakes / deducted, net realized, sweptUsd. A book reset clears all
+three stores with the book.
+
+Site: Book | Daily tab bar under the message line (Book default).
+Daily shows only the new `#daily-breakdown` section (body.daily-mode
+hides the rest of <main> in CSS): one row per day — date, W–L · net
+realized, 💵 USDC swept, ☠️ corpses (deduction), closes — plus a
+totals row over the recorded days.
+
+First day is partial by construction: recording started 2026-12-24
+~2:11 PM PT, so Dec 24's closes/USDC count from then while its corpse
+deductions cover the whole day (every stored flip's trade closed on
+Dec 24). The tab carries a note saying exactly that; Dec 25 onward is
+clean midnight-to-midnight. No backfill was attempted — the full
+trade history is not recoverable (500-trade view cap; a ~3.5h hole on
+Dec 24 morning sits between the Christmas Eve snapshot and the live
+window), and the ledger does not carry estimates.
