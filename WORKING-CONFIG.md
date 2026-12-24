@@ -1293,3 +1293,8 @@ clean midnight-to-midnight. No backfill was attempted — the full
 trade history is not recoverable (500-trade view cap; a ~3.5h hole on
 Dec 24 morning sits between the Christmas Eve snapshot and the live
 window), and the ledger does not carry estimates.
+
+## 2026-12-24 ~3:47 PM PT — Daily tab starts clean Dec 25 (Matt's word: "erase these daily breakdown, focus on starting tomorrow")
+- The partial Dec 24 daily row is ERASED. Runner: bookPayload serves daily rows only for dates >= DAILY_EPOCH "2026-12-25"; a one-shot `daily-clear` intent emptied the book's dailyLedger and the papersim dailySwept map. Corpse deductions in daily rows are cut by the same epoch filter — the cumulative lifetime counters and heldOut corpse totals are untouched (verified after the clear: 229W–153L, realized $323.33, heldOut 13 / $45.40, totalSwept $323.93, daily []).
+- Deploy note: deploy.py uploads build/ — run `node build.mjs` FIRST or the old bundle ships (the first deploy this round went out stale and the new intent read "Unknown intent type"; rebuilt, redeployed, then the clear landed).
+- Site: the Daily tab note now says recording starts fresh on Dec 25, 2026. The tab shows "No days recorded yet." until the first Dec 25 closes land after midnight PT.
