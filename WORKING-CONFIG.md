@@ -1357,3 +1357,8 @@ into the current runner + site. It ships DISARMED.
   NO arming, funding, signing, or swaps were performed in this restore —
   arming stays three separate future steps at Matt's word (fund, arm,
   final go), exactly as before.
+
+## 2026-12-24 ~8:38 PM PT — Probe step $0.10 → $0.01 (Matt's word)
+- Runner `LADDER_STEPS_USD` [0.1, 5] → [0.01, 5] (worker.ts; backup `worker-pre-probe1c.ts`). All ladder logic keys off stepIndex, so nothing else moved: probe TP/stop still ±4% on 1 tick, judged by exit direction, books $0.00; a probe corpse now deducts $0.01 instead of $0.10. Top step unchanged at $5.
+- test-probe and test-probeauto pass. Deployed (build.mjs + deploy.py) and verified live within ~2 ticks: first $0.01 probe open (KEKIMAS, Ethereum); three pre-change $0.10 probes still open at their original cost and cycle out naturally.
+- Screen-watch tile footer updated to match ("$0.01 probes first") via cron body edit, verified by read-back.
