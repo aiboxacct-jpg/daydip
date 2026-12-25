@@ -25,9 +25,20 @@ export const DEFAULT_SETTINGS: Settings = {
   newListingFreshMaxAgeHours: 2,
   newListingFreshMinLiquidityUsd: 5_000,
   newListingAutoBuyChains: ["solana"],
-  newListingMinCashReserveUsd: 20,
+  // Cash reserve THROWN AWAY (Matt's word 2026-12-25: "it can all be
+  // spent on tokens"): default 0 from the next reset. The live book
+  // keeps its stored $20 until then — defaults-only, like the fee.
+  newListingMinCashReserveUsd: 0,
   mode: "paper",
-  liveTestBuyUsd: 2,
+  // Live test size $2 → $5 (Matt's word 2026-12-25) — DEFAULT only:
+  // the live book's stored setting stays $2 until the reset / live
+  // flip, per Matt's correction the same day.
+  liveTestBuyUsd: 5,
+  // Simulated live-trading fee: $0.05 per $5 (top-step) round trip,
+  // probes free (Matt's word 2026-12-25). Applies from the next book
+  // reset — settingsFromDisk loads books saved without this key as 0,
+  // so the current book is untouched.
+  tradeFeeUsd: 0.05,
 }
 
 export const BELOW_AVG_WEIGHT = 0.7

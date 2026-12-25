@@ -140,6 +140,27 @@ export function updateSettings(current: Settings, patch: unknown): { settings?: 
     if (n == null || n < 0 || n > 1_000_000) return { error: "Cash reserve must be between 0 and 1,000,000." }
     next.newListingMinCashReserveUsd = Math.round(n * 100) / 100
   }
+  if ("mode" in body) {
+    // Only the two known modes persist; anything else is rejected so
+    // a typo can never half-arm the live lane. "live" here only asks
+    // the runner to trade — execution additionally requires the
+    // WALLET_KEY secret AND the server-side arm flag on the runner
+    // (see worker.ts LIVE TEST).
+    if (body.mode !== "paper" && body.mode !== "live") {
+      return { error: 'Mode must be "paper" or "live".' }
+    }
+    next.mode = body.mode
+  }
+  if ("liveTestBuyUsd" in body) {
+    const n = decimal(body.liveTestBuyUsd)
+    if (n == null || n < 0.5 || n > 100) return { error: "Live test buy size must be between $0.50 and $100." }
+    next.liveTestBuyUsd = Math.round(n * 100) / 100
+  }
+  if ("tradeFeeUsd" in body) {
+    const n = decimal(body.tradeFeeUsd)
+    if (n == null || n < 0 || n > 10) return { error: "Trade fee must be between $0 and $10." }
+    next.tradeFeeUsd = Math.round(n * 100) / 100
+  }
   if (next.pickCount > next.watchlistSize) {
     return { error: "Number of picks cannot be larger than the watchlist." }
   }
@@ -160,11 +181,25 @@ export function settingsFromDisk(value: unknown): Settings {
       ? raw
       : { ...raw, newListingHoldingsTarget: raw.newListingAutoCount }
   const whole = updateSettings(DEFAULT_SETTINGS, translated)
-  if (whole.settings) return whole.settings
-  let current: Settings = { ...DEFAULT_SETTINGS }
-  for (const [key, field] of Object.entries(translated)) {
-    const one = updateSettings(current, { [key]: field })
-    if (one.settings) current = one.settings
+  let loaded: Settings
+  if (whole.settings) {
+    loaded = whole.settings
+  } else {
+    let current: Settings = { ...DEFAULT_SETTINGS }
+    for (const [key, field] of Object.entries(translated)) {
+      const one = updateSettings(current, { [key]: field })
+      if (one.settings) current = one.settings
+    }
+    loaded = current
   }
-  return current
+  // Fee-sim grandfathering (2026-12-25, Matt's word): the tradeFeeUsd
+  // default (0.05) must NOT leak into a book saved before the field
+  // existed — updateSettings starts from DEFAULT_SETTINGS, so without
+  // this guard every existing book would wake up with the fee on.
+  // A stored book only pays the fee when its saved settings carry the
+  // key explicitly: books born from the new defaults serialize the
+  // full settings object (fee included), and a settings patch can set
+  // it deliberately. Everyone else loads at 0 — fee-free, as saved.
+  if (!("tradeFeeUsd" in raw)) loaded = { ...loaded, tradeFeeUsd: 0 }
+  return loaded
 }

@@ -319,8 +319,8 @@ function closePosition(
     qty: position.qty,
     price: exitPrice,
   })
-  const proceeds = roundMoney(sold.proceedsUsd)
-  const pnl = roundMoney(proceeds - position.costUsd)
+  let proceeds = roundMoney(sold.proceedsUsd)
+  let pnl = roundMoney(proceeds - position.costUsd)
   const trade: ClosedTrade = {
     id: id(),
     coinId: position.coinId,
@@ -355,7 +355,35 @@ function closePosition(
   // Quarantine: a suspect print's P&L never lands in spendable cash. The
   // trade stays in the ledger (flagged on the Scorecard); only its money
   // is parked in quarantinedUsd, so headline cash/equity/P&L stay real.
+  // The suspect judgment runs on the GROSS print, before any fee: the
+  // fee below is not a market move and never moves a print across the
+  // quarantine bounds.
   const suspect = isSuspectPrint(trade)
+  // Simulated live-trading fee (2026-12-25, Matt's word): a flat
+  // tradeFeeUsd comes off a TOP-STEP close's proceeds and P&L here at
+  // the single close choke point, before cash, the lifetime counters,
+  // the daily ledger, sweep eligibility and ladder step judging see
+  // the figure — the whole record nets the way a live round trip
+  // would. One fee per round trip, charged once at the close (a rider
+  // pays once, at its close, not per leg). Probes pay nothing: any
+  // step under the top step is a probe (isProbeStep), including $0.10
+  // fallback probes, whose ladderStepUsd stays under the top step.
+  // Suspect prints are exempt — quarantined untouched, as before.
+  // Corpse flips need no special handling: the exit-verify deduction
+  // is (trade pnl + stake), so a fee inside pnl washes out of the
+  // reversal and a corpse still lands at exactly −stake. pnlPct
+  // deliberately stays the gross price move — it is the suspect-print
+  // yardstick, not a money figure.
+  const feeUsd =
+    !suspect && typeof position.ladderStepUsd === "number" && !isProbeStep(position.ladderStepUsd)
+      ? roundMoney(state.settings.tradeFeeUsd ?? 0)
+      : 0
+  if (feeUsd > 0) {
+    proceeds = roundMoney(proceeds - feeUsd)
+    pnl = roundMoney(pnl - feeUsd)
+    trade.proceedsUsd = proceeds
+    trade.pnlUsd = pnl
+  }
   const life = lifetimeBase(state)
   return {
     ...state,

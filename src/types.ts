@@ -46,6 +46,9 @@ export interface Settings {
   // the book never spends itself below $20 chasing the holdings
   // floor. The floor yields to the reserve (the book may sit below
   // target while it waits for a sell). 0 turns the reserve off.
+  // THROWN AWAY at Matt's word 2026-12-25: the default is 0 from the
+  // next reset ("it can all be spent on tokens"); books saved with
+  // $20 keep $20 until they reset or are patched.
   newListingMinCashReserveUsd: number
   // Paper | Live Test mode (2026-12-19, Matt's word; removed in the
   // Dec 22 rollback, restored 2026-12-24 at his word). "live" only
@@ -55,8 +58,19 @@ export interface Settings {
   // server-side through the settings intent; it never arms anything.
   mode: "paper" | "live"
   // Live test size in USD (2026-12-19): every live swap is exactly
-  // this size while the lane eases in. $2 at Matt's word.
+  // this size while the lane eases in. $2 at Matt's word; raised to
+  // $5 at his word 2026-12-25.
   liveTestBuyUsd: number
+  // Simulated live-trading fee (2026-12-25, Matt's word): a flat
+  // per-round-trip fee deducted from a TOP-STEP ($5 ladder step)
+  // close's proceeds/P&L at close time, so the paper record carries
+  // what live trading would actually keep. Probes (any step under
+  // the top step, incl. $0.10 fallback probes) pay no fee; suspect
+  // prints and corpse flips are untouched. Books saved before this
+  // field existed load as 0 via settingsFromDisk — the fee only
+  // reaches a book born from the new defaults (next reset) or one
+  // whose settings are explicitly patched.
+  tradeFeeUsd: number
 }
 
 export interface MarketCoin {
