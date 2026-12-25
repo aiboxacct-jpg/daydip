@@ -549,9 +549,9 @@ button.np-dismiss {
   font-size: 16px; line-height: 1; padding: 4px 6px; cursor: pointer;
 }
 button.np-dismiss:hover { color: var(--coral); }
-.np-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
-.np-sym { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
-.np-chg { font-size: 12px; font-weight: 700; color: var(--mint); white-space: nowrap; }
+.np-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.np-sym { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.np-chg { font-size: 12px; font-weight: 700; color: var(--mint); white-space: nowrap; flex-shrink: 0; }
 .np-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
 .np-why { font-size: 12px; margin-top: 5px; line-height: 1.35; }
 .np-trap { font-size: 12px; margin-top: 5px; line-height: 1.35; font-weight: 600; color: var(--coral); }
