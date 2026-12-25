@@ -211,8 +211,20 @@ function renderClosedCompact(state) {
   const wrap = $("cc-rows")
   if (!wrap) return
   wrap.replaceChildren()
-  const rows = (state.trades || []).slice(0, 8)
-  if (!rows.length) {
+  const all = state.trades || []
+  // Flat probe churn hidden (Matt's word 2026-12-24, display only):
+  // a $0.10 probe whose price never moves exits flat and books
+  // $0.00, and the ladder re-probes the same coin a minute later —
+  // 72% of closes were those rows, burying the trades that matter.
+  // They are filtered out of this list and counted in a note under
+  // it. Probe CORPSES stay visible: flipReal === false renders as
+  // CORPSE at −stake, which is real money. The record, the trades
+  // data, and trading itself are untouched.
+  const isFlatProbe = (trade) =>
+    (trade.costUsd || 0) < 1 && (trade.pnlUsd || 0) === 0 && trade.flipReal !== false
+  const hidden = all.filter(isFlatProbe).length
+  const rows = all.filter((trade) => !isFlatProbe(trade)).slice(0, 8)
+  if (!rows.length && !hidden) {
     const note = document.createElement("p")
     note.className = "empty-note cc-empty"
     note.textContent = "No closed trades yet."
@@ -249,6 +261,12 @@ function renderClosedCompact(state) {
     }
     row.append(left, pnl)
     wrap.append(row)
+  }
+  if (hidden) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-hidden-note"
+    note.textContent = `${hidden} flat $0.00 probe closes hidden`
+    wrap.append(note)
   }
 }
 
