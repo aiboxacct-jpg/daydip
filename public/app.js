@@ -175,6 +175,12 @@ function renderTicker(state) {
 // closed trade lands, a small $ bubble floats up in the corner.
 // Suspect prints and NO EXIT trades never pop — they are not real
 // closes in the official record. The first render seeds silently.
+// Flat probe churn (Matt's word 2026-12-24): a $0.10 probe that
+// exits flat books $0.00 — no bubble pop and no Closed trades row
+// (see renderClosedCompact). Display only; the trade still counts
+// in the record exactly as before.
+const isFlatProbeClose = (trade) =>
+  (trade.costUsd || 0) < 1 && (trade.pnlUsd || 0) === 0 && trade.flipReal !== false
 const seenClosedTradeIds = new Set()
 let closedTradesSeeded = false
 function popClosedTrade(trade) {
@@ -197,7 +203,7 @@ function noteClosedTrades(trades) {
   for (const trade of trades || []) {
     if (!trade.id || seenClosedTradeIds.has(trade.id)) continue
     seenClosedTradeIds.add(trade.id)
-    if (closedTradesSeeded && !isSuspectPrint(trade) && trade.flipReal !== false) fresh.push(trade)
+    if (closedTradesSeeded && !isSuspectPrint(trade) && trade.flipReal !== false && !isFlatProbeClose(trade)) fresh.push(trade)
   }
   closedTradesSeeded = true
   fresh.slice(-4).forEach((trade, i) => setTimeout(() => popClosedTrade(trade), i * 250))
@@ -220,10 +226,8 @@ function renderClosedCompact(state) {
   // it. Probe CORPSES stay visible: flipReal === false renders as
   // CORPSE at −stake, which is real money. The record, the trades
   // data, and trading itself are untouched.
-  const isFlatProbe = (trade) =>
-    (trade.costUsd || 0) < 1 && (trade.pnlUsd || 0) === 0 && trade.flipReal !== false
-  const hidden = all.filter(isFlatProbe).length
-  const rows = all.filter((trade) => !isFlatProbe(trade)).slice(0, 8)
+  const hidden = all.filter(isFlatProbeClose).length
+  const rows = all.filter((trade) => !isFlatProbeClose(trade)).slice(0, 8)
   if (!rows.length && !hidden) {
     const note = document.createElement("p")
     note.className = "empty-note cc-empty"
