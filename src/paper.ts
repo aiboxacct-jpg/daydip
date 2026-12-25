@@ -4,7 +4,7 @@ import { roundMoney, splitBudget } from "./money.ts"
 import { isSuspectPrint } from "./scorecard.ts"
 import { rankWatchlist } from "./rank.ts"
 import { tradingDayKey } from "./tradingDay.ts"
-import type { AppState, ClosedTrade, ExitReason, MarketSnapshot, Position, RankedCoin, RunResult } from "./types.ts"
+import type { AppState, ClosedTrade, DailyCloseTotals, ExitReason, MarketSnapshot, Position, RankedCoin, RunResult } from "./types.ts"
 
 export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
   const cash = settings.startingBalance
@@ -126,7 +126,7 @@ export interface ListingBuy {
   price: number
   chain?: string
   exchange?: string
-  source?: "manual" | "new-listing-auto" | "probe-auto"
+  source?: "manual" | "new-listing-auto" | "probe-auto" | "rip-probe"
   /** Probe ladder (2026-12-23): the ladder step sizing this buy. Steps under the top step are probes — +4%/−4% lines, no rider conversion. */
   ladderStepUsd?: number
 }
@@ -277,6 +277,33 @@ export function autoBuyNewListings(
   }
 }
 
+/**
+ * Bump the per-day close totals for one counted close (Matt's word
+ * 2026-12-24: per-day breakdown, midnight to midnight Pacific). The
+ * day key is the Pacific calendar date — tradingDayKey at 00:00.
+ * Pruned to the newest 120 days, matching normalize's load cap.
+ */
+function bumpDailyLedger(
+  prev: AppState["dailyLedger"],
+  now: Date,
+  pnl: number,
+): Record<string, DailyCloseTotals> {
+  const key = tradingDayKey(now, 0, 0)
+  const ledger: Record<string, DailyCloseTotals> = { ...(prev ?? {}) }
+  const cur = ledger[key] ?? { wins: 0, losses: 0, closes: 0, winsUsd: 0, lossesUsd: 0, realizedUsd: 0 }
+  ledger[key] = {
+    wins: cur.wins + (pnl > 0 ? 1 : 0),
+    losses: cur.losses + (pnl < 0 ? 1 : 0),
+    closes: cur.closes + 1,
+    winsUsd: roundMoney(cur.winsUsd + (pnl > 0 ? pnl : 0)),
+    lossesUsd: roundMoney(cur.lossesUsd + (pnl < 0 ? -pnl : 0)),
+    realizedUsd: roundMoney(cur.realizedUsd + pnl),
+  }
+  const keys = Object.keys(ledger).sort()
+  for (const k of keys.slice(0, Math.max(0, keys.length - 120))) delete ledger[k]
+  return ledger
+}
+
 function closePosition(
   state: AppState,
   position: Position,
@@ -340,6 +367,7 @@ function closePosition(
     lifetimeCloses: life.closes + (suspect ? 0 : 1),
     lifetimeWinsUsd: roundMoney(life.winsUsd + (!suspect && pnl > 0 ? pnl : 0)),
     lifetimeLossesUsd: roundMoney(life.lossesUsd + (!suspect && pnl < 0 ? -pnl : 0)),
+    dailyLedger: suspect ? state.dailyLedger : bumpDailyLedger(state.dailyLedger, now, pnl),
     positions: state.positions.filter((item) => item.id !== position.id),
     trades: [trade, ...state.trades].slice(0, 500),
   }
@@ -408,7 +436,7 @@ export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>)
   return {
     ...state,
     positions: state.positions.map((position) => {
-      if (position.source !== "manual" && position.source !== "new-listing-auto" && position.source !== "probe-auto") {
+      if (position.source !== "manual" && position.source !== "new-listing-auto" && position.source !== "probe-auto" && position.source !== "rip-probe") {
         return position.priceStale ? { ...position, priceStale: false } : position
       }
       const stale = !freshIds.has(position.coinId)
@@ -595,7 +623,7 @@ export function applyRiskExits(
   if (next.settings.endOfDaySell) {
     const day = tradingDayKey(now, next.settings.dayStartHour, next.settings.dayStartMinute)
     for (const position of [...next.positions]) {
-      if (position.source === "manual" || position.source === "new-listing-auto" || position.source === "probe-auto") continue
+      if (position.source === "manual" || position.source === "new-listing-auto" || position.source === "probe-auto" || position.source === "rip-probe") continue
       if (position.tradingDay === day) continue
       // A rider answers to the ride exits (trail / floor / time cap),
       // not the day rollover — including one converted this very tick,

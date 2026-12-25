@@ -47,6 +47,16 @@ export interface Settings {
   // floor. The floor yields to the reserve (the book may sit below
   // target while it waits for a sell). 0 turns the reserve off.
   newListingMinCashReserveUsd: number
+  // Paper | Live Test mode (2026-12-19, Matt's word; removed in the
+  // Dec 22 rollback, restored 2026-12-24 at his word). "live" only
+  // ASKS the runner's live lane to trade — execution additionally
+  // requires the WALLET_KEY secret AND the server-side arm flag
+  // (see worker.ts LIVE TEST). The site toggle persists this field
+  // server-side through the settings intent; it never arms anything.
+  mode: "paper" | "live"
+  // Live test size in USD (2026-12-19): every live swap is exactly
+  // this size while the lane eases in. $2 at Matt's word.
+  liveTestBuyUsd: number
 }
 
 export interface MarketCoin {
@@ -111,7 +121,7 @@ export interface Position {
   rideTicks?: number
 }
 
-export type PositionSource = "daily" | "manual" | "new-listing-auto" | "probe-auto"
+export type PositionSource = "daily" | "manual" | "new-listing-auto" | "probe-auto" | "rip-probe"
 
 export type ExitReason = "take_profit" | "stop_loss" | "end_of_day" | "manual" | "max_hold" | "exit_watchdog"
 
@@ -146,6 +156,16 @@ export interface EquityPoint {
   cash: number
 }
 
+/** Counted (non-suspect) close totals for one Pacific calendar day. */
+export interface DailyCloseTotals {
+  wins: number
+  losses: number
+  closes: number
+  winsUsd: number
+  lossesUsd: number
+  realizedUsd: number
+}
+
 export interface AppState {
   version: 1
   /** Present on accounts whose day clock is Pacific. Missing means the saved book still uses UTC. */
@@ -175,6 +195,16 @@ export interface AppState {
   lifetimeCloses?: number
   lifetimeWinsUsd?: number
   lifetimeLossesUsd?: number
+  /**
+   * Per-day close totals, keyed by Pacific calendar date (YYYY-MM-DD),
+   * midnight to midnight (Matt's word 2026-12-24: break the record
+   * down per day and record it in a tab). Bumped in closePosition for
+   * every counted close; suspect prints never land here. USDC swept
+   * per day lives on the runner's papersim doc and corpse deductions
+   * per day are derived from the exit-verify flip store — the runner
+   * joins all three into the /book payload's `daily` rows.
+   */
+  dailyLedger?: Record<string, DailyCloseTotals>
   baseline: number
   positions: Position[]
   trades: ClosedTrade[]

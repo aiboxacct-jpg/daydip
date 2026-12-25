@@ -1,6 +1,6 @@
 import type { PositionSource } from "./types.ts"
 
-const SOURCES = new Set<PositionSource>(["daily", "manual", "new-listing-auto", "probe-auto"])
+const SOURCES = new Set<PositionSource>(["daily", "manual", "new-listing-auto", "probe-auto", "rip-probe"])
 
 /** Listing ids are `chain:address`. CoinGecko ids are slugs without a colon. */
 export function isListingCoinId(coinId: string): boolean {
