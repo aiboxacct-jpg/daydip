@@ -26,10 +26,16 @@
         <p id="day-meta" class="meta">Loading the book…</p>
       </div>
       <div class="top-actions">
+        <div class="mode-toggle" role="group" aria-label="Trading mode">
+          <button id="mode-paper" type="button" class="mode-option active" aria-pressed="true">Paper</button>
+          <button id="mode-live" type="button" class="mode-option" aria-pressed="false">Live Test</button>
+        </div>
         <button id="refresh-all" type="button">Refresh</button>
         <button id="theme-toggle" type="button">☀️ Light</button>
       </div>
     </header>
+
+    <div id="live-banner" class="live-banner" hidden>LIVE TEST MODE — real SOL trades at $2 test size. Paper book keeps running as the control.</div>
 
     <!-- Market sliver (Matt's word 2026-12-23): the BTC/ETH/SOL
          ticker as a small sliver up top of the page, verdict line
@@ -117,6 +123,20 @@
         <button id="paper-usdc-reset" type="button" class="text-link" hidden>reset sim</button>
       </div>
       <p id="paper-usdc-note" class="meta usdc-note">Rehearsal only: the paper engine is untouched — the Cash and Equity tiles show the book as if the swept profit had already left it.</p>
+    </section>
+
+    <!-- Live Test section (Matt's word 2026-12-19; removed in the
+         Dec 22 rollback, restored 2026-12-24): shown only in Live
+         Test mode, fed by the runner's GET /livebook. While the lane
+         is disarmed it reads "Live test not armed yet". -->
+    <section id="live-test-card" class="live-test" aria-label="Live test" hidden>
+      <div class="desk-head">
+        <h2 class="desk-label">Live test</h2>
+      </div>
+      <p id="live-summary" class="meta">Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control.</p>
+      <div id="live-body">
+        <p class="empty-note">Loading the live test book…</p>
+      </div>
     </section>
 
     <section id="quick-sell" class="quick-sell" aria-label="Open positions" hidden></section>

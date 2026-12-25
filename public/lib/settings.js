@@ -141,6 +141,22 @@ export function updateSettings(current          , patch         )               
     if (n == null || n < 0 || n > 1_000_000) return { error: "Cash reserve must be between 0 and 1,000,000." }
     next.newListingMinCashReserveUsd = Math.round(n * 100) / 100
   }
+  if ("mode" in body) {
+    // Only the two known modes persist; anything else is rejected so
+    // a typo can never half-arm the live lane. "live" here only asks
+    // the runner to trade — execution additionally requires the
+    // WALLET_KEY secret AND the server-side arm flag on the runner
+    // (see worker.ts LIVE TEST).
+    if (body.mode !== "paper" && body.mode !== "live") {
+      return { error: 'Mode must be "paper" or "live".' }
+    }
+    next.mode = body.mode
+  }
+  if ("liveTestBuyUsd" in body) {
+    const n = decimal(body.liveTestBuyUsd)
+    if (n == null || n < 0.5 || n > 100) return { error: "Live test buy size must be between $0.50 and $100." }
+    next.liveTestBuyUsd = Math.round(n * 100) / 100
+  }
   if (next.pickCount > next.watchlistSize) {
     return { error: "Number of picks cannot be larger than the watchlist." }
   }

@@ -711,3 +711,65 @@ body.daily-mode main > div { display: none !important; }
 .daily-main { font-size: 19px; font-weight: 800; margin-top: 2px; }
 .daily-meta { margin-top: 2px; }
 .daily-note { margin-top: 12px; }
+
+/* Paper / Live Test mode toggle + live banner + Live Test section
+   (Matt's word 2026-12-19; removed in the Dec 22 rollback, restored
+   2026-12-24). The toggle persists server-side via the settings
+   intent — it switches mode/view only and never arms the lane. */
+.mode-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--card);
+}
+.mode-toggle .mode-option {
+  border-radius: 0;
+  padding: 9px 13px;
+  font-size: 13.5px;
+  background: transparent;
+  color: var(--muted);
+}
+.mode-toggle .mode-option.active { background: var(--lime); color: var(--lime-ink); }
+.mode-toggle #mode-live.active { background: var(--amber); color: #221a02; }
+:root[data-theme="light"] .mode-toggle #mode-live.active { color: #fff6df; }
+
+.live-banner {
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  background: var(--banner);
+  color: var(--amber);
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.live-banner[hidden] { display: none; }
+
+.live-test { margin: 0 0 18px; }
+.live-test[hidden] { display: none; }
+.live-rows {
+  border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+  background: var(--card); margin-top: 10px;
+}
+.live-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+  padding: 7px 10px; font-size: 13px; border-bottom: 1px solid var(--row-line);
+  font-variant-numeric: tabular-nums;
+}
+.live-row:last-child { border-bottom: 0; }
+.live-sym { font-weight: 700; }
+.live-detail { color: var(--muted); }
+.live-badge {
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em;
+  color: var(--amber); border: 1px solid var(--amber); border-radius: 999px;
+  padding: 1px 7px; margin-left: 6px; vertical-align: 1px;
+}
+.live-pnl { font-weight: 700; white-space: nowrap; }
+.live-pnl.up { color: var(--mint); }
+.live-pnl.down { color: var(--coral); }
+.live-pnl.flat { color: var(--muted); }
+.live-sweep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }

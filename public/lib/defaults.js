@@ -24,6 +24,8 @@ export const DEFAULT_SETTINGS           = {
   newListingFreshMinLiquidityUsd: 5_000,
   newListingAutoBuyChains: ["solana"],
   newListingMinCashReserveUsd: 20,
+  mode: "paper",
+  liveTestBuyUsd: 2,
 }
 
 export const BELOW_AVG_WEIGHT = 0.7

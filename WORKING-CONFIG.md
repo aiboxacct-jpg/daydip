@@ -1306,3 +1306,54 @@ window), and the ledger does not carry estimates.
 
 ## 2026-12-24 ~5:50 PM PT — No bubble pops for $0.00 probe closes either (Matt's word: "No need for the bubble alerts either for $0.00")
 - Same display-only filter as the Closed trades list, now shared as `isFlatProbeClose` in public/app.js: `noteClosedTrades` no longer pops a bubble for a flat $0.10 probe close (costUsd < $1, pnlUsd === 0, flipReal !== false). Suspect prints and NO EXIT closes already never popped. Live-data check at build time: of the newest 30 closes, 30 would have popped before, 4 pop now (the real +$0.40 / −$0.20 closes). Record and trading untouched.
+
+## 2026-12-24 ~8:05 PM PT — Paper | Live Test toggle + live lane RESTORED, disarmed (Matt's word: "let's go ahead and re-wire")
+
+The Dec 19 live lane — removed wholesale by the Dec 22 full rollback — is
+back, ported from the preserved snapshot
+(`goals/daydip-paper-trading-site/hidden_files/pre-rollback-snapshot-2026-12-22-fullrollback/`)
+into the current runner + site. It ships DISARMED.
+
+- **Runner** (`daydip-runner/worker.ts`, backup `worker-pre-live-restore.ts`):
+  the full Dec 19 live module is back as isolated additions — `GET /livebook`,
+  the `livebook` D1 doc, live buy/sell mirroring of paper Solana trades via
+  real Jupiter swaps, and the `sweep-usdc` intent (realized live profit only,
+  never principal, capped to leave 0.02 SOL for gas). `liveTick` hooks the
+  same post-trade passes as the shadow quotes (tick main/auto/recheck
+  batches + the intent path) and is fully self-gating/self-swallowing.
+  Spec unchanged: Solana only, $2 test size (`settings.liveTestBuyUsd`,
+  a real server setting, $0.50–$100), max 3 open live positions, −$10/day
+  live realized cap, buys only mirror paper buys whose shadow quote passes
+  the flip-test gate (round-trip ≤ 25%).
+- **NEW vs Dec 19 — the arm flag (restore safety rule):** the Dec 19 lane
+  armed on mode "live" + WALLET_KEY alone. The restore adds a third gate:
+  an explicit server-side arm flag in its own D1 key (`livearm`, default
+  false). The live path refuses unless ALL THREE hold: arm flag set,
+  `settings.mode === "live"`, WALLET_KEY present and parsing. The flag is
+  set only by the new key-gated `live-arm` intent — the site toggle never
+  calls it — and a paper book reset clears it. WALLET_KEY already exists
+  in Cloudflare (unused since Dec 19); its presence alone arms nothing.
+- **Settings** (`src/types.ts` / `defaults.ts` / `settings.ts`, backups
+  `*-pre-live-restore.ts`): `mode: "paper" | "live"` (default "paper") and
+  `liveTestBuyUsd` (default 2) restored with the Dec 19 validation blocks.
+  `src/view.ts`: `Dashboard.mode` now carries the server-side mode and the
+  banner follows it.
+- **Site** (push161): header Paper | Live Test toggle (old markup), the
+  amber LIVE TEST banner under the header, and a Live Test section after
+  the USDC sim strip, fed by `GET /livebook` — while disarmed it reads
+  "Live test not armed yet — wallet key not connected." Mode persists
+  SERVER-SIDE via the settings intent (the localStorage `daydip-mode`
+  first cut was NOT restored). In live mode the sim strip hides and the
+  headline tiles show the official un-swept figures, as in Dec 19. The
+  sweep button renders only when /livebook reports armed.
+- **Verification:** test-live 61/61 (updated for the third gate: `setLive`
+  now also fires live-arm; new scenario (l) proves mode+key with the flag
+  off trades nothing and sweep refuses). All paper suites green (tick,
+  intent, stops 20, probe 35, probeauto 19, recheck 8, ripper 3, screen 10,
+  riderbank 11, bigmark 14, evm2 19, feed-fix 5, expunge-auto 13,
+  sweepmanual 7/7, autosweep-old 57/57, watchdog-old 50; test-exitverify
+  still the known stale harness, untouched). Site suite 107/107.
+  Post-deploy: `GET /livebook` → armed:false, armFlag:false, mode:"paper".
+  NO arming, funding, signing, or swaps were performed in this restore —
+  arming stays three separate future steps at Matt's word (fund, arm,
+  final go), exactly as before.

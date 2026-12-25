@@ -832,7 +832,13 @@ function render(state) {
   // the tiles. The paper engine and the runner's state are untouched
   // — the footer raw line keeps the official un-swept record.
   const startBalance = state.settings?.startingBalance || 100
-  const fig = simAdjustedFigures({ cash: state.cash, equity: state.equity, startingBalance: startBalance }, paperUsdc.totalSwept)
+  // Live Test mode (restored 2026-12-24): the sim strip is hidden in
+  // live mode, so the tiles show the official un-swept figures — the
+  // same figures the footer raw line keeps. In live mode the sweep
+  // that matters is the live lane's own (see renderLiveBook).
+  const fig = state.mode === "live"
+    ? { cash: state.cash, equity: state.equity, totalPnl: typeof state.totalPnl === "number" ? state.totalPnl : state.equity - startBalance, sweptShown: 0 }
+    : simAdjustedFigures({ cash: state.cash, equity: state.equity, startingBalance: startBalance }, paperUsdc.totalSwept)
   $("cash").textContent = money(fig.cash)
   $("equity").className = `stat ${tone(fig.totalPnl)}`
   $("equity").textContent = money(fig.equity)
@@ -971,6 +977,7 @@ function render(state) {
   warning.hidden = !state.warning
   warning.textContent = state.warning || ""
   renderPaperUsdc(state)
+  paintMode(state)
   renderTicker(state)
   renderQuickSell(state)
   // Probe ladder mode, plainly in the picks header (Matt's word
@@ -1280,6 +1287,266 @@ function tickClock() {
   $("clock").textContent = formatPacificClock(new Date())
   paintNextBuy()
 }
+
+// Paper / Live Test mode toggle (Matt's word 2026-12-19; removed in
+// the Dec 22 rollback, restored 2026-12-24). Server-side persistence
+// only: the runner's settings carry the mode, /book's view.mode is
+// the site's source of truth, and every switch goes through the
+// settings intent — no browser storage. The toggle alone never arms
+// live trading: the runner executes live trades only when the mode
+// is live AND a wallet key parses AND the server-side arm flag is
+// set — and the flag is not settable from this page.
+let siteMode = "paper"
+let liveBookInFlight = false
+let liveBookFetchedAt = 0
+let liveSweepNote = ""
+
+function resolveMode(view) {
+  return view && view.mode === "live" ? "live" : "paper"
+}
+
+function paintMode(view) {
+  siteMode = resolveMode(view)
+  const live = siteMode === "live"
+  const paperBtn = $("mode-paper")
+  const liveBtn = $("mode-live")
+  if (paperBtn && liveBtn) {
+    paperBtn.classList.toggle("active", !live)
+    paperBtn.setAttribute("aria-pressed", live ? "false" : "true")
+    liveBtn.classList.toggle("active", live)
+    liveBtn.setAttribute("aria-pressed", live ? "true" : "false")
+  }
+  const banner = $("live-banner")
+  if (banner) banner.hidden = !live
+  const card = $("live-test-card")
+  if (card) card.hidden = !live
+  // The USDC sweep rehearsal is the paper-mode mirror of the live
+  // sweep button: visible only in paper mode.
+  const sim = $("paper-usdc")
+  if (sim) sim.hidden = live
+  if (live) maybeFetchLiveBook()
+}
+
+function setMode(next) {
+  if (next === siteMode) return
+  const prev = siteMode
+  siteMode = next
+  paintMode({ mode: next })
+  enqueue(async () => {
+    try {
+      await sendIntent({ type: "settings", patch: { mode: next } })
+      setMessage(next === "live"
+        ? "Live test mode on — real SOL trades at $2 test size. The paper book keeps running as the control."
+        : "Paper mode — no real money.")
+    } catch (error) {
+      siteMode = prev
+      paintMode(serverView)
+      setMessage(error instanceof Error ? error.message : "The mode switch didn't happen.", true)
+    } finally {
+      showAccount()
+    }
+  })
+}
+
+function maybeFetchLiveBook() {
+  if (liveBookInFlight) return
+  if (Date.now() - liveBookFetchedAt < 15_000) return
+  fetchLiveBook()
+}
+
+async function fetchLiveBook() {
+  if (liveBookInFlight) return
+  liveBookInFlight = true
+  try {
+    const response = await fetch(`${RUNNER}/livebook`, { headers: { accept: "application/json" } })
+    if (!response.ok) throw new Error("live book unavailable")
+    renderLiveBook(await response.json())
+  } catch {
+    renderLiveBook(null)
+  } finally {
+    liveBookInFlight = false
+    liveBookFetchedAt = Date.now()
+  }
+}
+
+// Take profit → USDC (the live lane's own sweep): confirm the
+// amount, POST the sweep-usdc intent with the stored book key, then
+// re-fetch /livebook and show the outcome in the section via
+// liveSweepNote. A partial amount leaves the rest of the profit in
+// the wallet to trade with; the runner clamps it to the sweepable
+// total, and an invalid amount just flags the input. While the lane
+// is disarmed the runner refuses with "Live test not armed" and
+// nothing moves — and this button only renders in the armed branch
+// of renderLiveBook anyway.
+async function sweepLiveProfit(button, amountInput, sweepable) {
+  if (button.disabled) return
+  let amountUsd
+  if (sweepable > 0) {
+    const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, sweepable)
+    if (amount <= 0) {
+      if (amountInput) {
+        amountInput.classList.add("invalid")
+        amountInput.focus()
+      }
+      return
+    }
+    if (!window.confirm(`Sweep ${money(amount)} of realized profit from SOL to USDC?`)) return
+    amountUsd = amount
+  }
+  button.disabled = true
+  try {
+    const payload = await sendIntent(amountUsd ? { type: "sweep-usdc", amountUsd } : { type: "sweep-usdc" })
+    const parts = [payload && payload.message ? payload.message : "The sweep didn't happen."]
+    if (payload && payload.sweep && payload.sweep.txSig) {
+      parts.push(`Tx ${String(payload.sweep.txSig).slice(0, 8)}… · ${money(Number(payload.sweep.usdcAmount) || 0)} USDC received.`)
+    }
+    liveSweepNote = parts.join(" ")
+  } catch (error) {
+    liveSweepNote = error instanceof Error ? error.message : "The sweep didn't happen."
+  } finally {
+    liveBookFetchedAt = 0
+    await fetchLiveBook()
+  }
+}
+
+// The live book counts as armed only when the runner says so
+// (armed === true: mode live + wallet key + arm flag on the runner).
+// Anything else — a 404, an error, a disarmed payload — lands on the
+// same "not armed" line and never breaks the rest of the page.
+function renderLiveBook(payload) {
+  const body = $("live-body")
+  if (!body) return
+  const summary = $("live-summary")
+  body.replaceChildren()
+  if (!payload || payload.armed !== true) {
+    if (summary) summary.textContent = "Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control."
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "Live test not armed yet — wallet key not connected."
+    body.append(note)
+    return
+  }
+  const positions = Array.isArray(payload.positions) ? payload.positions : []
+  const trades = Array.isArray(payload.trades) ? payload.trades : []
+  const sum = payload.summary || {}
+  const netPnl = typeof sum.netPnlUsd === "number"
+    ? sum.netPnlUsd
+    : trades.reduce((s, trade) => s + (Number(trade.pnlUsd) || 0), 0)
+  if (summary) {
+    const bits = []
+    if (payload.wallet) bits.push(`Wallet ${String(payload.wallet).slice(0, 4)}…${String(payload.wallet).slice(-4)}`)
+    if (payload.solBalance && typeof payload.solBalance.lamports === "number") {
+      bits.push(`${(payload.solBalance.lamports / 1e9).toFixed(4)} SOL${typeof payload.solBalance.usd === "number" ? ` (${money(payload.solBalance.usd)})` : ""}`)
+    }
+    bits.push(`${positions.length} open · ${trades.length} closed · real P&L ${signedMoney(netPnl)}`)
+    if (typeof payload.totalSweptUsd === "number" && payload.totalSweptUsd > 0) {
+      bits.push(`Swept to USDC: ${money(payload.totalSweptUsd)} total`)
+    }
+    summary.textContent = bits.join(" · ")
+  }
+  // Take profit sweep: rendered only in this armed branch — a
+  // disarmed payload keeps the plain note above and never offers a
+  // working button.
+  const sweepable = typeof payload.sweepableUsd === "number" ? payload.sweepableUsd : 0
+  const sweepRow = document.createElement("div")
+  sweepRow.className = "live-sweep-row"
+  const sweepAmountLabel = document.createElement("label")
+  sweepAmountLabel.className = "sweep-amount-label"
+  sweepAmountLabel.textContent = "Amount $ "
+  const sweepAmountInput = document.createElement("input")
+  sweepAmountInput.type = "number"
+  sweepAmountInput.min = "0"
+  sweepAmountInput.step = "0.01"
+  sweepAmountInput.inputMode = "decimal"
+  sweepAmountInput.className = "sweep-amount-input"
+  sweepAmountInput.setAttribute("aria-label", "Sweep amount in USD")
+  sweepAmountInput.value = sweepable > 0 ? sweepable.toFixed(2) : ""
+  sweepAmountInput.addEventListener("input", () => sweepAmountInput.classList.remove("invalid"))
+  sweepAmountLabel.append(sweepAmountInput)
+  const sweepBtn = document.createElement("button")
+  sweepBtn.type = "button"
+  sweepBtn.textContent = sweepable > 0 ? `Take profit → USDC (${money(sweepable)})` : "Take profit → USDC"
+  sweepBtn.addEventListener("click", () => sweepLiveProfit(sweepBtn, sweepAmountInput, sweepable))
+  sweepRow.append(sweepAmountLabel, sweepBtn)
+  body.append(sweepRow)
+  if (liveSweepNote) {
+    const note = document.createElement("p")
+    note.className = "meta"
+    note.textContent = liveSweepNote
+    body.append(note)
+  }
+  if (!positions.length && !trades.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "Live test is armed — no live trades yet."
+    body.append(note)
+    return
+  }
+  const rows = document.createElement("div")
+  rows.className = "live-rows"
+  for (const position of positions) {
+    const row = document.createElement("div")
+    row.className = "live-row"
+    const left = document.createElement("span")
+    const sym = document.createElement("span")
+    sym.className = "live-sym"
+    sym.textContent = position.symbol || position.coinId || "—"
+    left.append(sym)
+    const badge = document.createElement("span")
+    badge.className = "live-badge"
+    badge.textContent = "LIVE"
+    left.append(badge)
+    const detail = document.createElement("span")
+    detail.className = "live-detail"
+    const bits = []
+    if (typeof position.qty === "number") bits.push(`qty ${position.qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}`)
+    if (typeof position.costUsd === "number") bits.push(`in ${money(position.costUsd)}`)
+    if (typeof position.entryPriceUsd === "number") bits.push(`entry ${px(position.entryPriceUsd)}`)
+    if (position.openedAt) bits.push(when(position.openedAt))
+    if (position.stuck) bits.push("STUCK — sell retrying")
+    detail.textContent = bits.length ? ` ${bits.join(" · ")}` : ""
+    left.append(detail)
+    const right = document.createElement("span")
+    right.className = "live-pnl flat"
+    right.textContent = typeof position.costUsd === "number" ? money(position.costUsd) : ""
+    row.append(left, right)
+    rows.append(row)
+  }
+  for (const trade of [...trades].slice(-8).reverse()) {
+    const row = document.createElement("div")
+    row.className = "live-row"
+    const left = document.createElement("span")
+    const sym = document.createElement("span")
+    sym.className = "live-sym"
+    sym.textContent = trade.symbol || trade.coinId || "—"
+    left.append(sym)
+    const badge = document.createElement("span")
+    badge.className = "live-badge"
+    badge.textContent = "CLOSED"
+    left.append(badge)
+    const detail = document.createElement("span")
+    detail.className = "live-detail"
+    const bits = []
+    if (typeof trade.costUsd === "number") bits.push(`in ${money(trade.costUsd)}`)
+    if (typeof trade.proceedsUsd === "number") bits.push(`out ${money(trade.proceedsUsd)}`)
+    if (trade.closedAt) bits.push(when(trade.closedAt))
+    detail.textContent = bits.length ? ` ${bits.join(" · ")}` : ""
+    left.append(detail)
+    const right = document.createElement("span")
+    if (typeof trade.pnlUsd === "number") {
+      right.className = `live-pnl ${tone(trade.pnlUsd)}`
+      right.textContent = typeof trade.pnlPct === "number"
+        ? `${signedMoney(trade.pnlUsd)} (${pct(trade.pnlPct)})`
+        : signedMoney(trade.pnlUsd)
+    }
+    row.append(left, right)
+    rows.append(row)
+  }
+  body.append(rows)
+}
+
+$("mode-paper").addEventListener("click", () => setMode("paper"))
+$("mode-live").addEventListener("click", () => setMode("live"))
 
 $("paper-usdc-sweep").addEventListener("click", () => sweepPaperProfit())
 $("paper-usdc-unsweep").addEventListener("click", () => unsweepPaperProfit())

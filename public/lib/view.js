@@ -18,7 +18,7 @@ import { describeTradingClock, strategySummary } from "./strategyText.js"
  
 
                             
-               
+                        
                 
              
                     
@@ -109,8 +109,16 @@ export function present(state          , now = new Date())            {
   const totalPnl = equity - state.baseline
   const clock = describeTradingClock(now, state.settings)
   return {
-    mode: "paper",
-    banner: "Paper trading: no real money",
+    // The Paper | Live Test toggle's server-side state (restored
+    // 2026-12-24): the site reads the mode from here, never from
+    // browser storage. "live" only asks the runner's live lane to
+    // trade — it stays inert until the arm flag + WALLET_KEY gates
+    // also pass (see worker.ts LIVE TEST).
+    mode: state.settings?.mode === "live" ? "live" : "paper",
+    banner:
+      state.settings?.mode === "live"
+        ? "Live test: real SOL trades at $2 test size — the paper book keeps running as the control"
+        : "Paper trading: no real money",
     now: now.toISOString(),
     tradingDay: clock.tradingDay,
     nextDayStart: clock.nextDayStart,
