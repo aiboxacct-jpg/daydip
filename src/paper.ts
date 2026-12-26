@@ -133,21 +133,15 @@ export interface ListingBuy {
 
 // Probe ladder lines (Matt's word 2026-12-23): a probe must prove
 // its exit route small — it flat-sells at +4% and stops at −4%, and
-// never converts to a rider. Only the top step trades under the
-// normal settings lines with rider conversion allowed. The top step
-// was $5 from 2026-12-23 until Matt raised the buy to $10 on
-// 2026-12-25. A probe is a sub-$1 step (the 1¢ step and its 10¢
-// thin-pool fallback); keying probe-ness to the dollar size rather
-// than the current top step grandfathers positions opened at the
-// old $5 top step — they keep their rider conversion and 2-tick
-// exit confirmation after the raise.
+// never converts to a rider. Only the top step ($5 since Matt set
+// the big buy to $5 on 2026-12-23) trades under the normal
+// settings lines with rider conversion allowed.
 const PROBE_TAKE_PROFIT_PCT = 4
 const PROBE_STOP_LOSS_PCT = 4
-const LADDER_TOP_STEP_USD = 10
-const PROBE_MAX_STEP_USD = 1
+const LADDER_TOP_STEP_USD = 5
 
 export function isProbeStep(ladderStepUsd: number | undefined): boolean {
-  return typeof ladderStepUsd === "number" && ladderStepUsd > 0 && ladderStepUsd < PROBE_MAX_STEP_USD
+  return typeof ladderStepUsd === "number" && ladderStepUsd > 0 && ladderStepUsd < LADDER_TOP_STEP_USD
 }
 
 export function buyNewListing(
