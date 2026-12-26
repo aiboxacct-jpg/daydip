@@ -1069,7 +1069,7 @@ function renderDaily() {
   }
   const fmtDay = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" })
   let tw = 0, tl = 0, treal = 0, tswept = 0, tcorpses = 0
-  const addRow = (label, d, isTotal) => {
+  const addRow = (label, d, isTotal, sweptOnly) => {
     const row = document.createElement("div")
     row.className = isTotal ? "daily-row daily-total" : "daily-row"
     const dateEl = document.createElement("div")
@@ -1077,19 +1077,24 @@ function renderDaily() {
     dateEl.textContent = label
     const main = document.createElement("div")
     main.className = "daily-main"
-    const wl = document.createElement("span")
-    wl.className = "daily-wl"
-    wl.textContent = `${d.wins}W – ${d.losses}L`
-    const real = document.createElement("span")
-    real.className = `daily-real ${tone(d.realizedUsd || 0)}`
-    real.textContent = signedMoney(d.realizedUsd || 0)
-    main.append(wl, document.createTextNode(" · "), real)
     const meta = document.createElement("div")
     meta.className = "daily-meta meta"
-    const corpseBit = d.corpses
-      ? ` · ☠️ ${d.corpses} corpse${d.corpses === 1 ? "" : "s"} (${signedMoney(-(d.corpseDeductedUsd || 0))})`
-      : " · ☠️ 0 corpses"
-    meta.textContent = `💵 USDC swept ${money(d.sweptUsd || 0)}${corpseBit} · ${d.closes || 0} closes`
+    if (sweptOnly) {
+      main.textContent = `💵 USDC swept ${money(d.sweptUsd || 0)}`
+      meta.textContent = "Daily recording started Dec 25 — only the swept total survives for these days."
+    } else {
+      const wl = document.createElement("span")
+      wl.className = "daily-wl"
+      wl.textContent = `${d.wins}W – ${d.losses}L`
+      const real = document.createElement("span")
+      real.className = `daily-real ${tone(d.realizedUsd || 0)}`
+      real.textContent = signedMoney(d.realizedUsd || 0)
+      main.append(wl, document.createTextNode(" · "), real)
+      const corpseBit = d.corpses
+        ? ` · ☠️ ${d.corpses} corpse${d.corpses === 1 ? "" : "s"} (${signedMoney(-(d.corpseDeductedUsd || 0))})`
+        : " · ☠️ 0 corpses"
+      meta.textContent = `💵 USDC swept ${money(d.sweptUsd || 0)}${corpseBit} · ${d.closes || 0} closes`
+    }
     row.append(dateEl, main, meta)
     wrap.appendChild(row)
   }
@@ -1101,6 +1106,16 @@ function renderDaily() {
     tcorpses += d.corpses || 0
     const [y, m, dd] = String(d.date).split("-").map(Number)
     addRow(fmtDay.format(new Date(Date.UTC(y, (m || 1) - 1, dd || 1))), d, false)
+  }
+  // Baseline row (Matt's word 2026-12-26): profit swept on Dec 23–24,
+  // before daily recording started, never got a per-day row, so the
+  // tab's swept total fell short of the book's real totalSwept. Show
+  // the difference as one labeled swept-only row and fold it into the
+  // totals row so the tab reconciles with the sweep strip to the cent.
+  const baselineSwept = Math.round(((paperUsdc.totalSwept || 0) - tswept) * 100) / 100
+  if (baselineSwept > 0.004) {
+    addRow("Dec 23–24 · before daily recording", { sweptUsd: baselineSwept }, false, true)
+    tswept = Math.round((tswept + baselineSwept) * 100) / 100
   }
   addRow(`Total · ${dailyDays.length} recorded day${dailyDays.length === 1 ? "" : "s"}`, {
     wins: tw,
