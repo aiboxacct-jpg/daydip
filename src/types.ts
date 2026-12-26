@@ -135,7 +135,7 @@ export interface Position {
   rideTicks?: number
 }
 
-export type PositionSource = "daily" | "manual" | "new-listing-auto" | "probe-auto" | "rip-probe" | "quote-momentum"
+export type PositionSource = "daily" | "manual" | "new-listing-auto" | "probe-auto" | "rip-probe"
 
 export type ExitReason = "take_profit" | "stop_loss" | "end_of_day" | "manual" | "max_hold" | "exit_watchdog"
 

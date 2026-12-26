@@ -126,7 +126,7 @@ export interface ListingBuy {
   price: number
   chain?: string
   exchange?: string
-  source?: "manual" | "new-listing-auto" | "probe-auto" | "rip-probe" | "quote-momentum"
+  source?: "manual" | "new-listing-auto" | "probe-auto" | "rip-probe"
   /** Probe ladder (2026-12-23): the ladder step sizing this buy. Steps under the top step are probes — +4%/−4% lines, no rider conversion. */
   ladderStepUsd?: number
 }
@@ -464,7 +464,7 @@ export function noteListingMarks(state: AppState, freshIds: ReadonlySet<string>)
   return {
     ...state,
     positions: state.positions.map((position) => {
-      if (position.source !== "manual" && position.source !== "new-listing-auto" && position.source !== "probe-auto" && position.source !== "rip-probe" && position.source !== "quote-momentum") {
+      if (position.source !== "manual" && position.source !== "new-listing-auto" && position.source !== "probe-auto" && position.source !== "rip-probe") {
         return position.priceStale ? { ...position, priceStale: false } : position
       }
       const stale = !freshIds.has(position.coinId)
@@ -651,7 +651,7 @@ export function applyRiskExits(
   if (next.settings.endOfDaySell) {
     const day = tradingDayKey(now, next.settings.dayStartHour, next.settings.dayStartMinute)
     for (const position of [...next.positions]) {
-      if (position.source === "manual" || position.source === "new-listing-auto" || position.source === "probe-auto" || position.source === "rip-probe" || position.source === "quote-momentum") continue
+      if (position.source === "manual" || position.source === "new-listing-auto" || position.source === "probe-auto" || position.source === "rip-probe") continue
       if (position.tradingDay === day) continue
       // A rider answers to the ride exits (trail / floor / time cap),
       // not the day rollover — including one converted this very tick,

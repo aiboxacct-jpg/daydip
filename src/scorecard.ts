@@ -2,7 +2,7 @@ import { roundMoney } from "./money.ts"
 import { inferPositionSource } from "./positionSource.ts"
 import type { ClosedTrade, Position } from "./types.ts"
 
-export type TradeLane = "Daily pick" | "New listing" | "Manual" | "Rip probe" | "Quote-momentum probe"
+export type TradeLane = "Daily pick" | "New listing" | "Manual" | "Rip probe"
 
 /** Which lane a closed trade came from, for scorecard labels. */
 export function tradeLane(trade: ClosedTrade, autoIds: ReadonlySet<string>): TradeLane {
@@ -10,7 +10,6 @@ export function tradeLane(trade: ClosedTrade, autoIds: ReadonlySet<string>): Tra
   if (source === "new-listing-auto") return "New listing"
   if (source === "probe-auto") return "Auto ladder"
   if (source === "rip-probe") return "Rip probe"
-  if (source === "quote-momentum") return "Quote-momentum probe"
   if (source === "manual") return "Manual"
   return "Daily pick"
 }
