@@ -5,7 +5,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pickCount: 5,
   dollarsPerDay: 50,
   takeProfitPct: 8,
-  // Top-step ($5) stop: −3% since 2026-12-25 (Matt's word — a test for the
+  // Top-step ($10) stop: −3% since 2026-12-25 (Matt's word — a test for the
   // reset stretch; $0.15 per stop instead of $0.20). The $0.01 probe step
   // keeps its own ±4% lines via PROBE_STOP_LOSS_PCT in paper.ts — untouched.
   stopLossPct: 3,
