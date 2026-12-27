@@ -881,24 +881,18 @@ function render(state) {
   const isCorpseTrade = (trade) => trade.flipReal === false && !isSuspectPrint(trade)
   const corpseTrades = allTrades.filter(isCorpseTrade)
   const countedTrades = allTrades.filter((trade) => !isCorpseTrade(trade) && !isSuspectPrint(trade))
-  const recordTile = $("tile-record")
-  if (recordTile) {
-    const wins = countedTrades.filter((trade) => trade.pnlUsd > 0.004).length
-    const losses = countedTrades.filter((trade) => trade.pnlUsd < -0.004).length
-    recordTile.textContent = `${wins}W – ${losses}L`
-  }
-  // Total Profit under the Record (Matt's word 2026-12-23:
-  // "subtract the corpses ... to get my Total Profit"): counted
-  // wins and losses, minus every corpse's deducted stake. The
-  // book's equity already carries that same deduction, so this
-  // is computed from the trades — subtracting the corpses from
-  // equity itself would count them twice. Ties to the official
-  // realized to the cent.
+  // Total Profit (Matt's word 2026-12-26: no wins/losses on this
+  // tile - just the whole book's profit). Read straight from the
+  // view's official cumulative realized, the same permanent counter
+  // the runner keeps: counted wins and losses minus every corpse's
+  // deducted stake, over the book's entire life. NEVER re-summed
+  // from state.trades - that list is capped at 500 closes, so a
+  // tile computed from it silently shrinks to a rolling window
+  // (Matt caught exactly that on 2026-12-26: the tile showed
+  // +$11.58 for the last ~5.5 hours while the book stood at +$653).
   const totalProfitTile = $("tile-total-profit")
   if (totalProfitTile) {
-    const countedPnl = countedTrades.reduce((sum, trade) => sum + (trade.pnlUsd || 0), 0)
-    const corpseStakes = corpseTrades.reduce((sum, trade) => sum + (trade.costUsd || 0), 0)
-    const totalProfit = Math.round((countedPnl - corpseStakes) * 100) / 100
+    const totalProfit = Math.round((state.realizedPnl || 0) * 100) / 100
     totalProfitTile.className = `stat ${tone(totalProfit)}`
     totalProfitTile.textContent = signedMoney(totalProfit)
   }
