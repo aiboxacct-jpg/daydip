@@ -842,23 +842,35 @@ function render(state) {
   $("cash").textContent = money(fig.cash)
   $("equity").className = `stat ${tone(fig.totalPnl)}`
   $("equity").textContent = money(fig.equity)
+  // Realized net of the sim sweep, floored at zero in paper mode
+  // (Matt's word 2026-12-26, same rule as the Potential tile): since
+  // the per-sale sweep change, a close that flips to a corpse after
+  // its profit already swept leaves realized below totalSwept, and
+  // the raw difference reads as a loss that is really profit already
+  // sitting in the pot. Swept counts as settled at zero, never
+  // negative. Live mode has no sim sweep (sweptShown is 0), so the
+  // official figures pass through untouched.
+  const rawShownRealized = Math.round((state.realizedPnl - (fig.sweptShown || 0)) * 100) / 100
+  const shownRealized = state.mode === "live" ? rawShownRealized : Math.max(0, rawShownRealized)
+  const shownTotalPnl = state.mode === "live"
+    ? fig.totalPnl
+    : Math.round((shownRealized + state.unrealizedPnl) * 100) / 100
   const pnl = $("pnl")
-  pnl.className = `stat ${tone(fig.totalPnl)}`
+  pnl.className = `stat ${tone(shownTotalPnl)}`
   pnl.replaceChildren()
   const pnlArrow = document.createElement("span")
   pnlArrow.className = "pnl-arrow"
-  pnlArrow.textContent = fig.totalPnl > 0 ? "▲" : fig.totalPnl < 0 ? "▼" : "•"
+  pnlArrow.textContent = shownTotalPnl > 0 ? "▲" : shownTotalPnl < 0 ? "▼" : "•"
   const pnlPct = document.createElement("span")
   pnlPct.className = "pnl-pct"
-  pnlPct.textContent = ` (${pct((fig.totalPnl / startBalance) * 100)})`
-  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(fig.totalPnl)}`), pnlPct)
+  pnlPct.textContent = ` (${pct((shownTotalPnl / startBalance) * 100)})`
+  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(shownTotalPnl)}`), pnlPct)
   // Swept profit leaves the split line too (Matt's word 2026-12-21):
   // the tiles above already drop sim-swept profit via
   // simAdjustedFigures, so the line shows realized NET of the sim's
   // total swept — otherwise swept money would be counted twice on
   // the same tile. The official un-swept realized still lives in the
   // /book view and the sim strip itself.
-  const shownRealized = Math.round((state.realizedPnl - (fig.sweptShown || 0)) * 100) / 100
   $("pnl-split").textContent = `Realized ${signedMoney(shownRealized)} · open ${signedMoney(state.unrealizedPnl)}`
   // Manual Desk tiles (Matt's word 2026-12-23): realized, the
   // counted record, and the corpse toll, from the same view trades
@@ -873,14 +885,9 @@ function render(state) {
   // adjustments.
   const potentialTile = $("tile-potential")
   if (potentialTile) {
-    // Swept side floored at zero (Matt's word 2026-12-26): since the
-    // per-sale sweep change, profit sweeps the moment a sale closes,
-    // and a close that later flips to a corpse pulls realized below
-    // totalSwept — the raw difference then reads as a negative that
-    // is really just profit already sitting in the pot. Swept counts
-    // as settled at zero, never negative; the tile then moves only
-    // with unswept profit and open positions.
-    const potential = Math.max(0, shownRealized) + state.unrealizedPnl
+    // shownRealized is already floored at zero on its swept side
+    // (see its definition above), so this tile inherits the rule.
+    const potential = shownRealized + state.unrealizedPnl
     potentialTile.className = `stat ${tone(potential)}`
     potentialTile.textContent = signedMoney(potential)
   }

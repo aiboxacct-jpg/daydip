@@ -1501,3 +1501,10 @@ Matt screenshotted the FIEND suspect print (+$133,717.95 — quarantined, not co
 
 - **app.js only:** the Potential tile now computes `Math.max(0, shownRealized) + state.unrealizedPnl` — swept profit counts as settled at zero, never negative; the tile moves only with unswept profit and open positions. The split line above it is unchanged (still shows the raw realized-net-of-sweep figure). Rendered math reproduced in node against live figures before shipping: old −27.29 → new −0.02.
 - **Verified live:** push182 byte-identical on the live domain. Backup: `app-pre-potentialfloor.js`. Saves: 2026-12-26-2158-pre-potential-floor → post save after verification.
+
+## 2026-12-26 ~10:01 PM PT — Total P&L tile: same swept-side floor (Matt's word)
+
+Minutes after the Potential tile fix (push182), Matt screenshotted the TOTAL P&L tile ("▼ −$22.16 (−22.16%) · Realized −$22.20 · open +$0.04") — the same per-sale-sweep overhang in the headline tile and its split line — and said "fix this as well."
+
+- **app.js only:** `shownRealized` (realized − sweptShown) is now computed once, above both tiles, and **floored at zero in paper mode**; the headline Total P&L renders `shownRealized + unrealizedPnl` and the split line uses the same floored figure, so headline, split line, and Potential tile all agree. **Live mode is untouched** (sweptShown is 0 there; the tile keeps the official fig.totalPnl, so a real live loss would still show). `simAdjustedFigures` itself is NOT changed — the Cash and Equity (after-sweep) tiles keep their exact figures; only the P&L presentation floors. The Potential tile now inherits the floor from shownRealized instead of applying its own.
+- **Verified:** node syntax check passes; rendered math reproduced against live figures (realized $665.63, swept $693.00): split Realized −$27.37 → $0.00, headline −$21.81 → +$5.56 (the open positions' unrealized). push183 byte-identical on the live domain. Backup: `app-pre-totalpnlfix.js`. Saves: 2026-12-26-2201-pre-totalpnl-floor → post save after verification.
