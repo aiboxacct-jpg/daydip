@@ -1486,3 +1486,11 @@ Matt screenshotted the tile ("61W – 52L · TOTAL PROFIT +$11.58") and asked wh
 - **index.html:** the Record kicker + `tile-record` stat are removed from the tile article; only Total Profit + the day-start line remain.
 - **app.js:** the W–L computation block is deleted; Total Profit now reads the view's official cumulative `realizedPnl` directly (the runner's permanent counter — counted P&L minus corpse deductions over the book's whole life), never re-summed from the capped trade list. The corpses tile computation below it is untouched (still guarded, element absent).
 - **Verified live:** push180 byte-identical on the live domain; live /book realized at verification +$653.55, which is what the tile now shows (moving with the book). Backups: `app-pre-recordfix.js`, `index-pre-recordfix.html`. Saves: 2026-12-26-2117-pre-record-tile-fix → post save after verification.
+
+## 2026-12-26 ~9:23 PM PT — Riders P&L flat-line label spelled out (Matt's word)
+
+Matt screenshotted the Riders P&L tile ("+$38.54 · 25 riders · vs +$10.00 at the flat +8% line") and said the flatline should be $5, not $10. Verified live first: all 25 riders in the count were $5 trades, so the flat line was already $5-based — 25 × $0.40 = $10.00 total; the bare total just read as a $10 size. Matt tapped "Relabel it — show $0.40 per rider on $5."
+
+- **app.js only:** the riders-meta line now renders "**25 riders · flat line +$0.40 each on $5.00 · +$10.00 total**". Both new figures derive from `rideLane.flatLineUsd` (per-rider = flat ÷ count; basis = flat ÷ (8% × count)), so the label stays honest if trade sizes ever mix — they become the average rider's numbers. No runner change; the underlying math (cost × 8% per rider close) is untouched.
+- **Noted to Matt, NOT changed:** this tile's rideLane summary is still computed over the capped 500-close window (25 riders = the window's count, not the book's life). A lifetime version needs new cumulative rider counters on the runner — offered, awaiting his word.
+- **Verified live:** push181 byte-identical; the rendered string was reproduced in node against the live rideLane figures before shipping. Backup: `app-pre-flatlabel.js`. Saves: 2026-12-26-2123-pre-riders-flat-label → post save after verification.

@@ -930,8 +930,13 @@ function render(state) {
   const ridersPnl = $("riders-pnl")
   ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
   ridersPnl.textContent = signedMoney(rideTop.totalPnlUsd)
+  // Riders meta (Matt's word 2026-12-26): spell out the per-rider
+  // flat math on the actual size basis - the bare total ("+$10.00")
+  // read as a $10 trade size when it was 25 riders x $0.40 on $5.
+  // Both figures derive from flatLineUsd so the label stays honest
+  // if sizes ever mix (they become the average rider's numbers).
   $("riders-meta").textContent = rideTop.count
-    ? `${rideTop.count} rider${rideTop.count === 1 ? "" : "s"} · vs ${signedMoney(rideTop.flatLineUsd)} at the flat +8% line`
+    ? `${rideTop.count} rider${rideTop.count === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((rideTop.flatLineUsd / rideTop.count) * 100) / 100)} each on ${money(Math.round((rideTop.flatLineUsd / (0.08 * rideTop.count)) * 100) / 100)} \u00b7 ${signedMoney(rideTop.flatLineUsd)} total`
     : "No riders yet"
   const rawLine = $("raw-line")
   const q = state.quarantinedUsd || 0
