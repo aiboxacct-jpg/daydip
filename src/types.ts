@@ -133,6 +133,23 @@ export interface Position {
   rideStartedAt?: string
   /** Consecutive ticks at/past the rider exit line (spike guard: exits need 2). */
   rideTicks?: number
+  /** Entry-screen logging (2026-12-27): the screen result that admitted this position. */
+  entryScreen?: EntryScreen
+}
+
+/**
+ * Entry-screen logging (2026-12-27, Matt's word): the entry screen
+ * result that admitted a position, stamped at open and copied onto
+ * the trade at close — record-keeping only, no rule reads it. Any
+ * field a lane's screen did not measure is null, never fabricated.
+ */
+export interface EntryScreen {
+  liquidityUsd: number | null
+  ageHours: number | null
+  roundTripPct: number | null
+  buyGapPct: number | null
+  change24hPct: number | null
+  screenedAt: string
 }
 
 export type PositionSource = "daily" | "manual" | "new-listing-auto" | "probe-auto" | "rip-probe"
@@ -162,6 +179,8 @@ export interface ClosedTrade {
   ride?: boolean
   /** Ride lane: peak gain over entry, in percent, at the close. */
   peakPct?: number
+  /** Entry-screen logging (2026-12-27): carried from the position at close. */
+  entryScreen?: EntryScreen
 }
 
 export interface EquityPoint {

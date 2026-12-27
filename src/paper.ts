@@ -4,7 +4,7 @@ import { roundMoney, splitBudget } from "./money.ts"
 import { isSuspectPrint } from "./scorecard.ts"
 import { rankWatchlist } from "./rank.ts"
 import { tradingDayKey } from "./tradingDay.ts"
-import type { AppState, ClosedTrade, DailyCloseTotals, ExitReason, MarketSnapshot, Position, RankedCoin, RunResult } from "./types.ts"
+import type { AppState, ClosedTrade, DailyCloseTotals, EntryScreen, ExitReason, MarketSnapshot, Position, RankedCoin, RunResult } from "./types.ts"
 
 export function freshState(now: Date, settings = DEFAULT_SETTINGS): AppState {
   const cash = settings.startingBalance
@@ -129,6 +129,8 @@ export interface ListingBuy {
   source?: "manual" | "new-listing-auto" | "probe-auto" | "rip-probe"
   /** Probe ladder (2026-12-23): the ladder step sizing this buy. Steps under the top step are probes — +4%/−4% lines, no rider conversion. */
   ladderStepUsd?: number
+  /** Entry-screen logging (2026-12-27): the screen result that admitted this buy, stamped onto the position. Logging only. */
+  entryScreen?: EntryScreen
 }
 
 // Probe ladder lines (Matt's word 2026-12-23): a probe must prove
@@ -194,6 +196,7 @@ export function buyNewListing(
     ...(typeof coin.ladderStepUsd === "number" && coin.ladderStepUsd > 0
       ? { ladderStepUsd: coin.ladderStepUsd }
       : {}),
+    ...(coin.entryScreen ? { entryScreen: coin.entryScreen } : {}),
   }
   return {
     state: {
@@ -340,6 +343,9 @@ function closePosition(
     // Probe ladder: the step rides onto the trade so the runner's
     // ladder pass can advance / reset / ban the coin on this close.
     ...(typeof position.ladderStepUsd === "number" ? { ladderStepUsd: position.ladderStepUsd } : {}),
+    // Entry-screen logging (2026-12-27): the position's entry screen
+    // record rides onto the trade so per-coin history keeps it.
+    ...(position.entryScreen ? { entryScreen: position.entryScreen } : {}),
     // Ride lane: a position that rode past its take-profit line flags
     // its closing trade, with the peak gain it reached, so the record
     // separates riders from line exits. Manual sells of a rider carry

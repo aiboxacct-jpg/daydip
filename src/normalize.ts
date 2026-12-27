@@ -4,10 +4,29 @@ import { freshState } from "./paper.ts"
 import { chainFromListingId, inferPositionSource, isListingCoinId } from "./positionSource.ts"
 import { isSuspectPrint, quarantinedTotal } from "./scorecard.ts"
 import { settingsFromDisk } from "./settings.ts"
-import type { AppState, ClosedTrade, EquityPoint, Position, RankedCoin } from "./types.ts"
+import type { AppState, ClosedTrade, DailyCloseTotals, EntryScreen, EquityPoint, Position, RankedCoin } from "./types.ts"
 
 function finite(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback
+}
+
+/**
+ * Entry-screen logging (2026-12-27): carry a position's entryScreen
+ * record through the load whitelist — each money/percent field must
+ * be a finite number or null, screenedAt a string, else the whole
+ * record is dropped rather than guessed at.
+ */
+function loadEntryScreen(value: unknown): EntryScreen | undefined {
+  if (!isRecord(value) || typeof value.screenedAt !== "string") return undefined
+  const numOrNull = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
+  return {
+    liquidityUsd: numOrNull(value.liquidityUsd),
+    ageHours: numOrNull(value.ageHours),
+    roundTripPct: numOrNull(value.roundTripPct),
+    buyGapPct: numOrNull(value.buyGapPct),
+    change24hPct: numOrNull(value.change24hPct),
+    screenedAt: value.screenedAt,
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,6 +77,7 @@ function loadPositions(value: unknown, autoIds: ReadonlySet<string>): Position[]
       riding: row.riding === true,
       rideStartedAt: typeof row.rideStartedAt === "string" ? row.rideStartedAt : undefined,
       rideTicks: finite(row.rideTicks, 0),
+      entryScreen: loadEntryScreen(row.entryScreen),
     })
   }
   return positions
@@ -121,6 +141,32 @@ function migrateV8Settings(settings: ReturnType<typeof settingsFromDisk>): Retur
   }
 }
 
+/**
+ * Per-day close totals (see AppState.dailyLedger). Keeps only
+ * well-formed YYYY-MM-DD keys with finite numbers, pruned to the
+ * newest 120 days so the stored book stays bounded.
+ */
+function loadDailyLedger(value: unknown): Record<string, DailyCloseTotals> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined
+  const num = (x: unknown): number => (typeof x === "number" && Number.isFinite(x) ? x : 0)
+  const out: Record<string, DailyCloseTotals> = {}
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || !entry || typeof entry !== "object") continue
+    const v = entry as Record<string, unknown>
+    out[key] = {
+      wins: num(v.wins),
+      losses: num(v.losses),
+      closes: num(v.closes),
+      winsUsd: num(v.winsUsd),
+      lossesUsd: num(v.lossesUsd),
+      realizedUsd: num(v.realizedUsd),
+    }
+  }
+  const keys = Object.keys(out).sort()
+  for (const key of keys.slice(0, Math.max(0, keys.length - 120))) delete out[key]
+  return Object.keys(out).length ? out : undefined
+}
+
 export function normalizeState(raw: unknown): AppState {
   if (!isRecord(raw)) throw new Error("State file is not an object")
   if (raw.bookVersion !== BOOK_VERSION && raw.bookVersion !== 8) return freshState(new Date(), DEFAULT_SETTINGS)
@@ -164,6 +210,7 @@ export function normalizeState(raw: unknown): AppState {
       typeof raw.lifetimeLossesUsd === "number" && Number.isFinite(raw.lifetimeLossesUsd)
         ? raw.lifetimeLossesUsd
         : undefined,
+    dailyLedger: loadDailyLedger(raw.dailyLedger),
     newListingDay: typeof raw.newListingDay === "string" ? raw.newListingDay : null,
     newListingBoughtIds: Array.isArray(raw.newListingBoughtIds)
       ? raw.newListingBoughtIds.filter((id): id is string => typeof id === "string").slice(0, 100)
