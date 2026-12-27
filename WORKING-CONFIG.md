@@ -1554,3 +1554,12 @@ Minutes after the swept-only revert, Matt: "take out the wins and losses as well
 ## Daily rows final shape: swept + net, no W–L (2026-12-27 ~8:23 AM PT, Matt's word)
 
 Matt's last word on the morning's Daily-row trials: "you can keep the + net." Final main line: `{swept} · net {signed realized}`, each toned by its own sign; no wins–losses; meta line corpses + closes; totals row matches. Site-only (public/app.js). Saves: 2026-12-27-0823-pre-daily-keep-net → post-daily-keep-net.
+
+## Daily swept is GROSS now — never goes down (2026-12-27 ~8:51 AM PT, Matt's word)
+
+Matt's synthesis of the morning: "I need to know daily how much was swept into USDC and that should never go down in the daily… the USDC sweep is the real determiner of what was earned for the day because it can't go up and down… if you want the USDC to go up and down on the main page and the daily not to I'm ok with it." Built exactly that split:
+- **Runner:** papersim gains `dailySweptGross` (only sweep events add: per-sale auto-sweeps + manual sim-sweeps; peg returns and add-backs never touch it) and `potReductions` (lifetime peg pulls + add-backs; lifetime gross = totalSwept + potReductions, served as `totalSweptGross`). /book daily rows serve the gross figure (net map kept as the pot-movement record). Reset and the gross-seed intent handle the new fields; harnesses: test-cashfloor 24/24, test-autosweep-old 57/57, test-sweepmanual 7/7, test-autosweep 17/3 pre-existing only.
+- **Seed (one-shot `dailyswept-gross-seed`):** Dec 24 $101.20, Dec 25 $125.54, Dec 26 $189.11 — all exact (no returns existed before Dec 27; Dec 26's gross is its original figure, superseding the morning's $51.04 shift for display). Dec 27 seeded at $133.03 = its net at seed time + the $117.47 catch-up; the morning's small post-peg returns stay netted inside it, so today starts a few dollars conservative and is exact from the seed on. Lifetime gross $974.01, potReductions $269.71 at seed.
+- **Site:** the Daily baseline row now reconciles against totalSweptGross (baseline $526.33 = Dec 23–24 pre-recording $425.13 + Dec 24's epoch-hidden $101.20); totals row sums to lifetime gross. The main-page total stays the honest pot (totalSwept = Total Profit, moves both ways) per Matt's 8:46 AM ruling.
+- **Crons:** daydip-usdc-sweep-hourly and daydip-sweep-watch now read dailySweptGross for their "Today" figure (fallback to net if absent).
+Saves: 2026-12-27-0851-pre-gross-daily → post-gross-daily.

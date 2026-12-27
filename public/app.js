@@ -1131,7 +1131,11 @@ function renderDaily() {
   // tab's swept total fell short of the book's real totalSwept. Show
   // the difference as one labeled swept-only row and fold it into the
   // totals row so the tab reconciles with the sweep strip to the cent.
-  const baselineSwept = Math.round(((paperUsdc.totalSwept || 0) - tswept) * 100) / 100
+  // Since 2026-12-27 the day rows serve GROSS swept (never goes
+  // down), so the baseline reconciles against the lifetime gross
+  // (totalSweptGross) instead of the pot.
+  const grossTotal = (paperUsdc.totalSweptGross ?? paperUsdc.totalSwept) || 0
+  const baselineSwept = Math.round((grossTotal - tswept) * 100) / 100
   if (baselineSwept > 0.004) {
     addRow("Dec 23–24 · before daily recording", { sweptUsd: baselineSwept }, false, true)
     tswept = Math.round((tswept + baselineSwept) * 100) / 100
