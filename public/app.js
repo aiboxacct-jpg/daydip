@@ -1098,15 +1098,17 @@ function renderDaily() {
     } else {
       // Matt's word 2026-12-26: the USDC swept amount is the money
       // number on a day row — it sits in the green main-line slot.
-      // Matt's word 2026-12-27: "daily should only have sweeps" and
-      // then "take out the wins and losses as well" — the main line
-      // is the swept amount alone; the meta line keeps corpses and
-      // closes only. (A net-on-row trial ran briefly that morning at
-      // his word so he could see it; reverted by the same verdict.)
+      // Matt's word 2026-12-27, final shape after the morning's
+      // trials: swept + the day's net, no wins–losses ("daily should
+      // only have sweeps", "take out the wins and losses", then
+      // "you can keep the + net"). Meta line: corpses + closes only.
       const swept = document.createElement("span")
       swept.className = `daily-real ${tone(d.sweptUsd || 0)}`
       swept.textContent = money(d.sweptUsd || 0)
-      main.append(swept)
+      const net = document.createElement("span")
+      net.className = `daily-real ${tone(d.realizedUsd || 0)}`
+      net.textContent = signedMoney(d.realizedUsd || 0)
+      main.append(swept, document.createTextNode(" · net "), net)
       const corpseBit = d.corpses
         ? `☠️ ${d.corpses} corpse${d.corpses === 1 ? "" : "s"} (${signedMoney(-(d.corpseDeductedUsd || 0))})`
         : "☠️ 0 corpses"

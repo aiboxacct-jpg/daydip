@@ -1550,3 +1550,7 @@ The net-on-row trial (push188) is reverted the same morning it shipped: Matt loo
 ## Daily rows: wins–losses removed too (2026-12-27 ~8:06 AM PT, Matt's word)
 
 Minutes after the swept-only revert, Matt: "take out the wins and losses as well we don't need that." The Daily main line is now the swept amount alone (green slot, toned by its own sign); the meta line keeps corpses + closes; the totals row matches. Site-only (public/app.js). Saves: 2026-12-27-0806-pre-daily-no-wl → post-daily-no-wl.
+
+## Daily rows final shape: swept + net, no W–L (2026-12-27 ~8:23 AM PT, Matt's word)
+
+Matt's last word on the morning's Daily-row trials: "you can keep the + net." Final main line: `{swept} · net {signed realized}`, each toned by its own sign; no wins–losses; meta line corpses + closes; totals row matches. Site-only (public/app.js). Saves: 2026-12-27-0823-pre-daily-keep-net → post-daily-keep-net.
