@@ -1096,19 +1096,17 @@ function renderDaily() {
       main.textContent = `💵 USDC swept ${money(d.sweptUsd || 0)}`
       meta.textContent = "Daily recording started Dec 25 — only the swept total survives for these days."
     } else {
-      const wl = document.createElement("span")
-      wl.className = "daily-wl"
-      wl.textContent = `${d.wins}W – ${d.losses}L`
       // Matt's word 2026-12-26: the USDC swept amount is the money
-      // number on a day row — it sits in the green main-line slot the
-      // realized figure used to occupy. Realized does not render on
-      // day rows or the totals row. (A net-on-row trial ran briefly
-      // on 2026-12-27 at Matt's word so he could see it; his verdict
-      // the same morning: "daily should only have sweeps" — reverted.)
+      // number on a day row — it sits in the green main-line slot.
+      // Matt's word 2026-12-27: "daily should only have sweeps" and
+      // then "take out the wins and losses as well" — the main line
+      // is the swept amount alone; the meta line keeps corpses and
+      // closes only. (A net-on-row trial ran briefly that morning at
+      // his word so he could see it; reverted by the same verdict.)
       const swept = document.createElement("span")
       swept.className = `daily-real ${tone(d.sweptUsd || 0)}`
       swept.textContent = money(d.sweptUsd || 0)
-      main.append(wl, document.createTextNode(" · "), swept)
+      main.append(swept)
       const corpseBit = d.corpses
         ? `☠️ ${d.corpses} corpse${d.corpses === 1 ? "" : "s"} (${signedMoney(-(d.corpseDeductedUsd || 0))})`
         : "☠️ 0 corpses"

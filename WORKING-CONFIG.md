@@ -1546,3 +1546,7 @@ Dec 27's Daily row sat negative all morning (−$32.27 swept vs net +$18.77) bec
 ## Daily rows back to swept-only (2026-12-27 ~8:00 AM PT, Matt's word)
 
 The net-on-row trial (push188) is reverted the same morning it shipped: Matt looked at the rows live and ruled "daily should only have sweeps." renderDaily is back to the push176/177 shape — main line `{W}W – {L}L · {swept}` with swept in the green slot, meta line corpses + closes, totals row swept-only. The $51.04 dailyswept-shift stands (it changed the numbers, not the layout): Dec 26 swept $138.07, Dec 27 swept = its net underneath. Site-only (public/app.js). Saves: 2026-12-27-0800-pre-daily-swept-only → post-daily-swept-only.
+
+## Daily rows: wins–losses removed too (2026-12-27 ~8:06 AM PT, Matt's word)
+
+Minutes after the swept-only revert, Matt: "take out the wins and losses as well we don't need that." The Daily main line is now the swept amount alone (green slot, toned by its own sign); the meta line keeps corpses + closes; the totals row matches. Site-only (public/app.js). Saves: 2026-12-27-0806-pre-daily-no-wl → post-daily-no-wl.
