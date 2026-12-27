@@ -873,7 +873,14 @@ function render(state) {
   // adjustments.
   const potentialTile = $("tile-potential")
   if (potentialTile) {
-    const potential = shownRealized + state.unrealizedPnl
+    // Swept side floored at zero (Matt's word 2026-12-26): since the
+    // per-sale sweep change, profit sweeps the moment a sale closes,
+    // and a close that later flips to a corpse pulls realized below
+    // totalSwept — the raw difference then reads as a negative that
+    // is really just profit already sitting in the pot. Swept counts
+    // as settled at zero, never negative; the tile then moves only
+    // with unswept profit and open positions.
+    const potential = Math.max(0, shownRealized) + state.unrealizedPnl
     potentialTile.className = `stat ${tone(potential)}`
     potentialTile.textContent = signedMoney(potential)
   }
