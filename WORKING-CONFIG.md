@@ -1459,3 +1459,7 @@ Matt, on the winners ledger being record-keeping only: "that is fine as long as 
 2. **The ledger doc itself:** the fold script's generated intro now carries the same note, so every regeneration of `winners-ledger.md` states the purpose (fold script backed up as `winners_ledger_fold-pre-intel-note.py`; fold re-run clean 2026-12-26 ~3:05 PM PT, note verified in the regenerated doc).
 
 No trading rule changed. The engine itself is NOT built and NOT ordered — this entry is the standing note Matt asked for.
+
+## 2026-12-26 ~4:45 PM PT — Daily tab: swept is the only money number on a day row (Matt's word)
+
+Matt, after reading today's realized ($95.12) as the sweep tally: "the sweep pot should be the only number — realized shouldn't be there." Confirmed on the options card: **remove the realized line from each day row** (the win/loss $ split was offered as a further cut and NOT taken). **Change (site only, public/app.js renderDaily):** the `daily-real` span no longer renders — a day row's main line is now just the W–L record, and the meta line carries "💵 USDC swept $X · ☠️ corpses · closes" as before. The totals row goes through the same renderer, so its realized figure is gone too; its swept total (incl. the Dec 23–24 baseline fold) is unchanged. Display only — no runner data, no daily recording, no other tab touched. Saves: 2026-12-26-1645-pre-daily-swept-only → post-change save after live verification.

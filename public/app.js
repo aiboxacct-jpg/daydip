@@ -1086,10 +1086,11 @@ function renderDaily() {
       const wl = document.createElement("span")
       wl.className = "daily-wl"
       wl.textContent = `${d.wins}W – ${d.losses}L`
-      const real = document.createElement("span")
-      real.className = `daily-real ${tone(d.realizedUsd || 0)}`
-      real.textContent = signedMoney(d.realizedUsd || 0)
-      main.append(wl, document.createTextNode(" · "), real)
+      // Matt's word 2026-12-26: the sweep pot is the only money number
+      // on a day row — the realized figure sat next to swept and kept
+      // getting read as the sweep tally, so it no longer renders here
+      // (day rows or the totals row). Swept lives in the meta line.
+      main.append(wl)
       const corpseBit = d.corpses
         ? ` · ☠️ ${d.corpses} corpse${d.corpses === 1 ? "" : "s"} (${signedMoney(-(d.corpseDeductedUsd || 0))})`
         : " · ☠️ 0 corpses"
