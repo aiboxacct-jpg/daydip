@@ -1119,12 +1119,17 @@ function renderDaily() {
       // number on a day row — it sits in the green main-line slot.
       // Shape history 2026-12-27: swept + net tried in the morning
       // ("you can keep the + net"), then Matt removed the net the
-      // same day ("Get rid of the net on the daily") — rows are
-      // swept only, no wins–losses, no net. Meta: corpses + closes.
+      // same day ("Get rid of the net on the daily"). Matt's word
+      // 2026-12-28: add the net back in — rows are swept + net, no
+      // wins–losses. Meta: corpses + closes. The totals row carries
+      // its net the same way; the baseline row stays swept-only.
       const swept = document.createElement("span")
       swept.className = `daily-real ${tone(d.sweptUsd || 0)}`
       swept.textContent = money(d.sweptUsd || 0)
-      main.append(swept)
+      const net = document.createElement("span")
+      net.className = `daily-real ${tone(d.realizedUsd || 0)}`
+      net.textContent = signedMoney(d.realizedUsd || 0)
+      main.append(swept, document.createTextNode(" · net "), net)
       const corpseBit = d.corpses
         ? `☠️ ${d.corpses} corpse${d.corpses === 1 ? "" : "s"} (${signedMoney(-(d.corpseDeductedUsd || 0))})`
         : "☠️ 0 corpses"
