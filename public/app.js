@@ -40,6 +40,7 @@ function applyBookPayload(payload) {
       : null
     paperUsdc = { totalSwept, last, autoSweep: sim.autoSweep !== false }
   }
+  applyLadderSteps(payload)
   // Per-day breakdown rows (Matt's word 2026-12-24), served as
   // `daily` on every /book payload and rendered into the Daily tab.
   if (payload && Array.isArray(payload.daily)) {
@@ -287,6 +288,23 @@ function renderClosedCompact(state) {
 // and dashed with their reason, plus a × that dismisses the tile
 // until the next screen (view-only).
 let serverPicks = null
+// Ladder steps served by the runner on /book and /picks (single
+// source: LADDER_STEPS_USD in the runner — Matt's word 2026-12-27:
+// one place holds the step numbers and every label derives from
+// it). The literal fallback only covers first paint before a
+// payload lands; no label hardcodes a step amount anymore.
+let ladderStepsUsd = [0.01, 5]
+function ladderTopStepUsd() {
+  return ladderStepsUsd[ladderStepsUsd.length - 1]
+}
+function stepLabelUsd(n) {
+  return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`
+}
+function applyLadderSteps(payload) {
+  if (payload && Array.isArray(payload.ladderStepsUsd) && payload.ladderStepsUsd.length > 0) {
+    ladderStepsUsd = payload.ladderStepsUsd
+  }
+}
 let picksFailed = false
 let openSymbolSet = new Set()
 let feedListings = null
@@ -387,7 +405,7 @@ function renderQuickSell(state) {
       chip.textContent = peakPct === null ? "RIDER" : `RIDER · peak ${pct(peakPct)}`
       left.append(chip)
     }
-    if (typeof position.ladderStepUsd === "number" && position.ladderStepUsd < 10) {
+    if (typeof position.ladderStepUsd === "number" && position.ladderStepUsd < ladderTopStepUsd()) {
       const tag = document.createElement("span")
       tag.className = "os-tag"
       tag.textContent = ` probe $${position.ladderStepUsd}`
@@ -542,8 +560,8 @@ function renderNextPicks() {
         // their own (auto mode).
         const stepInfo = document.createElement("div")
         stepInfo.className = "np-step"
-        const step = typeof pick.ladderStepUsd === "number" ? pick.ladderStepUsd : 1
-        stepInfo.textContent = step === 1 ? "Next buy $1 · probe" : step >= 10 ? "Step $10" : `Step $${step} unlocked`
+        const step = typeof pick.ladderStepUsd === "number" ? pick.ladderStepUsd : ladderStepsUsd[0]
+        stepInfo.textContent = step < ladderTopStepUsd() ? `Next buy ${stepLabelUsd(step)} · probe` : `Step ${stepLabelUsd(step)} unlocked`
         tile.append(stepInfo)
       }
     } else {
@@ -573,6 +591,7 @@ async function fetchPicks() {
     const response = await fetch(`${RUNNER}/picks`, { headers: { accept: "application/json" } })
     if (!response.ok) throw new Error("picks unavailable")
     serverPicks = await response.json()
+    applyLadderSteps(serverPicks)
     picksFailed = false
   } catch {
     picksFailed = true
