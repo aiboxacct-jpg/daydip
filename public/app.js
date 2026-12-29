@@ -543,8 +543,14 @@ function renderNextPicks() {
   // Currently held coins, by coinId — a held pick's tile is
   // highlighted and carries the Sell button (Matt's word
   // 2026-12-23: "the tile highlight which ones we have bought
-  // currently with a sell button just in case").
-  const heldByCoinId = new Map((lastState?.positions || []).map((p) => [p.coinId, p]))
+  // currently with a sell button just in case"). The held set is
+  // the CURRENT VIEW's lane (Matt's word 2026-12-29, on the
+  // "probe $5" screenshot): in live mode these are the live
+  // book's positions with their actual dollars in (a $0.05 live
+  // probe, a $2 step-up) — not the paper book's $5 step.
+  const heldByCoinId = lastState?.mode === "live" && liveBookLatest
+    ? new Map((liveBookLatest.positions || []).map((p) => [p.coinId, { coinId: p.coinId, ladderStepUsd: p.costUsd, live: true }]))
+    : new Map((lastState?.positions || []).map((p) => [p.coinId, p]))
   // Live tile numbers (Matt's word 2026-12-23): Liq, Vol and the
   // 24h change on a tile come from the latest feed listing when
   // one is on hand, so they move between screens. RT and gap stay
@@ -610,11 +616,20 @@ function renderNextPicks() {
         const tag = document.createElement("div")
         tag.className = "np-holding"
         const step = typeof held.ladderStepUsd === "number" ? held.ladderStepUsd : null
-        tag.textContent = step !== null && step < 10 ? `HOLDING · probe $${step}` : step !== null ? `HOLDING · $${step}` : "HOLDING"
+        // Probe means "below this lane's top step" — the live
+        // lane's top is the live test size ($2), the paper lane's
+        // is the ladder's top step ($5). (The old label hardcoded
+        // the threshold at 10, which called the paper $5 step a
+        // "probe" — the mix-up Matt flagged 2026-12-29.)
+        const topStep = held.live
+          ? (typeof lastState?.settings?.liveTestBuyUsd === "number" && lastState.settings.liveTestBuyUsd > 0 ? lastState.settings.liveTestBuyUsd : 2)
+          : ladderTopStepUsd()
+        tag.textContent = step !== null && step < topStep ? `HOLDING · probe ${stepLabelUsd(step)}` : step !== null ? `HOLDING · ${stepLabelUsd(step)}` : "HOLDING"
         const sell = document.createElement("button")
         sell.type = "button"
         sell.className = "np-sell"
-        sell.dataset.sell = held.id
+        if (held.live) sell.dataset.liveSell = held.coinId
+        else sell.dataset.sell = held.id
         sell.textContent = "Sell"
         tile.append(tag, sell)
       } else if (pick.ladderBanned) {
@@ -1987,6 +2002,16 @@ $("np-grid").addEventListener("click", (event) => {
   if (dismissButton) {
     npDismissTrap(dismissButton.dataset.dismissTrap, serverPicks?.computedAt || null)
     renderNextPicks()
+    return
+  }
+  const liveButton = event.target.closest("button[data-live-sell]")
+  if (liveButton) {
+    if (liveButton.disabled) return
+    liveButton.disabled = true
+    sendIntent({ type: "live-sell", coinId: liveButton.dataset.liveSell })
+      .then((payload) => setMessage(payload.message || "Sold."))
+      .catch((error) => setMessage(error instanceof Error ? error.message : "The sale didn't happen.", true))
+      .finally(() => showAccount())
     return
   }
   const button = event.target.closest("button[data-sell]")
