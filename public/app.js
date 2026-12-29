@@ -1760,15 +1760,23 @@ function applyLiveHeadlineTiles() {
   // the paper tile's own format — total rider P&L up top, the
   // flat-line math in the meta (what each rider would have made
   // selling flat at the +8% take-profit instead of riding).
+  // Banked only (Matt's word 2026-12-29): a rider is by
+  // definition a position that banked past its line — a rider
+  // close that didn't bank (filled at $0 or below after riding)
+  // counts as an ordinary close in the book and the totals, but
+  // it never enters this tally, so the tile can't go negative.
   const riderTrades = (Array.isArray(payload.trades) ? payload.trades : []).filter((t) => t.ride)
-  const riderTotal = riderTrades.reduce((s, t) => s + (Number(t.pnlUsd) || 0), 0)
-  const riderFlat = riderTrades.reduce((s, t) => s + 0.08 * (Number(t.costUsd) || 0), 0)
+  const bankedRiders = riderTrades.filter((t) => (Number(t.pnlUsd) || 0) > 0)
+  const riderTotal = bankedRiders.reduce((s, t) => s + (Number(t.pnlUsd) || 0), 0)
+  const riderFlat = bankedRiders.reduce((s, t) => s + 0.08 * (Number(t.costUsd) || 0), 0)
   const ridersPnlEl = $("riders-pnl")
   ridersPnlEl.className = `stat ${tone(riderTotal)}`
   ridersPnlEl.textContent = signedMoney(riderTotal)
-  $("riders-meta").textContent = riderTrades.length
-    ? `${riderTrades.length} rider${riderTrades.length === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((riderFlat / riderTrades.length) * 100) / 100)} each on ${money(Math.round((riderFlat / (0.08 * riderTrades.length)) * 100) / 100)} \u00b7 ${signedMoney(riderFlat)} total`
-    : "No riders yet"
+  $("riders-meta").textContent = bankedRiders.length
+    ? `${bankedRiders.length} rider${bankedRiders.length === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((riderFlat / bankedRiders.length) * 100) / 100)} each on ${money(Math.round((riderFlat / (0.08 * bankedRiders.length)) * 100) / 100)} \u00b7 ${signedMoney(riderFlat)} total`
+    : riderTrades.length
+      ? "No banked riders yet"
+      : "No riders yet"
   const walletUsd = payload.solBalance && typeof payload.solBalance.usd === "number"
     ? payload.solBalance.usd
     : liveWalletUsdLast
