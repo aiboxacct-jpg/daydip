@@ -1676,6 +1676,11 @@ function paintMode(view) {
   if (live) maybeFetchLiveBook()
 }
 
+function liveSizeText() {
+  const v = lastState?.settings?.liveTestBuyUsd
+  return typeof v === "number" && v > 0 ? "$" + (Number.isInteger(v) ? String(v) : v.toFixed(2)) : "$3"
+}
+
 function setMode(next) {
   if (next === siteMode) return
   const prev = siteMode
@@ -1685,7 +1690,7 @@ function setMode(next) {
     try {
       await sendIntent({ type: "settings", patch: { mode: next } })
       setMessage(next === "live"
-        ? "Live test mode on — real SOL trades at $2 test size. The paper book keeps running as the control."
+        ? "Live test mode on — real SOL trades at " + liveSizeText() + " test size. The paper book keeps running as the control."
         : "Paper mode — no real money.")
     } catch (error) {
       siteMode = prev
@@ -1829,7 +1834,7 @@ function renderLiveBook(payload) {
     renderDaily()
     if (lastState) renderClosedCompact(lastState)
     renderLiveRawLine()
-    if (summary) summary.textContent = "Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control."
+    if (summary) summary.textContent = "Real SOL trades at " + liveSizeText() + " test size on Solana only. The paper book above keeps running as the control."
     const note = document.createElement("p")
     note.className = "empty-note"
     note.textContent = "Live test not armed yet — wallet key not connected."

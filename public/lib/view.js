@@ -117,7 +117,7 @@ export function present(state          , now = new Date())            {
     mode: state.settings?.mode === "live" ? "live" : "paper",
     banner:
       state.settings?.mode === "live"
-        ? "Live test: real SOL trades at $2 test size — the paper book keeps running as the control"
+        ? "Live test: real SOL trades at " + (typeof state.settings?.liveTestBuyUsd === "number" && state.settings.liveTestBuyUsd > 0 ? "$" + (Number.isInteger(state.settings.liveTestBuyUsd) ? String(state.settings.liveTestBuyUsd) : state.settings.liveTestBuyUsd.toFixed(2)) : "$3") + " test size — the paper book keeps running as the control"
         : "Paper trading: no real money",
     now: now.toISOString(),
     tradingDay: clock.tradingDay,
