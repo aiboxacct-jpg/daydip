@@ -1100,6 +1100,16 @@ function renderDaily() {
   const wrap = $("daily-rows")
   if (!wrap) return
   wrap.replaceChildren()
+  // Live mode (Matt's word 2026-12-29): the Daily tab carries the
+  // LIVE lane's own per-day record, grouped from the /livebook
+  // payload — the paper book's daily rows belong to paper mode.
+  // Until the first livebook fetch lands (liveBookLatest still
+  // null) the paper rows show; renderLiveBook re-runs this render
+  // the moment the payload arrives, so the tab switches over.
+  if (lastState && lastState.mode === "live" && liveBookLatest) {
+    renderLiveDaily(wrap)
+    return
+  }
   if (!dailyDays.length) {
     const p = document.createElement("p")
     p.className = "meta"
@@ -1177,6 +1187,89 @@ function renderDaily() {
     sweptUsd: Math.round(tswept * 100) / 100,
     corpses: tcorpses,
     corpseDeductedUsd: Math.round(dailyDays.reduce((s, d) => s + (d.corpseDeductedUsd || 0), 0) * 100) / 100,
+  }, true)
+}
+
+// Live Daily tab (Matt's word 2026-12-29): the live lane's per-day
+// record, grouped from the /livebook payload — trades by the
+// Pacific date they closed, sweeps by the Pacific date they
+// landed. A day's swept figure sums usdValueUsd over status "ok"
+// sweeps only — the same field and filter the lane's own
+// totalSweptUsd uses, so the tab reconciles with the live summary.
+// Paper mode never reaches this function; its rows come from the
+// /book daily rows in renderDaily above.
+function renderLiveDaily(wrap) {
+  const payload = liveBookLatest || {}
+  const trades = Array.isArray(payload.trades) ? payload.trades : []
+  const sweeps = Array.isArray(payload.sweeps) ? payload.sweeps : []
+  const dayPartsFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" })
+  const dayLabelFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" })
+  const byDay = new Map()
+  const bucketFor = (at) => {
+    const pv = {}
+    for (const part of dayPartsFmt.formatToParts(at)) pv[part.type] = part.value
+    const key = `${pv.year}-${pv.month}-${pv.day}`
+    if (!byDay.has(key)) byDay.set(key, { labelAt: at, closes: 0, wins: 0, losses: 0, netUsd: 0, sweptUsd: 0 })
+    return byDay.get(key)
+  }
+  for (const t of trades) {
+    if (!t || !t.closedAt) continue
+    const at = new Date(t.closedAt)
+    if (Number.isNaN(at.getTime())) continue
+    const b = bucketFor(at)
+    const pnl = Number(t.pnlUsd) || 0
+    b.closes += 1
+    if (pnl > 0) b.wins += 1
+    else if (pnl < 0) b.losses += 1
+    b.netUsd += pnl
+  }
+  for (const s of sweeps) {
+    if (!s || s.status !== "ok" || !s.at) continue
+    const at = new Date(s.at)
+    if (Number.isNaN(at.getTime())) continue
+    bucketFor(at).sweptUsd += Number(s.usdValueUsd) || 0
+  }
+  if (!byDay.size) {
+    const p = document.createElement("p")
+    p.className = "meta"
+    p.textContent = "No live trades yet — the live lane's daily record starts with its first close."
+    wrap.appendChild(p)
+    return
+  }
+  const addRow = (label, b, isTotal) => {
+    const row = document.createElement("div")
+    row.className = isTotal ? "daily-row daily-total" : "daily-row"
+    const dateEl = document.createElement("div")
+    dateEl.className = "daily-date"
+    dateEl.textContent = label
+    const main = document.createElement("div")
+    main.className = "daily-main"
+    const net = document.createElement("span")
+    net.className = `daily-real ${tone(b.netUsd)}`
+    net.textContent = signedMoney(Math.round(b.netUsd * 100) / 100)
+    const swept = document.createElement("span")
+    swept.className = `daily-real ${tone(b.sweptUsd)}`
+    swept.textContent = money(Math.round(b.sweptUsd * 100) / 100)
+    main.append(net, document.createTextNode(" · swept "), swept)
+    const meta = document.createElement("div")
+    meta.className = "daily-meta meta"
+    meta.textContent = `${b.wins}W – ${b.losses}L · ${b.closes} close${b.closes === 1 ? "" : "s"}`
+    row.append(dateEl, main, meta)
+    wrap.appendChild(row)
+  }
+  let tCloses = 0, tWins = 0, tLosses = 0, tNet = 0, tSwept = 0
+  const keys = [...byDay.keys()].sort().reverse()
+  for (const key of keys) {
+    const b = byDay.get(key)
+    tCloses += b.closes
+    tWins += b.wins
+    tLosses += b.losses
+    tNet += b.netUsd
+    tSwept += b.sweptUsd
+    addRow(dayLabelFmt.format(b.labelAt), b, false)
+  }
+  addRow(`Total · ${keys.length} live day${keys.length === 1 ? "" : "s"}`, {
+    closes: tCloses, wins: tWins, losses: tLosses, netUsd: tNet, sweptUsd: tSwept,
   }, true)
 }
 
@@ -1524,6 +1617,7 @@ function renderLiveBook(payload) {
   body.replaceChildren()
   if (!payload || payload.armed !== true) {
     liveBookLatest = null
+    renderDaily()
     if (summary) summary.textContent = "Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control."
     const note = document.createElement("p")
     note.className = "empty-note"
@@ -1534,6 +1628,7 @@ function renderLiveBook(payload) {
   liveBookLatest = payload
   if (payload.solBalance && typeof payload.solBalance.usd === "number") liveWalletUsdLast = payload.solBalance.usd
   applyLiveHeadlineTiles()
+  renderDaily()
   const positions = Array.isArray(payload.positions) ? payload.positions : []
   const trades = Array.isArray(payload.trades) ? payload.trades : []
   const sum = payload.summary || {}
