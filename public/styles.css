@@ -241,11 +241,13 @@ h2 { font-size: 28px; line-height: 1; }
    live lane's numbers only (Matt's word 2026-12-29). */
 .stats.live-mode .paper-only-stat { display: none; }
 /* Live view (2026-12-29): the Next Picks section's paper parts
-   hide in live mode; only the watch strip (live positions) stays. */
-#next-picks.live-mode .desk-head,
+   hide in live mode; only the watch strip (live positions) stays.
+   The token cards came BACK the same day at Matt's word — he wants
+   their volume / liquidity / gap visible in the live view too.
+   The paper controls (mode toggle), the incoming ticker and the
+   paper note stay hidden. */
 #next-picks.live-mode .np-mode,
 #next-picks.live-mode .np-incoming,
-#next-picks.live-mode .np-grid,
 #next-picks.live-mode .np-note { display: none; }
 
 .stat { font-size: 34px; line-height: 1.05; font-variant-numeric: tabular-nums; }
