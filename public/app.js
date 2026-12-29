@@ -1979,7 +1979,11 @@ function renderLiveBook(payload) {
     strip.append(left, right)
     rows.append(strip)
   }
-  for (const trade of [...trades].slice(-8).reverse()) {
+  // Same hide rule as the Closed section (Matt's word
+  // 2026-12-29): flat $0.00 closes don't render here either.
+  const visibleTrades = trades.filter((t) => Math.abs(t.pnlUsd) >= 0.005)
+  const hiddenTrades = trades.length - visibleTrades.length
+  for (const trade of [...visibleTrades].slice(-8).reverse()) {
     const row = document.createElement("div")
     row.className = "live-row"
     const left = document.createElement("span")
@@ -2010,6 +2014,12 @@ function renderLiveBook(payload) {
     rows.append(row)
   }
   body.append(rows)
+  if (hiddenTrades) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-hidden-note"
+    note.textContent = `${hiddenTrades} flat $0.00 closes hidden`
+    body.append(note)
+  }
 }
 
 $("mode-paper").addEventListener("click", () => setMode("paper"))
