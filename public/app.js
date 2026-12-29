@@ -1697,32 +1697,58 @@ function renderLiveBook(payload) {
   }
   const rows = document.createElement("div")
   rows.className = "live-rows"
+  // Open live positions in the paper strip format (Matt's word
+  // 2026-12-29: "format our open positions like the paper one"):
+  // one line — symbol, LIVE chip, dollars in — and the live mark
+  // (+$ and +%) on the right, from the payload's serve-time marks.
+  // A stuck position shows "exit failing" instead of a mark: a
+  // feed price it cannot actually exit at would be a phantom
+  // number. No Sell button — live exits are mirror-driven.
   for (const position of positions) {
-    const row = document.createElement("div")
-    row.className = "live-row"
-    const left = document.createElement("span")
+    const strip = document.createElement("div")
+    strip.className = "os-strip"
+    const left = document.createElement("div")
     const sym = document.createElement("span")
-    sym.className = "live-sym"
+    sym.className = "os-sym"
     sym.textContent = position.symbol || position.coinId || "—"
     left.append(sym)
-    const badge = document.createElement("span")
-    badge.className = "live-badge"
-    badge.textContent = "LIVE"
-    left.append(badge)
-    const detail = document.createElement("span")
-    detail.className = "live-detail"
-    const bits = []
-    if (typeof position.costUsd === "number") bits.push(`in ${money(position.costUsd)}`)
-    if (typeof position.entryPriceUsd === "number") bits.push(`entry ${px(position.entryPriceUsd)}`)
-    if (position.openedAt) bits.push(when(position.openedAt))
-    if (position.stuck) bits.push("STUCK — sell retrying")
-    detail.textContent = bits.length ? ` ${bits.join(" · ")}` : ""
-    left.append(detail)
-    const right = document.createElement("span")
-    right.className = "live-pnl flat"
-    right.textContent = typeof position.costUsd === "number" ? money(position.costUsd) : ""
-    row.append(left, right)
-    rows.append(row)
+    const chip = document.createElement("span")
+    chip.className = "os-rider-chip"
+    chip.textContent = "LIVE"
+    left.append(chip)
+    if (position.stuck) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = " · STUCK"
+      left.append(tag)
+    }
+    const inEl = document.createElement("span")
+    inEl.className = "os-in"
+    inEl.textContent = ` · ${money(position.costUsd)} in`
+    left.append(inEl)
+    const right = document.createElement("div")
+    right.className = "os-right"
+    if (position.stuck) {
+      const val = document.createElement("span")
+      val.className = "os-val down"
+      val.textContent = "exit failing"
+      right.append(val)
+    } else if (typeof position.unrealizedPnlUsd === "number" && typeof position.unrealizedPnlPct === "number") {
+      const val = document.createElement("span")
+      val.className = `os-val ${tone(position.unrealizedPnlUsd)}`
+      val.textContent = signedMoney(position.unrealizedPnlUsd)
+      const pctEl = document.createElement("span")
+      pctEl.className = `os-pct ${tone(position.unrealizedPnlUsd)}`
+      pctEl.textContent = ` ${pct(position.unrealizedPnlPct)}`
+      right.append(val, pctEl)
+    } else {
+      const val = document.createElement("span")
+      val.className = "os-val flat"
+      val.textContent = typeof position.costUsd === "number" ? money(position.costUsd) : ""
+      right.append(val)
+    }
+    strip.append(left, right)
+    rows.append(strip)
   }
   for (const trade of [...trades].slice(-8).reverse()) {
     const row = document.createElement("div")
