@@ -1414,6 +1414,17 @@ function renderLiveDaily(wrap) {
 function renderPaperUsdc(view) {
   const strip = $("paper-usdc")
   if (!strip) return
+  // Live view (Matt's word 2026-12-29): this panel is the PAPER
+  // sweep simulation — its swept balance and its "Auto-swept …
+  // (take profit)" activity notes are paper sells surfacing on
+  // the live tab. Hide the whole section while the book is in
+  // live mode; the live sweep row lives in the Live test card.
+  // Paper mode renders it exactly as before.
+  if (resolveMode(view) === "live") {
+    strip.hidden = true
+    return
+  }
+  strip.hidden = false
   const realized = view && typeof view.realizedPnl === "number" ? view.realizedPnl : 0
   const sweepable = paperSweepableUsd(realized, paperUsdc.totalSwept)
   const amountInput = $("paper-usdc-amount")
