@@ -772,7 +772,7 @@ function renderLiveWatch(el) {
   el.append(label)
   for (const position of positions) {
     const chip = document.createElement("span")
-    chip.className = "np-ladder-chip"
+    chip.className = "np-ladder-chip live-watch-chip"
     const sym = document.createElement("span")
     sym.className = "lw-sym"
     sym.textContent = position.symbol
