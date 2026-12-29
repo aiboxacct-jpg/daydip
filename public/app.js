@@ -891,6 +891,14 @@ function render(state) {
   // the same tile. The official un-swept realized still lives in the
   // /book view and the sim strip itself.
   $("pnl-split").textContent = `Realized ${signedMoney(shownRealized)} · open ${signedMoney(state.unrealizedPnl)}`
+  // Headline tiles follow the mode (Matt's word 2026-12-29: "live
+  // area should be for the live area and the simulation should be
+  // for the simulation"): in live mode the Cash / Equity / Total
+  // P&L tiles show the live lane's own numbers and the paper-only
+  // tiles hide; in paper mode everything above stands as rendered.
+  const statsSection = document.querySelector(".stats")
+  if (statsSection) statsSection.classList.toggle("live-mode", state.mode === "live")
+  if (state.mode === "live") applyLiveHeadlineTiles()
   // Manual Desk tiles (Matt's word 2026-12-23): realized, the
   // counted record, and the corpse toll, from the same view trades
   // the Scorecard judges — suspects stay out of the record, and a
@@ -1359,6 +1367,8 @@ let siteMode = "paper"
 let liveBookInFlight = false
 let liveBookFetchedAt = 0
 let liveSweepNote = ""
+let liveBookLatest = null
+let liveWalletUsdLast = null
 
 function resolveMode(view) {
   return view && view.mode === "live" ? "live" : "paper"
@@ -1472,12 +1482,48 @@ async function sweepLiveProfit(button, amountInput, sweepable) {
 // (armed === true: mode live + wallet key + arm flag on the runner).
 // Anything else — a 404, an error, a disarmed payload — lands on the
 // same "not armed" line and never breaks the rest of the page.
+// Live headline tiles (Matt's word 2026-12-29): when the book is
+// in live mode, the Cash / Equity / Total P&L tiles carry the LIVE
+// lane's numbers — wallet cash (SOL value + USDC already swept),
+// equity = cash + open live positions at cost, Total P&L = the
+// lane's realized net. Fed by the latest /livebook payload; the
+// wallet USD figure falls back to the last good read because a
+// single poll can miss the balance. Paper mode never calls this.
+function applyLiveHeadlineTiles() {
+  const payload = liveBookLatest
+  if (!payload) return
+  const walletUsd = payload.solBalance && typeof payload.solBalance.usd === "number"
+    ? payload.solBalance.usd
+    : liveWalletUsdLast
+  if (typeof walletUsd !== "number") return
+  const swept = typeof payload.totalSweptUsd === "number" ? payload.totalSweptUsd : 0
+  const positions = Array.isArray(payload.positions) ? payload.positions : []
+  const openCost = positions.reduce((s, p) => s + (Number(p.costUsd) || 0), 0)
+  const sum = payload.summary || {}
+  const net = typeof sum.netPnlUsd === "number" ? sum.netPnlUsd : 0
+  const cash = Math.round((walletUsd + swept) * 100) / 100
+  const equity = Math.round((cash + openCost) * 100) / 100
+  $("cash").textContent = money(cash)
+  const equityEl = $("equity")
+  equityEl.className = `stat ${tone(net)}`
+  equityEl.textContent = money(equity)
+  const pnl = $("pnl")
+  pnl.className = `stat ${tone(net)}`
+  pnl.replaceChildren()
+  const pnlArrow = document.createElement("span")
+  pnlArrow.className = "pnl-arrow"
+  pnlArrow.textContent = net > 0 ? "▲" : net < 0 ? "▼" : "•"
+  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(net)}`))
+  $("pnl-split").textContent = `Realized ${signedMoney(net)} · ${positions.length} live open · ${money(openCost)} in · swept ${money(swept)}`
+}
+
 function renderLiveBook(payload) {
   const body = $("live-body")
   if (!body) return
   const summary = $("live-summary")
   body.replaceChildren()
   if (!payload || payload.armed !== true) {
+    liveBookLatest = null
     if (summary) summary.textContent = "Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control."
     const note = document.createElement("p")
     note.className = "empty-note"
@@ -1485,6 +1531,9 @@ function renderLiveBook(payload) {
     body.append(note)
     return
   }
+  liveBookLatest = payload
+  if (payload.solBalance && typeof payload.solBalance.usd === "number") liveWalletUsdLast = payload.solBalance.usd
+  applyLiveHeadlineTiles()
   const positions = Array.isArray(payload.positions) ? payload.positions : []
   const trades = Array.isArray(payload.trades) ? payload.trades : []
   const sum = payload.summary || {}
