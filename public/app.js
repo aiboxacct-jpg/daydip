@@ -1837,7 +1837,9 @@ function renderLiveBook(payload) {
   // (+$ and +%) on the right, from the payload's serve-time marks.
   // A stuck position shows "exit failing" instead of a mark: a
   // feed price it cannot actually exit at would be a phantom
-  // number. No Sell button — live exits are mirror-driven.
+  // number. Sell button included (Matt's word 2026-12-29 — QUANT
+  // the example): a manual live sell, armed-only, at the route's
+  // real price; the paper twin is untouched.
   for (const position of positions) {
     const strip = document.createElement("div")
     strip.className = "os-strip"
@@ -1881,6 +1883,26 @@ function renderLiveBook(payload) {
       val.textContent = typeof position.costUsd === "number" ? money(position.costUsd) : ""
       right.append(val)
     }
+    const sell = document.createElement("button")
+    sell.className = "os-sell"
+    sell.textContent = "Sell"
+    sell.addEventListener("click", async () => {
+      if (sell.disabled) return
+      sell.disabled = true
+      sell.textContent = "Selling…"
+      try {
+        const response = await sendIntent({ type: "live-sell", coinId: position.coinId })
+        if (!response.ok) {
+          sell.disabled = false
+          sell.textContent = "Sell"
+        }
+      } catch {
+        sell.disabled = false
+        sell.textContent = "Sell"
+      }
+      fetchLiveBook()
+    })
+    right.append(document.createTextNode(" "), sell)
     strip.append(left, right)
     rows.append(strip)
   }
