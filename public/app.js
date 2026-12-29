@@ -1934,13 +1934,22 @@ function renderLiveBook(payload) {
     const right = document.createElement("div")
     right.className = "os-right"
     if (typeof position.unrealizedPnlUsd === "number" && typeof position.unrealizedPnlPct === "number") {
-      const val = document.createElement("span")
-      val.className = `os-val ${tone(position.unrealizedPnlUsd)}`
-      val.textContent = signedMoney(position.unrealizedPnlUsd)
-      const pctEl = document.createElement("span")
-      pctEl.className = `os-pct ${tone(position.unrealizedPnlUsd)}`
-      pctEl.textContent = ` ${pct(position.unrealizedPnlPct)}`
-      right.append(val, pctEl)
+      // Matt's word 2026-12-29: a mark that rounds to $0.00 /
+      // 0.00% is noise — show whichever part is real, or nothing.
+      const showDollars = Math.abs(position.unrealizedPnlUsd) >= 0.005
+      const showPct = Math.abs(position.unrealizedPnlPct) >= 0.05
+      if (showDollars) {
+        const val = document.createElement("span")
+        val.className = `os-val ${tone(position.unrealizedPnlUsd)}`
+        val.textContent = signedMoney(position.unrealizedPnlUsd)
+        right.append(val)
+      }
+      if (showPct) {
+        const pctEl = document.createElement("span")
+        pctEl.className = `os-pct ${tone(position.unrealizedPnlUsd)}`
+        pctEl.textContent = `${showDollars ? " " : ""}${pct(position.unrealizedPnlPct)}`
+        right.append(pctEl)
+      }
     } else {
       const val = document.createElement("span")
       val.className = "os-val flat"
