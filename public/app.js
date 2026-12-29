@@ -630,6 +630,15 @@ async function fetchLadder() {
 function renderLadderWatch() {
   const el = $("np-ladder")
   if (!el) return
+  // Live view (Matt's word 2026-12-29): the watch strip shows the
+  // LIVE book's positions — the three real ones — not the paper
+  // ladder's ten. The picks grid and the rest of the Next Picks
+  // section hide in live mode (see the .live-mode CSS); this strip
+  // is the section's live face.
+  if (lastState?.mode === "live") {
+    renderLiveWatch(el)
+    return
+  }
   const byCoin = new Map((lastState?.positions ?? []).map((pos) => [pos.coinId, pos]))
   const entries = (ladderEntries || []).filter((e) => e && e.symbol)
   if (!entries.length) {
@@ -668,6 +677,45 @@ function renderLadderWatch() {
       sell.textContent = "Sell"
       chip.append(sell)
     }
+    el.append(chip)
+  }
+}
+
+// The ladder watch's live face: one chip per live position, in
+// the paper chips' format (symbol · in $ · mark %), from the
+// /livebook payload's serve-time marks. No Sell buttons — live
+// exits are mirror-driven. A stuck position reads "stuck"
+// instead of a mark it cannot exit at.
+function renderLiveWatch(el) {
+  const positions = liveBookLatest?.positions ?? []
+  if (!positions.length) {
+    el.hidden = true
+    el.innerHTML = ""
+    return
+  }
+  el.hidden = false
+  el.innerHTML = ""
+  const label = document.createElement("span")
+  label.className = "np-ladder-label"
+  label.textContent = "Live watch"
+  el.append(label)
+  for (const position of positions) {
+    const chip = document.createElement("span")
+    chip.className = "np-ladder-chip"
+    const sym = document.createElement("span")
+    sym.className = "lw-sym"
+    sym.textContent = position.symbol
+    chip.append(sym)
+    const status = document.createElement("span")
+    if (position.stuck) {
+      status.textContent = `· in $${position.costUsd} · stuck`
+    } else if (typeof position.unrealizedPnlPct === "number") {
+      const p = position.unrealizedPnlPct
+      status.textContent = `· in $${position.costUsd} · ${p >= 0 ? "+" : "-"}${Math.abs(p).toFixed(1)}%`
+    } else {
+      status.textContent = `· in $${position.costUsd}`
+    }
+    chip.append(status)
     el.append(chip)
   }
 }
@@ -909,6 +957,12 @@ function render(state) {
   const statsSection = document.querySelector(".stats")
   if (statsSection) statsSection.classList.toggle("live-mode", state.mode === "live")
   if (state.mode === "live") applyLiveHeadlineTiles()
+  // Next Picks section follows the mode too (Matt's word
+  // 2026-12-29): in live mode its paper parts (header, probe-mode
+  // line, incoming ticker, picks grid, footer note) hide — only
+  // the watch strip stays, showing the live positions.
+  const npSection = $("next-picks")
+  if (npSection) npSection.classList.toggle("live-mode", state.mode === "live")
   // Manual Desk tiles (Matt's word 2026-12-23): realized, the
   // counted record, and the corpse toll, from the same view trades
   // the Scorecard judges — suspects stay out of the record, and a
@@ -1639,6 +1693,7 @@ function renderLiveBook(payload) {
   if (payload.solBalance && typeof payload.solBalance.usd === "number") liveWalletUsdLast = payload.solBalance.usd
   applyLiveHeadlineTiles()
   renderDaily()
+  renderLadderWatch()
   const positions = Array.isArray(payload.positions) ? payload.positions : []
   const trades = Array.isArray(payload.trades) ? payload.trades : []
   const sum = payload.summary || {}

@@ -240,6 +240,13 @@ h2 { font-size: 28px; line-height: 1; }
 /* Live mode: the paper-only tiles hide — the live view shows the
    live lane's numbers only (Matt's word 2026-12-29). */
 .stats.live-mode .paper-only-stat { display: none; }
+/* Live view (2026-12-29): the Next Picks section's paper parts
+   hide in live mode; only the watch strip (live positions) stays. */
+#next-picks.live-mode .desk-head,
+#next-picks.live-mode .np-mode,
+#next-picks.live-mode .np-incoming,
+#next-picks.live-mode .np-grid,
+#next-picks.live-mode .np-note { display: none; }
 
 .stat { font-size: 34px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .stat.day { font-size: 30px; white-space: nowrap; }
