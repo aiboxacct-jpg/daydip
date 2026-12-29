@@ -1607,7 +1607,6 @@ function renderLiveBook(payload) {
     const detail = document.createElement("span")
     detail.className = "live-detail"
     const bits = []
-    if (typeof position.qty === "number") bits.push(`qty ${position.qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}`)
     if (typeof position.costUsd === "number") bits.push(`in ${money(position.costUsd)}`)
     if (typeof position.entryPriceUsd === "number") bits.push(`entry ${px(position.entryPriceUsd)}`)
     if (position.openedAt) bits.push(when(position.openedAt))
