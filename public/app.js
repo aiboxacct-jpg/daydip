@@ -1814,6 +1814,10 @@ function renderLiveBook(payload) {
   liveBookLatest = payload
   if (payload.solBalance && typeof payload.solBalance.usd === "number") liveWalletUsdLast = payload.solBalance.usd
   applyLiveHeadlineTiles()
+  // The pick cards' HOLDING tags read the live book in live mode —
+  // re-render them on the live poll too, not only on the /book
+  // cycle, so the amounts track the live positions.
+  renderNextPicks()
   renderDaily()
   renderLadderWatch()
   if (lastState) renderClosedCompact(lastState)
