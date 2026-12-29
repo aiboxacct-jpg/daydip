@@ -755,8 +755,9 @@ function renderLadderWatch() {
 // The ladder watch's live face: one chip per live position, in
 // the paper chips' format (symbol · in $ · mark %), from the
 // /livebook payload's serve-time marks. No Sell buttons — live
-// exits are mirror-driven. A stuck position reads "stuck"
-// instead of a mark it cannot exit at.
+// exits are mirror-driven. No stuck labels here either (same
+// Matt word as the strips below): a retrying position's chip
+// shows its mark like any other.
 function renderLiveWatch(el) {
   const positions = liveBookLatest?.positions ?? []
   if (!positions.length) {
@@ -778,9 +779,7 @@ function renderLiveWatch(el) {
     sym.textContent = position.symbol
     chip.append(sym)
     const status = document.createElement("span")
-    if (position.stuck) {
-      status.textContent = `· in $${position.costUsd} · stuck`
-    } else if (typeof position.unrealizedPnlPct === "number") {
+    if (typeof position.unrealizedPnlPct === "number") {
       const p = position.unrealizedPnlPct
       status.textContent = `· in $${position.costUsd} · ${p >= 0 ? "+" : "-"}${Math.abs(p).toFixed(1)}%`
     } else {
@@ -1835,9 +1834,10 @@ function renderLiveBook(payload) {
   // 2026-12-29: "format our open positions like the paper one"):
   // one line — symbol, LIVE chip, dollars in — and the live mark
   // (+$ and +%) on the right, from the payload's serve-time marks.
-  // A stuck position shows "exit failing" instead of a mark: a
-  // feed price it cannot actually exit at would be a phantom
-  // number. Sell button included (Matt's word 2026-12-29 — QUANT
+  // No stuck / "exit failing" labels (Matt's word 2026-12-29: as
+  // long as the position will eventually work, why show it) — a
+  // position whose exit is retrying shows its mark like any other.
+  // Sell button included (Matt's word 2026-12-29 — QUANT
   // the example): a manual live sell, armed-only, at the route's
   // real price; the paper twin is untouched.
   for (const position of positions) {
@@ -1852,24 +1852,13 @@ function renderLiveBook(payload) {
     chip.className = "os-rider-chip"
     chip.textContent = "LIVE"
     left.append(chip)
-    if (position.stuck) {
-      const tag = document.createElement("span")
-      tag.className = "os-tag"
-      tag.textContent = " · STUCK"
-      left.append(tag)
-    }
     const inEl = document.createElement("span")
     inEl.className = "os-in"
     inEl.textContent = ` · ${money(position.costUsd)} in`
     left.append(inEl)
     const right = document.createElement("div")
     right.className = "os-right"
-    if (position.stuck) {
-      const val = document.createElement("span")
-      val.className = "os-val down"
-      val.textContent = "exit failing"
-      right.append(val)
-    } else if (typeof position.unrealizedPnlUsd === "number" && typeof position.unrealizedPnlPct === "number") {
+    if (typeof position.unrealizedPnlUsd === "number" && typeof position.unrealizedPnlPct === "number") {
       const val = document.createElement("span")
       val.className = `os-val ${tone(position.unrealizedPnlUsd)}`
       val.textContent = signedMoney(position.unrealizedPnlUsd)
