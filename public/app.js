@@ -218,6 +218,13 @@ function renderClosedCompact(state) {
   const wrap = $("cc-rows")
   if (!wrap) return
   wrap.replaceChildren()
+  // Live view (Matt's word 2026-12-29: "this is still on paper
+  // trades — make it ours"): the section lists the live book's
+  // closes while the book is in live mode.
+  if (state.mode === "live") {
+    renderLiveClosedCompact(wrap)
+    return
+  }
   const all = state.trades || []
   // Flat probe churn hidden (Matt's word 2026-12-24, display only):
   // a $0.10 probe whose price never moves exits flat and books
@@ -273,6 +280,70 @@ function renderClosedCompact(state) {
     note.textContent = `${hidden} flat $0.00 probe closes hidden`
     wrap.append(note)
   }
+}
+
+// The Closed trades section's live face: the live book's latest
+// closes in the same compact rows. A retired position (booked
+// out at −100% with no sell transaction) reads "RETIRED — no
+// exit" like the paper CORPSE rows; a rider close says so;
+// everything else is a plain live close.
+function renderLiveClosedCompact(wrap) {
+  const trades = liveBookLatest?.trades ?? []
+  if (!trades.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-empty"
+    note.textContent = "No live closes yet."
+    wrap.append(note)
+    return
+  }
+  for (const trade of [...trades].reverse().slice(0, 8)) {
+    const row = document.createElement("div")
+    row.className = "cc-row"
+    const left = document.createElement("span")
+    const sym = document.createElement("span")
+    sym.className = "cc-sym"
+    sym.textContent = trade.symbol
+    left.append(sym, document.createTextNode(" "))
+    const retired = trade.pnlPct === -100 && !trade.sellTx
+    if (retired) {
+      const tag = document.createElement("span")
+      tag.className = "cc-corpse"
+      tag.textContent = "RETIRED — no exit"
+      left.append(tag)
+    } else {
+      const reason = document.createElement("span")
+      reason.className = "cc-reason"
+      reason.textContent = trade.ride ? "rider close" : "live close"
+      left.append(reason)
+    }
+    const pnl = document.createElement("span")
+    pnl.className = `cc-pnl ${tone(trade.pnlUsd)}`
+    pnl.textContent = signedMoney(trade.pnlUsd)
+    row.append(left, pnl)
+    wrap.append(row)
+  }
+}
+
+// The footer line's live face: the live book's full count.
+function renderLiveRawLine() {
+  const rawLine = $("raw-line")
+  if (!rawLine) return
+  const payload = liveBookLatest
+  if (!payload) {
+    rawLine.hidden = true
+    rawLine.textContent = ""
+    return
+  }
+  const sum = payload.summary || {}
+  const bits = [
+    `Live book, everything counted: ${sum.closedCount ?? 0} closed · ${sum.wins ?? 0}W–${sum.losses ?? 0}L · net ${signedMoney(sum.netPnlUsd ?? 0)}`,
+    `swept ${money(payload.totalSweptUsd ?? 0)} to USDC`,
+  ]
+  if (payload.solBalance && typeof payload.solBalance.usd === "number") {
+    bits.push(`wallet ${money(payload.solBalance.usd)}${payload.solBalanceStale ? " (last good read)" : ""}`)
+  }
+  rawLine.hidden = false
+  rawLine.textContent = `${bits.join(" · ")}.`
 }
 
 // Next picks (Manual Desk, Matt's word 2026-12-23): the runner's
@@ -1044,11 +1115,15 @@ function render(state) {
     ? `${rideTop.count} rider${rideTop.count === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((rideTop.flatLineUsd / rideTop.count) * 100) / 100)} each on ${money(Math.round((rideTop.flatLineUsd / (0.08 * rideTop.count)) * 100) / 100)} \u00b7 ${signedMoney(rideTop.flatLineUsd)} total`
     : "No riders yet"
   const rawLine = $("raw-line")
-  const q = state.quarantinedUsd || 0
-  const heldOut = state.markSuspectExcludedUsd || 0
-  const u = state.unroutableUsd || 0
-  const uCount = state.unroutableCount || 0
-  if (q || heldOut || uCount) {
+  // Live view: the footer line is the live book's count (rendered
+  // by renderLiveRawLine); the paper quarantine figures below are
+  // zeroed out so the paper line never fires in live mode.
+  if (state.mode === "live") renderLiveRawLine()
+  const q = state.mode === "live" ? 0 : state.quarantinedUsd || 0
+  const heldOut = state.mode === "live" ? 0 : state.markSuspectExcludedUsd || 0
+  const u = state.mode === "live" ? 0 : state.unroutableUsd || 0
+  const uCount = state.mode === "live" ? 0 : state.unroutableCount || 0
+  if (state.mode !== "live" && (q || heldOut || uCount)) {
     rawLine.hidden = false
     const parts = [
       `Including everything the paper book booked: cash ${money(state.cash + q + u)} · equity ${money(state.equity + q + heldOut + u)} · P&L ${signedMoney(state.totalPnl + q + heldOut + u)}`,
@@ -1063,7 +1138,7 @@ function render(state) {
       parts.push(`${signedMoney(heldOut)} of suspect open marks held out of equity on ${state.markSuspectCount} position${state.markSuspectCount === 1 ? "" : "s"} — valued at the last trusted mark instead`)
     }
     rawLine.textContent = `${parts.join(" — ")}. The headline numbers above are the official record.`
-  } else {
+  } else if (state.mode !== "live") {
     rawLine.hidden = true
     rawLine.textContent = ""
   }
@@ -1682,6 +1757,8 @@ function renderLiveBook(payload) {
   if (!payload || payload.armed !== true) {
     liveBookLatest = null
     renderDaily()
+    if (lastState) renderClosedCompact(lastState)
+    renderLiveRawLine()
     if (summary) summary.textContent = "Real SOL trades at $2 test size on Solana only. The paper book above keeps running as the control."
     const note = document.createElement("p")
     note.className = "empty-note"
@@ -1694,6 +1771,8 @@ function renderLiveBook(payload) {
   applyLiveHeadlineTiles()
   renderDaily()
   renderLadderWatch()
+  if (lastState) renderClosedCompact(lastState)
+  renderLiveRawLine()
   const positions = Array.isArray(payload.positions) ? payload.positions : []
   const trades = Array.isArray(payload.trades) ? payload.trades : []
   const sum = payload.summary || {}
