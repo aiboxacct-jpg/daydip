@@ -1102,17 +1102,23 @@ function render(state) {
     corpsesTile.textContent = corpseTrades.length ? `${corpseTrades.length} · ${signedMoney(-deducted)}` : "0"
   }
   const rideTop = state.rideLane || { count: 0, totalPnlUsd: 0, flatLineUsd: 0, bestPeakPct: null }
-  const ridersPnl = $("riders-pnl")
-  ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
-  ridersPnl.textContent = signedMoney(rideTop.totalPnlUsd)
-  // Riders meta (Matt's word 2026-12-26): spell out the per-rider
-  // flat math on the actual size basis - the bare total ("+$10.00")
-  // read as a $10 trade size when it was 25 riders x $0.40 on $5.
-  // Both figures derive from flatLineUsd so the label stays honest
-  // if sizes ever mix (they become the average rider's numbers).
-  $("riders-meta").textContent = rideTop.count
-    ? `${rideTop.count} rider${rideTop.count === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((rideTop.flatLineUsd / rideTop.count) * 100) / 100)} each on ${money(Math.round((rideTop.flatLineUsd / (0.08 * rideTop.count)) * 100) / 100)} \u00b7 ${signedMoney(rideTop.flatLineUsd)} total`
-    : "No riders yet"
+  // Live view: applyLiveHeadlineTiles owns this tile (the live
+  // lane's rider numbers) — the paper figures must not overwrite
+  // it there (Matt's word 2026-12-29: riders tile back in the
+  // live area).
+  if (state.mode !== "live") {
+    const ridersPnl = $("riders-pnl")
+    ridersPnl.className = `stat ${tone(rideTop.totalPnlUsd)}`
+    ridersPnl.textContent = signedMoney(rideTop.totalPnlUsd)
+    // Riders meta (Matt's word 2026-12-26): spell out the per-rider
+    // flat math on the actual size basis - the bare total ("+$10.00")
+    // read as a $10 trade size when it was 25 riders x $0.40 on $5.
+    // Both figures derive from flatLineUsd so the label stays honest
+    // if sizes ever mix (they become the average rider's numbers).
+    $("riders-meta").textContent = rideTop.count
+      ? `${rideTop.count} rider${rideTop.count === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((rideTop.flatLineUsd / rideTop.count) * 100) / 100)} each on ${money(Math.round((rideTop.flatLineUsd / (0.08 * rideTop.count)) * 100) / 100)} \u00b7 ${signedMoney(rideTop.flatLineUsd)} total`
+      : "No riders yet"
+  }
   const rawLine = $("raw-line")
   // Live view: the footer line is the live book's count (rendered
   // by renderLiveRawLine); the paper quarantine figures below are
@@ -1734,6 +1740,20 @@ async function sweepLiveProfit(button, amountInput, sweepable) {
 function applyLiveHeadlineTiles() {
   const payload = liveBookLatest
   if (!payload) return
+  // Riders tile in the live view (Matt's word 2026-12-29: add it
+  // back into this area): the live lane's closed rider trades in
+  // the paper tile's own format — total rider P&L up top, the
+  // flat-line math in the meta (what each rider would have made
+  // selling flat at the +8% take-profit instead of riding).
+  const riderTrades = (Array.isArray(payload.trades) ? payload.trades : []).filter((t) => t.ride)
+  const riderTotal = riderTrades.reduce((s, t) => s + (Number(t.pnlUsd) || 0), 0)
+  const riderFlat = riderTrades.reduce((s, t) => s + 0.08 * (Number(t.costUsd) || 0), 0)
+  const ridersPnlEl = $("riders-pnl")
+  ridersPnlEl.className = `stat ${tone(riderTotal)}`
+  ridersPnlEl.textContent = signedMoney(riderTotal)
+  $("riders-meta").textContent = riderTrades.length
+    ? `${riderTrades.length} rider${riderTrades.length === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((riderFlat / riderTrades.length) * 100) / 100)} each on ${money(Math.round((riderFlat / (0.08 * riderTrades.length)) * 100) / 100)} \u00b7 ${signedMoney(riderFlat)} total`
+    : "No riders yet"
   const walletUsd = payload.solBalance && typeof payload.solBalance.usd === "number"
     ? payload.solBalance.usd
     : liveWalletUsdLast
