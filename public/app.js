@@ -296,7 +296,18 @@ function renderLiveClosedCompact(wrap) {
     wrap.append(note)
     return
   }
-  for (const trade of [...trades].reverse().slice(0, 8)) {
+  // Matt's word 2026-12-29: hide the $0.00 closes (5¢ probes
+  // rounding to zero) — they carry no information in the list.
+  // The footer line still counts everything.
+  const visible = trades.filter((t) => Math.abs(t.pnlUsd) >= 0.005)
+  const hidden = trades.length - visible.length
+  if (!visible.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-empty"
+    note.textContent = "No live closes over $0.00 yet."
+    wrap.append(note)
+  }
+  for (const trade of [...visible].reverse().slice(0, 8)) {
     const row = document.createElement("div")
     row.className = "cc-row"
     const left = document.createElement("span")
@@ -321,6 +332,12 @@ function renderLiveClosedCompact(wrap) {
     pnl.textContent = signedMoney(trade.pnlUsd)
     row.append(left, pnl)
     wrap.append(row)
+  }
+  if (hidden) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-hidden-note"
+    note.textContent = `${hidden} flat $0.00 closes hidden`
+    wrap.append(note)
   }
 }
 
