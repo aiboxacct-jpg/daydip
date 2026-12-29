@@ -380,6 +380,16 @@ function renderQuickSell(state) {
   )
   openSymbolSet = new Set(positions.map((p) => p.symbol))
   renderIncoming()
+  // Live view (Matt's word 2026-12-29): the paper book's open
+  // positions have no reason to sit on the live tab — hide the
+  // whole section while the book is in live mode. (The held-symbol
+  // set above still updates, so the incoming ticker keeps marking
+  // held coins.)
+  if (state.mode === "live") {
+    section.replaceChildren()
+    section.hidden = true
+    return
+  }
   section.replaceChildren()
   section.hidden = positions.length === 0
   if (!positions.length) return
