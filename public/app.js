@@ -734,11 +734,13 @@ async function fetchLadder() {
 function renderLadderWatch() {
   const el = $("np-ladder")
   if (!el) return
-  // Live view (Matt's word 2026-12-29): the watch strip shows the
-  // LIVE book's positions — the three real ones — not the paper
-  // ladder's ten. The picks grid and the rest of the Next Picks
-  // section hide in live mode (see the .live-mode CSS); this strip
-  // is the section's live face.
+  // Live views (Matt's word 2026-12-29, extended 2026-12-30):
+  // the watch strip shows the ACTIVE book's positions (the live
+  // lane's, or the sim control lane's in the Live Test view) in
+  // the full ladder-watch format — not the paper ladder's coins.
+  // The picks grid and the rest of the Next Picks section hide
+  // in live mode (see the .live-mode CSS); this strip is the
+  // section's live face.
   if (lastState?.mode === "live") {
     renderLiveWatch(el)
     return
@@ -785,14 +787,21 @@ function renderLadderWatch() {
   }
 }
 
-// The ladder watch's live face: one chip per live position, in
-// the paper chips' format (symbol · in $ · mark %), from the
-// /livebook payload's serve-time marks. No Sell buttons — live
-// exits are mirror-driven. No stuck labels here either (same
-// Matt word as the strips below): a retrying position's chip
-// shows its mark like any other.
+// The ladder watch's live face (Matt's word 2026-12-30: "can we
+// add a ladder watch?" — the live views get the paper strip's
+// full format): one chip per position in the paper chips' format
+// (symbol · in $ · mark % · next step / top step), from the
+// active book's serve-time marks. The ladder steps are THIS
+// lane's own: live probes are $0.05 with the top step at the
+// live size setting; the sim book carries its own top step from
+// the race payload. Live chips carry a Sell pill wired to the
+// same live-sell intent as the position strips; sim chips don't
+// (fake money — nothing to sell). No stuck labels here either
+// (same Matt word as the strips below): a retrying position's
+// chip shows its mark like any other.
 function renderLiveWatch(el) {
-  const positions = activeBook()?.positions ?? []
+  const book = activeBook()
+  const positions = book?.positions ?? []
   if (!positions.length) {
     el.hidden = true
     el.innerHTML = ""
@@ -802,8 +811,12 @@ function renderLiveWatch(el) {
   el.innerHTML = ""
   const label = document.createElement("span")
   label.className = "np-ladder-label"
-  label.textContent = "Live watch"
+  label.textContent = "Ladder watch"
   el.append(label)
+  const probeUsd = 0.05
+  const topStepUsd = book?.sim
+    ? (typeof book.topStepUsd === "number" && book.topStepUsd > 0 ? book.topStepUsd : null)
+    : (typeof lastState?.settings?.liveTestBuyUsd === "number" && lastState.settings.liveTestBuyUsd > 0 ? lastState.settings.liveTestBuyUsd : null)
   for (const position of positions) {
     const chip = document.createElement("span")
     chip.className = "np-ladder-chip live-watch-chip"
@@ -812,13 +825,24 @@ function renderLiveWatch(el) {
     sym.textContent = position.symbol
     chip.append(sym)
     const status = document.createElement("span")
+    let text = `· in $${position.costUsd}`
     if (typeof position.unrealizedPnlPct === "number") {
       const p = position.unrealizedPnlPct
-      status.textContent = `· in $${position.costUsd} · ${p >= 0 ? "+" : "-"}${Math.abs(p).toFixed(1)}%`
-    } else {
-      status.textContent = `· in $${position.costUsd}`
+      text += ` · ${p >= 0 ? "+" : "-"}${Math.abs(p).toFixed(1)}%`
     }
+    if (topStepUsd !== null) {
+      text += position.costUsd <= probeUsd + 0.001 ? ` · next $${topStepUsd}` : " · top step"
+    }
+    status.textContent = text
     chip.append(status)
+    if (!book?.sim) {
+      const sell = document.createElement("button")
+      sell.type = "button"
+      sell.className = "lw-sell"
+      sell.dataset.liveSell = position.coinId
+      sell.textContent = "Sell"
+      chip.append(sell)
+    }
     el.append(chip)
   }
 }
@@ -2102,6 +2126,7 @@ function simAsLiveBook(race) {
   for (const d of lane.daily || []) { wins += d.wins || 0; losses += d.losses || 0 }
   return {
     sim: true,
+    topStepUsd: typeof lane.topStepUsd === "number" ? lane.topStepUsd : null,
     positions: lane.positions || [],
     trades: lane.trades || [],
     sweeps: [],
@@ -2404,8 +2429,20 @@ $("np-grid").addEventListener("click", (event) => {
 })
 
 // Ladder watch Sell buttons: the same book-key sell intent as the
-// open-position strips and the HOLDING pick tiles.
+// open-position strips and the HOLDING pick tiles. Live chips
+// carry data-live-sell instead — the live-sell intent, exactly
+// as the live strips fire it.
 $("np-ladder").addEventListener("click", (event) => {
+  const liveButton = event.target.closest("button[data-live-sell]")
+  if (liveButton) {
+    if (liveButton.disabled) return
+    liveButton.disabled = true
+    sendIntent({ type: "live-sell", coinId: liveButton.dataset.liveSell })
+      .then((payload) => setMessage(payload.message || "Sold."))
+      .catch((error) => setMessage(error instanceof Error ? error.message : "The sale didn't happen.", true))
+      .finally(() => showAccount())
+    return
+  }
   const button = event.target.closest("button[data-sell]")
   if (!button || button.disabled) return
   button.disabled = true
