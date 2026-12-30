@@ -1996,47 +1996,14 @@ function renderLiveBook(payload) {
     strip.append(left, right)
     rows.append(strip)
   }
-  // Same hide rule as the Closed section (Matt's word
-  // 2026-12-29): flat $0.00 closes don't render here either.
-  const visibleTrades = trades.filter((t) => Math.abs(t.pnlUsd) >= 0.005)
-  const hiddenTrades = trades.length - visibleTrades.length
-  for (const trade of [...visibleTrades].slice(-8).reverse()) {
-    const row = document.createElement("div")
-    row.className = "live-row"
-    const left = document.createElement("span")
-    const sym = document.createElement("span")
-    sym.className = "live-sym"
-    sym.textContent = trade.symbol || trade.coinId || "—"
-    left.append(sym)
-    const badge = document.createElement("span")
-    badge.className = "live-badge"
-    badge.textContent = "CLOSED"
-    left.append(badge)
-    const detail = document.createElement("span")
-    detail.className = "live-detail"
-    const bits = []
-    if (typeof trade.costUsd === "number") bits.push(`in ${money(trade.costUsd)}`)
-    if (typeof trade.proceedsUsd === "number") bits.push(`out ${money(trade.proceedsUsd)}`)
-    if (trade.closedAt) bits.push(when(trade.closedAt))
-    detail.textContent = bits.length ? ` ${bits.join(" · ")}` : ""
-    left.append(detail)
-    const right = document.createElement("span")
-    if (typeof trade.pnlUsd === "number") {
-      right.className = `live-pnl ${tone(trade.pnlUsd)}`
-      right.textContent = typeof trade.pnlPct === "number"
-        ? `${signedMoney(trade.pnlUsd)} (${pct(trade.pnlPct)})`
-        : signedMoney(trade.pnlUsd)
-    }
-    row.append(left, right)
-    rows.append(row)
-  }
+  // No closed-trades list in this card (Matt's word
+  // 2026-12-29, on the new-format screenshot: "it should
+  // look like that not this" — the CLOSED-chip rows and the
+  // "flat closes hidden" line sat under the open strips).
+  // The live area shows the open strips only; the live
+  // closes live in the page's Closed Trades section, which
+  // lists the live book while the book is in live mode.
   body.append(rows)
-  if (hiddenTrades) {
-    const note = document.createElement("p")
-    note.className = "empty-note cc-hidden-note"
-    note.textContent = `${hiddenTrades} flat $0.00 closes hidden`
-    body.append(note)
-  }
 }
 
 $("mode-paper").addEventListener("click", () => setMode("paper"))
