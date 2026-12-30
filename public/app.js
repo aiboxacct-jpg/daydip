@@ -1643,6 +1643,15 @@ function tickClock() {
 // is live AND a wallet key parses AND the server-side arm flag is
 // set — and the flag is not settable from this page.
 let siteMode = "paper"
+// The live area has two views (Matt's word 2026-12-29 evening:
+// break the toggle up — Paper / Live Test / Live). "Live" is a
+// VIEW only: the server mode stays binary (paper/live), the
+// lane's size never changes on a view switch, and the full-size
+// go stays a separate word. The choice is a display preference
+// kept in browser storage like the theme; it never reaches the
+// runner and switching between the two live views needs no key.
+let liveView = "test"
+try { if (window.localStorage.getItem("daydip-live-view") === "full") liveView = "full" } catch { /* storage unavailable */ }
 let liveBookInFlight = false
 let liveBookFetchedAt = 0
 let simRaceInFlight = false
@@ -1660,11 +1669,16 @@ function paintMode(view) {
   const live = siteMode === "live"
   const paperBtn = $("mode-paper")
   const liveBtn = $("mode-live")
+  const fullBtn = $("mode-livefull")
   if (paperBtn && liveBtn) {
     paperBtn.classList.toggle("active", !live)
     paperBtn.setAttribute("aria-pressed", live ? "false" : "true")
-    liveBtn.classList.toggle("active", live)
-    liveBtn.setAttribute("aria-pressed", live ? "true" : "false")
+    liveBtn.classList.toggle("active", live && liveView === "test")
+    liveBtn.setAttribute("aria-pressed", live && liveView === "test" ? "true" : "false")
+  }
+  if (fullBtn) {
+    fullBtn.classList.toggle("active", live && liveView === "full")
+    fullBtn.setAttribute("aria-pressed", live && liveView === "full" ? "true" : "false")
   }
   const banner = $("live-banner")
   if (banner) {
@@ -1673,10 +1687,14 @@ function paintMode(view) {
     // setting like every other size label (the static HTML text
     // hardcoded $3 and was still showing it after the move to
     // $2.50 — Matt's screenshot, 2026-12-29).
-    if (live) banner.textContent = "LIVE TEST MODE — real SOL trades at " + liveSizeText() + " test size. Paper book keeps running as the control."
+    if (live) banner.textContent = liveView === "full"
+      ? "LIVE MODE — real SOL trades at " + liveSizeText() + " test size. Full size is a separate switch, not this view."
+      : "LIVE TEST MODE — real SOL trades at " + liveSizeText() + " test size. Paper book keeps running as the control."
   }
   const card = $("live-test-card")
   if (card) card.hidden = !live
+  const cardTitle = $("live-card-title")
+  if (cardTitle) cardTitle.textContent = liveView === "full" ? "Live" : "Live test"
   const simCard = $("sim-card")
   if (simCard) simCard.hidden = !live
   if (live) maybeFetchSimRace()
@@ -1701,7 +1719,9 @@ function setMode(next) {
     try {
       await sendIntent({ type: "settings", patch: { mode: next } })
       setMessage(next === "live"
-        ? "Live test mode on — real SOL trades at " + liveSizeText() + " test size. The paper book keeps running as the control."
+        ? liveView === "full"
+          ? "Live mode on — real SOL trades at " + liveSizeText() + " test size. This view changed nothing about size."
+          : "Live test mode on — real SOL trades at " + liveSizeText() + " test size. The paper book keeps running as the control."
         : "Paper mode — no real money.")
     } catch (error) {
       siteMode = prev
@@ -1711,6 +1731,22 @@ function setMode(next) {
       showAccount()
     }
   })
+}
+
+// Switch between the two live views (Live Test / Live). Purely
+// a view change: when the server is already in live mode this
+// repaints and re-renders with no intent and no key; from paper
+// it goes through the normal key-gated mode switch, landing in
+// the chosen view.
+function setLiveView(next) {
+  liveView = next
+  try { window.localStorage.setItem("daydip-live-view", next) } catch { /* ignore */ }
+  if (siteMode !== "live") {
+    setMode("live")
+    return
+  }
+  paintMode({ mode: siteMode })
+  if (liveBookLatest) renderLiveBook(liveBookLatest)
 }
 
 function maybeFetchLiveBook() {
@@ -2151,7 +2187,8 @@ function renderLiveBook(payload) {
 }
 
 $("mode-paper").addEventListener("click", () => setMode("paper"))
-$("mode-live").addEventListener("click", () => setMode("live"))
+$("mode-live").addEventListener("click", () => setLiveView("test"))
+$("mode-livefull").addEventListener("click", () => setLiveView("full"))
 
 $("paper-usdc-sweep").addEventListener("click", () => sweepPaperProfit())
 $("paper-usdc-unsweep").addEventListener("click", () => unsweepPaperProfit())

@@ -29,6 +29,7 @@
         <div class="mode-toggle" role="group" aria-label="Trading mode">
           <button id="mode-paper" type="button" class="mode-option active" aria-pressed="true">Paper</button>
           <button id="mode-live" type="button" class="mode-option" aria-pressed="false">Live Test</button>
+          <button id="mode-livefull" type="button" class="mode-option" aria-pressed="false">Live</button>
         </div>
         <button id="refresh-all" type="button">Refresh</button>
         <button id="theme-toggle" type="button">☀️ Light</button>
@@ -129,7 +130,7 @@
          is disarmed it reads "Live test not armed yet". -->
     <section id="live-test-card" class="live-test" aria-label="Live test" hidden>
       <div class="desk-head">
-        <h2 class="desk-label">Live test</h2>
+        <h2 id="live-card-title" class="desk-label">Live test</h2>
       </div>
       <p id="live-summary" class="meta">Real SOL trades at $2.50 test size on Solana only. The paper book above keeps running as the control.</p>
       <div id="live-body">
