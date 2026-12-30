@@ -2029,6 +2029,26 @@ async function sweepLiveProfit(button, amountInput, sweepable) {
   }
 }
 
+// Auto-sweep toggle for the live lane (Matt's word 2026-12-30):
+// POST the live-autosweep intent with the stored book key, then
+// re-fetch /livebook and show the outcome via liveSweepNote, the
+// same note line the manual sweep uses. OFF stops the runner's
+// automatic sweeps only — the manual Take profit button keeps
+// working either way.
+async function toggleLiveAutoSweep(button, enabled) {
+  if (button.disabled) return
+  button.disabled = true
+  try {
+    const payload = await sendIntent({ type: "live-autosweep", enabled })
+    liveSweepNote = payload && payload.message ? payload.message : "The auto-sweep toggle didn't take."
+  } catch (error) {
+    liveSweepNote = error instanceof Error ? error.message : "The auto-sweep toggle didn't take."
+  } finally {
+    liveBookFetchedAt = 0
+    await fetchLiveBook()
+  }
+}
+
 // The live book counts as armed only when the runner says so
 // (armed === true: mode live + wallet key + arm flag on the runner).
 // Anything else — a 404, an error, a disarmed payload — lands on the
@@ -2211,6 +2231,16 @@ function renderLiveBook(payload) {
   sweepBtn.textContent = sweepable > 0 ? `Take profit → USDC (${money(sweepable)})` : "Take profit → USDC"
   sweepBtn.addEventListener("click", () => sweepLiveProfit(sweepBtn, sweepAmountInput, sweepable))
   sweepRow.append(sweepAmountLabel, sweepBtn)
+  // Auto-sweep toggle (Matt's word 2026-12-30): the paper panel
+  // has one; the live panel gets the same. State comes from the
+  // runner's /livebook payload on every render, so it reads true
+  // on every device.
+  const autoSweepBtn = document.createElement("button")
+  autoSweepBtn.type = "button"
+  const autoSweepOn = payload.autoSweep !== false
+  autoSweepBtn.textContent = autoSweepOn ? "Auto-sweep: ON" : "Auto-sweep: OFF"
+  autoSweepBtn.addEventListener("click", () => toggleLiveAutoSweep(autoSweepBtn, !autoSweepOn))
+  sweepRow.append(autoSweepBtn)
   body.append(sweepRow)
   if (liveSweepNote) {
     const note = document.createElement("p")
