@@ -389,6 +389,22 @@ function ladderTopStepUsd() {
 function stepLabelUsd(n) {
   return Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`
 }
+
+// Pick narratives are written once for all three views; the top
+// step inside them arrives as a {TOP_STEP} token, filled here
+// with the ACTIVE lane's own top step — paper: the ladder's top
+// step; live: the live size setting; sim: the control lane's
+// own top step. (Matt's catch 2026-12-30: a live MM card read
+// "the usual $1 only" when the live top step is $0.50.)
+function whyForView(why) {
+  if (!why) return ""
+  if (!why.includes("{TOP_STEP}")) return why
+  let top = null
+  if (viewMode === "test") top = typeof simBookLatest?.topStepUsd === "number" ? simBookLatest.topStepUsd : 5
+  else if (viewMode === "live") top = typeof lastState?.settings?.liveTestBuyUsd === "number" && lastState.settings.liveTestBuyUsd > 0 ? lastState.settings.liveTestBuyUsd : null
+  else top = ladderTopStepUsd()
+  return why.replaceAll("{TOP_STEP}", top !== null ? stepLabelUsd(top) : "top step")
+}
 function applyLadderSteps(payload) {
   if (payload && Array.isArray(payload.ladderStepsUsd) && payload.ladderStepsUsd.length > 0) {
     ladderStepsUsd = payload.ladderStepsUsd
@@ -623,7 +639,7 @@ function renderNextPicks() {
       meta.textContent = `Liq ${compactUsd(liq || 0)} · Vol ${compactUsd(vol || 0)} · RT ${rt} · gap ${gap} · ${npAge(pick.ageMinutes)}`
       const why = document.createElement("div")
       why.className = "np-why"
-      why.textContent = pick.why || ""
+      why.textContent = whyForView(pick.why)
       tile.append(meta, why)
       const held = heldByCoinId.get(pick.coinId)
       if (held) {
@@ -681,7 +697,7 @@ function renderNextPicks() {
     } else {
       const trap = document.createElement("div")
       trap.className = "np-trap"
-      trap.textContent = `TRAP — ${pick.trapReason || "failed the route test"} · ${npAge(pick.ageMinutes)}. ${pick.why || ""}`
+      trap.textContent = `TRAP — ${pick.trapReason || "failed the route test"} · ${npAge(pick.ageMinutes)}. ${whyForView(pick.why)}`
       tile.append(trap)
       // Traps only: a small × dismisses the tile from this
       // screen's view (persisted against this computedAt — the
