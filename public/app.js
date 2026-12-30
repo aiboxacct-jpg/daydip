@@ -1695,9 +1695,14 @@ function paintMode(view) {
   if (card) card.hidden = !live
   const cardTitle = $("live-card-title")
   if (cardTitle) cardTitle.textContent = liveView === "full" ? "Live" : "Live test"
+  // The Simulation — practice section lives on the PAPER tab
+  // (Matt's word 2026-12-29 evening: practice belongs with
+  // paper, like it was originally — not on the live tabs). The
+  // sim lanes themselves keep running on the runner whatever
+  // tab is showing; only the display moved.
   const simCard = $("sim-card")
-  if (simCard) simCard.hidden = !live
-  if (live) maybeFetchSimRace()
+  if (simCard) simCard.hidden = live
+  if (!live) maybeFetchSimRace()
   // The USDC sweep rehearsal is the paper-mode mirror of the live
   // sweep button: visible only in paper mode.
   const sim = $("paper-usdc")
