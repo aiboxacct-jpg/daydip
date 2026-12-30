@@ -1666,7 +1666,14 @@ function paintMode(view) {
     liveBtn.setAttribute("aria-pressed", live ? "true" : "false")
   }
   const banner = $("live-banner")
-  if (banner) banner.hidden = !live
+  if (banner) {
+    banner.hidden = !live
+    // The banner's size text derives from the live test size
+    // setting like every other size label (the static HTML text
+    // hardcoded $3 and was still showing it after the move to
+    // $2.50 — Matt's screenshot, 2026-12-29).
+    if (live) banner.textContent = "LIVE TEST MODE — real SOL trades at " + liveSizeText() + " test size. Paper book keeps running as the control."
+  }
   const card = $("live-test-card")
   if (card) card.hidden = !live
   // The USDC sweep rehearsal is the paper-mode mirror of the live
