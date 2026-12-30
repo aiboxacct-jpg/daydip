@@ -1910,28 +1910,54 @@ function renderLiveBook(payload) {
   }
   const rows = document.createElement("div")
   rows.className = "live-rows"
-  // Open live positions in the paper strip format (Matt's word
-  // 2026-12-29: "format our open positions like the paper one"):
-  // one line — symbol, LIVE chip, dollars in — and the live mark
-  // (+$ and +%) on the right, from the payload's serve-time marks.
-  // No stuck / "exit failing" labels (Matt's word 2026-12-29: as
-  // long as the position will eventually work, why show it) — a
-  // position whose exit is retrying shows its mark like any other.
-  // Sell button included (Matt's word 2026-12-29 — QUANT
-  // the example): a manual live sell, armed-only, at the route's
-  // real price; the paper twin is untouched.
-  for (const position of positions) {
+  // Open live positions in the paper strip format, exactly
+  // (Matt's word 2026-12-29, screenshot sent via the main
+  // chat): symbol, the paper strip's green probe tag carrying
+  // the probe's actual dollars (the live probe is $0.05), the
+  // paper strip's chain tag, "· $ in", and the live mark as
+  // signed $ and % together on the right — both parts always
+  // print when a mark exists (the screenshot shows "$0.00
+  // +3.51%" and "$0.00 0.00%"), colored by the mark's sign.
+  // A live rider gets the paper strip's blinking RIDER chip
+  // with its own live peak. No LIVE chip, and no stuck /
+  // "exit failing" labels (Matt's word 2026-12-29). A
+  // position with no mark (no price and no route) prints no
+  // right-side number at all — never an invented one. The
+  // Sell pill stays the manual live sell: armed-only, the
+  // route's real price, orphan escape hatch included; the
+  // paper twin is untouched.
+  const markOf = (p) => (typeof p.unrealizedPnlUsd === "number" ? p.unrealizedPnlUsd : -1e9)
+  const sortedPositions = [...positions].sort(
+    (a, b) => (b.ride ? 1 : 0) - (a.ride ? 1 : 0) || markOf(b) - markOf(a),
+  )
+  for (const position of sortedPositions) {
     const strip = document.createElement("div")
-    strip.className = "os-strip"
+    strip.className = position.ride ? "os-strip riding" : "os-strip"
     const left = document.createElement("div")
     const sym = document.createElement("span")
     sym.className = "os-sym"
     sym.textContent = position.symbol || position.coinId || "—"
     left.append(sym)
-    const chip = document.createElement("span")
-    chip.className = "os-rider-chip"
-    chip.textContent = "LIVE"
-    left.append(chip)
+    if (position.ride) {
+      const chip = document.createElement("span")
+      chip.className = "os-rider-chip"
+      chip.textContent = typeof position.peakPnlPct === "number"
+        ? `RIDER · peak ${pct(position.peakPnlPct)}`
+        : "RIDER"
+      left.append(chip)
+    }
+    if (typeof position.costUsd === "number" && Math.abs(position.costUsd - 0.05) < 0.001) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` probe ${money(position.costUsd)}`
+      left.append(tag)
+    }
+    if (typeof position.coinId === "string" && !position.coinId.startsWith("solana:")) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` · ${chainLabel(position.coinId)}`
+      left.append(tag)
+    }
     const inEl = document.createElement("span")
     inEl.className = "os-in"
     inEl.textContent = ` · ${money(position.costUsd)} in`
@@ -1939,27 +1965,13 @@ function renderLiveBook(payload) {
     const right = document.createElement("div")
     right.className = "os-right"
     if (typeof position.unrealizedPnlUsd === "number" && typeof position.unrealizedPnlPct === "number") {
-      // Matt's word 2026-12-29: a mark that rounds to $0.00 /
-      // 0.00% is noise — show whichever part is real, or nothing.
-      const showDollars = Math.abs(position.unrealizedPnlUsd) >= 0.005
-      const showPct = Math.abs(position.unrealizedPnlPct) >= 0.05
-      if (showDollars) {
-        const val = document.createElement("span")
-        val.className = `os-val ${tone(position.unrealizedPnlUsd)}`
-        val.textContent = signedMoney(position.unrealizedPnlUsd)
-        right.append(val)
-      }
-      if (showPct) {
-        const pctEl = document.createElement("span")
-        pctEl.className = `os-pct ${tone(position.unrealizedPnlUsd)}`
-        pctEl.textContent = `${showDollars ? " " : ""}${pct(position.unrealizedPnlPct)}`
-        right.append(pctEl)
-      }
-    } else {
       const val = document.createElement("span")
-      val.className = "os-val flat"
-      val.textContent = typeof position.costUsd === "number" ? money(position.costUsd) : ""
-      right.append(val)
+      val.className = `os-val ${tone(position.unrealizedPnlPct)}`
+      val.textContent = signedMoney(position.unrealizedPnlUsd)
+      const pctEl = document.createElement("span")
+      pctEl.className = `os-pct ${tone(position.unrealizedPnlPct)}`
+      pctEl.textContent = ` ${pct(position.unrealizedPnlPct)}`
+      right.append(val, pctEl, document.createTextNode(" "))
     }
     const sell = document.createElement("button")
     sell.className = "os-sell"
@@ -1980,7 +1992,7 @@ function renderLiveBook(payload) {
       }
       fetchLiveBook()
     })
-    right.append(document.createTextNode(" "), sell)
+    right.append(sell)
     strip.append(left, right)
     rows.append(strip)
   }
