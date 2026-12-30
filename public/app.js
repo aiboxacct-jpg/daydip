@@ -1815,9 +1815,10 @@ function renderSimRace(payload) {
     return
   }
   const seed = lanes[0] && typeof lanes[0].seedEquityUsd === "number" ? lanes[0].seedEquityUsd : null
+  const simStep = lanes[0] && typeof lanes[0].topStepUsd === "number" ? lanes[0].topStepUsd : null
   if (summary) {
     summary.textContent = seed !== null
-      ? `Seeded at the live book's equity (${money(seed)}) — cash and equity move exactly like the live book, on fake money. Four lanes, same feed, different exit rules.`
+      ? `Capital ${money(seed)} per lane — cash and equity move exactly like the live book, on fake money. Four lanes, same feed, different exit rules.${simStep !== null ? ` Sim entries: ${money(simStep)} top step, probes $0.05.` : ""}`
       : "The live lane's rules on fake money, seeded from the live book's cash and equity."
   }
   for (const lane of lanes) {
