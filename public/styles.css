@@ -799,3 +799,8 @@ body.daily-mode main > div { display: none !important; }
 .live-pnl.down { color: var(--coral); }
 .live-pnl.flat { color: var(--muted); }
 .live-sweep-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+
+/* Simulation race lanes (push223) */
+.sim-lane-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 14px 0 6px; }
+.sim-lane-name { font-weight: 700; font-size: 14.5px; }
+.sim-lane-meta { color: var(--muted); font-size: 13px; }

@@ -1645,6 +1645,8 @@ function tickClock() {
 let siteMode = "paper"
 let liveBookInFlight = false
 let liveBookFetchedAt = 0
+let simRaceInFlight = false
+let simRaceFetchedAt = 0
 let liveSweepNote = ""
 let liveBookLatest = null
 let liveWalletUsdLast = null
@@ -1675,6 +1677,9 @@ function paintMode(view) {
   }
   const card = $("live-test-card")
   if (card) card.hidden = !live
+  const simCard = $("sim-card")
+  if (simCard) simCard.hidden = !live
+  if (live) maybeFetchSimRace()
   // The USDC sweep rehearsal is the paper-mode mirror of the live
   // sweep button: visible only in paper mode.
   const sim = $("paper-usdc")
@@ -1726,6 +1731,124 @@ async function fetchLiveBook() {
   } finally {
     liveBookInFlight = false
     liveBookFetchedAt = Date.now()
+  }
+}
+
+function maybeFetchSimRace() {
+  if (simRaceInFlight) return
+  if (Date.now() - simRaceFetchedAt < 15_000) return
+  fetchSimRace()
+}
+
+async function fetchSimRace() {
+  if (simRaceInFlight) return
+  simRaceInFlight = true
+  try {
+    const response = await fetch(`${RUNNER}/livesimrace`, { headers: { accept: "application/json" } })
+    if (!response.ok) throw new Error("sim race unavailable")
+    renderSimRace(await response.json())
+  } catch {
+    renderSimRace(null)
+  } finally {
+    simRaceInFlight = false
+    simRaceFetchedAt = Date.now()
+  }
+}
+
+// The simulation area (Matt's word 2026-12-29 evening: "mirror
+// the cash and equity right now in the live area in the
+// simulation area"): the live lane's rules practiced on fake
+// money. Each lane's cash was seeded from the live book's
+// equity, entries deduct and exits add back exactly like the
+// real wallet, and the four lanes differ only in exit rules —
+// the race is the fine-tuning bench for the live setup. Open
+// positions render in the same strip format as the live book
+// (no Sell pill: a sim position is practice, and a manual sim
+// sell would contaminate the race).
+function renderSimRace(payload) {
+  const body = $("sim-body")
+  if (!body) return
+  const summary = $("sim-summary")
+  body.replaceChildren()
+  const lanes = payload && Array.isArray(payload.lanes) ? payload.lanes : null
+  if (!lanes) {
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "Simulation unavailable."
+    body.append(note)
+    return
+  }
+  const seed = lanes[0] && typeof lanes[0].seedEquityUsd === "number" ? lanes[0].seedEquityUsd : null
+  if (summary) {
+    summary.textContent = seed !== null
+      ? `Seeded at the live book's equity (${money(seed)}) — cash and equity move exactly like the live book, on fake money. Four lanes, same feed, different exit rules.`
+      : "The live lane's rules on fake money, seeded from the live book's cash and equity."
+  }
+  for (const lane of lanes) {
+    const head = document.createElement("div")
+    head.className = "sim-lane-head"
+    const name = document.createElement("span")
+    name.className = "sim-lane-name"
+    name.textContent = lane.label || lane.id || "Lane"
+    const meta = document.createElement("span")
+    meta.className = "sim-lane-meta"
+    const top = lane.topStep || {}
+    meta.textContent = typeof lane.cashUsd === "number"
+      ? `Cash ${money(lane.cashUsd)} · Equity ${money(lane.equityUsd)} · Net ${signedMoney(lane.netPnlUsd)} · ${lane.closedCount} closed · top avg ${signedMoney(top.avgPerCloseUsd || 0)}/close`
+      : "Seeding from the live book…"
+    head.append(name, meta)
+    body.append(head)
+    const positions = Array.isArray(lane.positions) ? lane.positions : []
+    if (!positions.length) {
+      const note = document.createElement("p")
+      note.className = "empty-note"
+      note.textContent = "No open positions."
+      body.append(note)
+      continue
+    }
+    const rows = document.createElement("div")
+    rows.className = "live-rows"
+    const markOf = (p) => (typeof p.lastPnlPct === "number" ? p.lastPnlPct : -1e9)
+    const sorted = [...positions].sort((x, y) => (y.ride ? 1 : 0) - (x.ride ? 1 : 0) || markOf(y) - markOf(x))
+    for (const position of sorted) {
+      const strip = document.createElement("div")
+      strip.className = position.ride ? "os-strip riding" : "os-strip"
+      const left = document.createElement("div")
+      const sym = document.createElement("span")
+      sym.className = "os-sym"
+      sym.textContent = position.symbol || "—"
+      left.append(sym)
+      if (position.ride) {
+        const chip = document.createElement("span")
+        chip.className = "os-rider-chip"
+        chip.textContent = typeof position.peakPnlPct === "number" ? `RIDER · peak ${pct(position.peakPnlPct)}` : "RIDER"
+        left.append(chip)
+      }
+      if (typeof position.costUsd === "number" && Math.abs(position.costUsd - 0.05) < 0.001) {
+        const tag = document.createElement("span")
+        tag.className = "os-tag"
+        tag.textContent = ` probe ${money(position.costUsd)}`
+        left.append(tag)
+      }
+      const inEl = document.createElement("span")
+      inEl.className = "os-in"
+      inEl.textContent = ` · ${money(position.costUsd)} in`
+      left.append(inEl)
+      const right = document.createElement("div")
+      right.className = "os-right"
+      if (typeof position.lastPnlPct === "number") {
+        const val = document.createElement("span")
+        val.className = `os-val ${tone(position.lastPnlPct)}`
+        val.textContent = signedMoney((position.costUsd * position.lastPnlPct) / 100)
+        const pctEl = document.createElement("span")
+        pctEl.className = `os-pct ${tone(position.lastPnlPct)}`
+        pctEl.textContent = ` ${pct(position.lastPnlPct)}`
+        right.append(val, pctEl, document.createTextNode(" "))
+      }
+      strip.append(left, right)
+      rows.append(strip)
+    }
+    body.append(rows)
   }
 }
 
