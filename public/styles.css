@@ -804,3 +804,7 @@ body.daily-mode main > div { display: none !important; }
 .sim-lane-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin: 14px 0 6px; }
 .sim-lane-name { font-weight: 700; font-size: 14.5px; }
 .sim-lane-meta { color: var(--muted); font-size: 13px; }
+
+/* Simulation daily rows (push224) */
+.sim-daily { margin: 6px 0 2px; }
+.sim-daily-row { color: var(--muted); font-size: 13px; padding: 2px 0; }

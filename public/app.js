@@ -1794,7 +1794,7 @@ function renderSimRace(payload) {
     meta.className = "sim-lane-meta"
     const top = lane.topStep || {}
     meta.textContent = typeof lane.cashUsd === "number"
-      ? `Cash ${money(lane.cashUsd)} · Equity ${money(lane.equityUsd)} · Net ${signedMoney(lane.netPnlUsd)} · ${lane.closedCount} closed · top avg ${signedMoney(top.avgPerCloseUsd || 0)}/close`
+      ? `Cash ${money(lane.cashUsd)} · Equity ${money(lane.equityUsd)} · Net ${signedMoney(lane.netPnlUsd)} · ${lane.closedCount} closed · top avg ${signedMoney(top.avgPerCloseUsd || 0)}/close${typeof lane.totalSweptUsd === "number" && lane.totalSweptUsd > 0 ? ` · Swept ${money(lane.totalSweptUsd)}` : ""}`
       : "Seeding from the live book…"
     head.append(name, meta)
     body.append(head)
@@ -1849,6 +1849,21 @@ function renderSimRace(payload) {
       rows.append(strip)
     }
     body.append(rows)
+    // Daily rows for this lane (push224): the live Daily tab's
+    // shape — closes, W–L, net, swept per Pacific day, newest
+    // first, last four days.
+    const daily = Array.isArray(lane.daily) ? lane.daily : []
+    if (daily.length) {
+      const wrap = document.createElement("div")
+      wrap.className = "sim-daily"
+      for (const day of [...daily].reverse().slice(0, 4)) {
+        const row = document.createElement("div")
+        row.className = "sim-daily-row"
+        row.textContent = `${day.date} · ${day.closes} closed · ${day.wins}W–${day.losses}L · net ${signedMoney(day.netPnlUsd)} · swept ${money(day.sweptUsd)}`
+        wrap.append(row)
+      }
+      body.append(wrap)
+    }
   }
 }
 
