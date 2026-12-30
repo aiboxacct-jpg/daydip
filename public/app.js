@@ -1815,6 +1815,14 @@ function setView(next) {
   viewMode = next
   try { window.localStorage.setItem("daydip-view", next) } catch { /* ignore */ }
   if (serverView) render(serverView)
+  // The ladder watch strip must follow the tab immediately —
+  // it renders from the ACTIVE book, and leaving the previous
+  // view's chips (with the live lane's Sell pills) standing in
+  // the Live Test view would put real-money buttons on a
+  // simulation surface. (Caught 2026-12-30 on the push231
+  // surface check: the strip only repainted on the ladder
+  // fetch cycle.)
+  renderLadderWatch()
   if (next === "live") maybeFetchLiveBook()
   if (next === "test") maybeFetchSimRace()
   setMessage(next === "paper"
@@ -1867,6 +1875,7 @@ async function fetchSimRace() {
       if (lastState) renderClosedCompact(lastState)
       renderNextPicks()
       renderLiveRawLine()
+      renderLadderWatch()
     }
   } catch {
     renderSimRace(null)
