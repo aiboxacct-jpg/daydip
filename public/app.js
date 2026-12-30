@@ -1003,7 +1003,6 @@ function renderScorecard(state) {
 function render(state) {
   lastState = state
   renderDaily()
-  $("strategy").textContent = state.strategy || ""
   // Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
   // sim drop the cash tile when I sweep"): the Cash, Equity and Total
   // P&L tiles show the book AS IF the profit the USDC sim has swept
@@ -2104,27 +2103,6 @@ setInterval(() => {
 }, 60_000)
 
 $("refresh-all").addEventListener("click", () => enqueue(() => refreshBook({ announce: true })))
-
-// The strategy explainer block lives behind a toggle the same way —
-// collapsed by default; the choice persists per browser.
-const strategyToggle = $("strategy-toggle")
-const strategyPanel = $("strategy-panel")
-if (strategyToggle && strategyPanel) {
-  const paintStrategyToggle = () => {
-    const open = !strategyPanel.hidden
-    strategyToggle.textContent = open ? "Hide strategy" : "Show strategy"
-    strategyToggle.setAttribute("aria-expanded", open ? "true" : "false")
-  }
-  try {
-    if (localStorage.getItem("daydip-strategy-open") === "1") strategyPanel.hidden = false
-  } catch (e) {}
-  paintStrategyToggle()
-  strategyToggle.addEventListener("click", () => {
-    strategyPanel.hidden = !strategyPanel.hidden
-    try { localStorage.setItem("daydip-strategy-open", strategyPanel.hidden ? "0" : "1") } catch (e) {}
-    paintStrategyToggle()
-  })
-}
 
 // Every collapsible section card (the Scorecard) collapses behind
 // its Hide/Show button; sections
