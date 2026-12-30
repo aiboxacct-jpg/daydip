@@ -1886,6 +1886,30 @@ function renderSimRace(payload) {
       rows.append(strip)
     }
     body.append(rows)
+    // Recent closes for this lane (push227, Matt's word
+    // 2026-12-29): the individual trades behind the lane
+    // totals — newest first, up to six.
+    const closes = Array.isArray(lane.trades) ? lane.trades : []
+    if (closes.length) {
+      const wrap = document.createElement("div")
+      wrap.className = "sim-closes"
+      const label = document.createElement("div")
+      label.className = "sim-closes-label"
+      label.textContent = "Recent closes"
+      wrap.append(label)
+      for (const tr of [...closes].reverse().slice(0, 6)) {
+        const row = document.createElement("div")
+        row.className = "sim-close-row"
+        const left = document.createElement("span")
+        left.textContent = `${tr.symbol} · in ${money(tr.costUsd)} · out ${money(tr.proceedsUsd)}${tr.ride ? " · rider" : ""} · ${when(tr.closedAt)}`
+        const right = document.createElement("span")
+        right.className = tone(tr.pnlUsd)
+        right.textContent = `${signedMoney(tr.pnlUsd)} (${pct(tr.pnlPct)})`
+        row.append(left, right)
+        wrap.append(row)
+      }
+      body.append(wrap)
+    }
     // Daily rows for this lane (push224): the live Daily tab's
     // shape — closes, W–L, net, swept per Pacific day, newest
     // first, last four days.

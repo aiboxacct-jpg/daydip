@@ -808,3 +808,8 @@ body.daily-mode main > div { display: none !important; }
 /* Simulation daily rows (push224) */
 .sim-daily { margin: 6px 0 2px; }
 .sim-daily-row { color: var(--muted); font-size: 13px; padding: 2px 0; }
+
+/* Simulation recent closes (push227) */
+.sim-closes { margin: 8px 0 2px; }
+.sim-closes-label { color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 2px; }
+.sim-close-row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13px; padding: 2px 0; }
