@@ -240,6 +240,14 @@ h2 { font-size: 28px; line-height: 1; }
 /* Live mode: the paper-only tiles hide — the live view shows the
    live lane's numbers only (Matt's word 2026-12-29). */
 .stats.live-mode .paper-only-stat { display: none; }
+/* Live view (Matt's word 2026-12-30): the Equity tile runs a bit
+   narrower so the Total P&L tile's detail line (Realized · N live
+   open · $ in · swept $) fits on one line beside it. Desktop
+   only — the tablet breakpoint below stacks the tiles full
+   width, where the line already fits. */
+@media (min-width: 981px) {
+  .stats.live-mode { grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr) minmax(0, 1.45fr) minmax(0, 1fr); }
+}
 /* Live view (2026-12-29): the Next Picks section's paper parts
    hide in live mode; only the watch strip (live positions) stays.
    The token cards came BACK the same day at Matt's word — he wants
@@ -679,6 +687,10 @@ button.np-sell:disabled { opacity: .55; cursor: default; }
   /* Stat tiles: two across, tighter, and the Trading day tile
      spans the full row instead of orphaning half of it. */
   .stats { gap: 8px; margin-bottom: 12px; }
+  /* Live view, phone width (same Matt word as the desktop rule
+     above): first column (Cash, Total P&L) wider, second column
+     (Equity, Riders) narrower, so the P&L detail line fits. */
+  .stats.live-mode { grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); }
   .stats article { padding: 12px 13px 10px; border-radius: 14px; }
   .stats .kicker { margin-bottom: 4px; font-size: 11px; }
   .stats article:last-child { grid-column: 1 / -1; }
