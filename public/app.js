@@ -288,11 +288,11 @@ function renderClosedCompact(state) {
 // exit" like the paper CORPSE rows; a rider close says so;
 // everything else is a plain live close.
 function renderLiveClosedCompact(wrap) {
-  const trades = liveBookLatest?.trades ?? []
+  const trades = activeBook()?.trades ?? []
   if (!trades.length) {
     const note = document.createElement("p")
     note.className = "empty-note cc-empty"
-    note.textContent = "No live closes yet."
+    note.textContent = viewMode === "test" ? "No simulated closes yet." : "No live closes yet."
     wrap.append(note)
     return
   }
@@ -345,19 +345,20 @@ function renderLiveClosedCompact(wrap) {
 function renderLiveRawLine() {
   const rawLine = $("raw-line")
   if (!rawLine) return
-  const payload = liveBookLatest
+  const payload = activeBook()
   if (!payload) {
     rawLine.hidden = true
     rawLine.textContent = ""
     return
   }
   const sum = payload.summary || {}
+  const isSim = viewMode === "test"
   const bits = [
-    `Live book, everything counted: ${sum.closedCount ?? 0} closed · ${sum.wins ?? 0}W–${sum.losses ?? 0}L · net ${signedMoney(sum.netPnlUsd ?? 0)}`,
-    `swept ${money(payload.totalSweptUsd ?? 0)} to USDC`,
+    `${isSim ? "Live Test (simulation)" : "Live book"}, everything counted: ${sum.closedCount ?? 0} closed · ${sum.wins ?? 0}W–${sum.losses ?? 0}L · net ${signedMoney(sum.netPnlUsd ?? 0)}`,
+    `swept ${money(payload.totalSweptUsd ?? 0)} ${isSim ? "to the sim pot" : "to USDC"}`,
   ]
   if (payload.solBalance && typeof payload.solBalance.usd === "number") {
-    bits.push(`wallet ${money(payload.solBalance.usd)}${payload.solBalanceStale ? " (last good read)" : ""}`)
+    bits.push(isSim ? `sim cash ${money(payload.solBalance.usd)}` : `wallet ${money(payload.solBalance.usd)}${payload.solBalanceStale ? " (last good read)" : ""}`)
   }
   rawLine.hidden = false
   rawLine.textContent = `${bits.join(" · ")}.`
@@ -565,8 +566,8 @@ function renderNextPicks() {
   // "probe $5" screenshot): in live mode these are the live
   // book's positions with their actual dollars in (a $0.05 live
   // probe, a $2 step-up) — not the paper book's $5 step.
-  const heldByCoinId = lastState?.mode === "live" && liveBookLatest
-    ? new Map((liveBookLatest.positions || []).map((p) => [p.coinId, { coinId: p.coinId, ladderStepUsd: p.costUsd, live: true }]))
+  const heldByCoinId = lastState?.mode === "live" && activeBook()
+    ? new Map((activeBook().positions || []).map((p) => [p.coinId, { coinId: p.coinId, ladderStepUsd: p.costUsd, live: true }]))
     : new Map((lastState?.positions || []).map((p) => [p.coinId, p]))
   // Live tile numbers (Matt's word 2026-12-23): Liq, Vol and the
   // 24h change on a tile come from the latest feed listing when
@@ -791,7 +792,7 @@ function renderLadderWatch() {
 // Matt word as the strips below): a retrying position's chip
 // shows its mark like any other.
 function renderLiveWatch(el) {
-  const positions = liveBookLatest?.positions ?? []
+  const positions = activeBook()?.positions ?? []
   if (!positions.length) {
     el.hidden = true
     el.innerHTML = ""
@@ -1001,6 +1002,13 @@ function renderScorecard(state) {
 }
 
 function render(state) {
+  // View overlay (see the tabs-are-views note at viewMode): the
+  // painters key on a binary mode, so the chosen view is laid
+  // over the view object — Live Test paints exactly like Live
+  // but fed by the simulation (see activeBook), Paper paints
+  // like paper. The server's own mode is untouched.
+  if (viewMode === null) viewMode = state?.mode === "live" ? "live" : "paper"
+  if (state) state = { ...state, mode: viewMode === "paper" ? "paper" : "live" }
   lastState = state
   renderDaily()
   // Sim-adjusted headline figures (Matt's word 2026-12-20, "Make the
@@ -1057,7 +1065,10 @@ function render(state) {
   // tiles hide; in paper mode everything above stands as rendered.
   const statsSection = document.querySelector(".stats")
   if (statsSection) statsSection.classList.toggle("live-mode", state.mode === "live")
-  if (state.mode === "live") applyLiveHeadlineTiles()
+  if (state.mode === "live") {
+    if (viewMode === "test") applySimHeadlineTiles()
+    else applyLiveHeadlineTiles()
+  }
   // Next Picks section follows the mode too (Matt's word
   // 2026-12-29): in live mode its paper parts (header, probe-mode
   // line, incoming ticker, picks grid, footer note) hide — only
@@ -1281,6 +1292,16 @@ function renderDaily() {
   // Until the first livebook fetch lands (liveBookLatest still
   // null) the paper rows show; renderLiveBook re-runs this render
   // the moment the payload arrives, so the tab switches over.
+  if (viewMode === "test") {
+    if (simRaceLatest) renderSimDaily(wrap)
+    else {
+      const p = document.createElement("p")
+      p.className = "meta"
+      p.textContent = "The simulation's daily record loads with its first read."
+      wrap.appendChild(p)
+    }
+    return
+  }
   if (lastState && lastState.mode === "live" && liveBookLatest) {
     renderLiveDaily(wrap)
     return
@@ -1373,6 +1394,49 @@ function renderDaily() {
 // totalSweptUsd uses, so the tab reconciles with the live summary.
 // Paper mode never reaches this function; its rows come from the
 // /book daily rows in renderDaily above.
+// Daily tab in the Live Test view: the control lane's own
+// per-day rows (closes, W–L, net, swept per Pacific day),
+// rendered in the live daily rows' shape.
+function renderSimDaily(wrap) {
+  const lane = simRaceLatest?.lanes?.[0]
+  const days = Array.isArray(lane?.daily) ? lane.daily : []
+  if (!days.length) {
+    const p = document.createElement("p")
+    p.className = "meta"
+    p.textContent = "No simulated trades yet — the Live Test daily record starts with its first close."
+    wrap.appendChild(p)
+    return
+  }
+  const dayLabelFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", weekday: "short", month: "short", day: "numeric" })
+  const addRow = (label, b, isTotal) => {
+    const row = document.createElement("div")
+    row.className = isTotal ? "daily-row daily-total" : "daily-row"
+    const dateEl = document.createElement("div")
+    dateEl.className = "daily-date"
+    dateEl.textContent = label
+    const main = document.createElement("div")
+    main.className = "daily-main"
+    const net = document.createElement("span")
+    net.className = `daily-real ${tone(b.netUsd)}`
+    net.textContent = signedMoney(Math.round(b.netUsd * 100) / 100)
+    const swept = document.createElement("span")
+    swept.className = `daily-real ${tone(b.sweptUsd)}`
+    swept.textContent = money(Math.round(b.sweptUsd * 100) / 100)
+    main.append(net, document.createTextNode(" · swept "), swept)
+    const meta = document.createElement("div")
+    meta.className = "daily-meta meta"
+    meta.textContent = `${b.wins}W – ${b.losses}L · ${b.closes} close${b.closes === 1 ? "" : "s"}`
+    row.append(dateEl, main, meta)
+    wrap.appendChild(row)
+  }
+  let tCloses = 0, tWins = 0, tLosses = 0, tNet = 0, tSwept = 0
+  for (const d of [...days].reverse()) {
+    tCloses += d.closes; tWins += d.wins; tLosses += d.losses; tNet += d.netPnlUsd; tSwept += d.sweptUsd
+    addRow(dayLabelFmt.format(new Date(`${d.date}T12:00:00Z`)), { closes: d.closes, wins: d.wins, losses: d.losses, netUsd: d.netPnlUsd, sweptUsd: d.sweptUsd }, false)
+  }
+  addRow(`Total · ${days.length} sim day${days.length === 1 ? "" : "s"}`, { closes: tCloses, wins: tWins, losses: tLosses, netUsd: tNet, sweptUsd: tSwept }, true)
+}
+
 function renderLiveDaily(wrap) {
   const payload = liveBookLatest || {}
   const trades = Array.isArray(payload.trades) ? payload.trades : []
@@ -1634,24 +1698,37 @@ function tickClock() {
   paintNextBuy()
 }
 
-// Paper / Live Test mode toggle (Matt's word 2026-12-19; removed in
-// the Dec 22 rollback, restored 2026-12-24). Server-side persistence
-// only: the runner's settings carry the mode, /book's view.mode is
-// the site's source of truth, and every switch goes through the
-// settings intent — no browser storage. The toggle alone never arms
-// live trading: the runner executes live trades only when the mode
-// is live AND a wallet key parses AND the server-side arm flag is
-// set — and the flag is not settable from this page.
-let siteMode = "paper"
-// The live area has two views (Matt's word 2026-12-29 evening:
-// break the toggle up — Paper / Live Test / Live). "Live" is a
-// VIEW only: the server mode stays binary (paper/live), the
-// lane's size never changes on a view switch, and the full-size
-// go stays a separate word. The choice is a display preference
-// kept in browser storage like the theme; it never reaches the
-// runner and switching between the two live views needs no key.
-let liveView = "test"
-try { if (window.localStorage.getItem("daydip-live-view") === "full") liveView = "full" } catch { /* storage unavailable */ }
+// Tabs are VIEWS (Matt's word 2026-12-29 evening: "'Live Test'
+// shouldn't be real money but simulate what the 'live' tab would
+// be like" — and "tabs are views only, everything keeps
+// running"). Three views:
+//   paper — the paper book, as originally.
+//   test  — Live Test: the live-rules simulation on fake money
+//           (real quotes; cash, equity, sweeps like live) — the
+//           Live tab rehearsed, no real money behind it.
+//   live  — the real lane: the wallet, real positions, real P&L.
+// The view is a display preference kept in browser storage like
+// the theme. It NEVER reaches the runner: the server mode and
+// the arm flag stay the real-money gates (the runner executes
+// live trades only when its mode is live AND a wallet key
+// parses AND the arm flag is set — none of that is settable
+// from this page), and every system — paper book, sim lanes,
+// live lane — keeps running whatever tab is up. Switching tabs
+// needs no book key and starts or stops nothing.
+let viewMode = null
+try {
+  const v = window.localStorage.getItem("daydip-view")
+  if (v === "paper" || v === "test" || v === "live") viewMode = v
+} catch { /* storage unavailable */ }
+let simRaceLatest = null
+let simBookLatest = null
+
+// The book the live-shaped painters read in this view: the
+// simulation's control lane dressed as a live book while the
+// Live Test tab is up; the real live book otherwise.
+function activeBook() {
+  return viewMode === "test" ? simBookLatest : liveBookLatest
+}
 let liveBookInFlight = false
 let liveBookFetchedAt = 0
 let simRaceInFlight = false
@@ -1665,49 +1742,39 @@ function resolveMode(view) {
 }
 
 function paintMode(view) {
-  siteMode = resolveMode(view)
-  const live = siteMode === "live"
   const paperBtn = $("mode-paper")
   const liveBtn = $("mode-live")
   const fullBtn = $("mode-livefull")
   if (paperBtn && liveBtn) {
-    paperBtn.classList.toggle("active", !live)
-    paperBtn.setAttribute("aria-pressed", live ? "false" : "true")
-    liveBtn.classList.toggle("active", live && liveView === "test")
-    liveBtn.setAttribute("aria-pressed", live && liveView === "test" ? "true" : "false")
+    paperBtn.classList.toggle("active", viewMode === "paper")
+    paperBtn.setAttribute("aria-pressed", viewMode === "paper" ? "true" : "false")
+    liveBtn.classList.toggle("active", viewMode === "test")
+    liveBtn.setAttribute("aria-pressed", viewMode === "test" ? "true" : "false")
   }
   if (fullBtn) {
-    fullBtn.classList.toggle("active", live && liveView === "full")
-    fullBtn.setAttribute("aria-pressed", live && liveView === "full" ? "true" : "false")
+    fullBtn.classList.toggle("active", viewMode === "live")
+    fullBtn.setAttribute("aria-pressed", viewMode === "live" ? "true" : "false")
   }
   const banner = $("live-banner")
   if (banner) {
-    banner.hidden = !live
+    banner.hidden = viewMode === "paper"
     // The banner's size text derives from the live test size
-    // setting like every other size label (the static HTML text
-    // hardcoded $3 and was still showing it after the move to
-    // $2.50 — Matt's screenshot, 2026-12-29).
-    if (live) banner.textContent = liveView === "full"
-      ? "LIVE MODE — real SOL trades at " + liveSizeText() + " test size. Full size is a separate switch, not this view."
-      : "LIVE TEST MODE — real SOL trades at " + liveSizeText() + " test size. Paper book keeps running as the control."
+    // setting like every other size label (push221).
+    if (viewMode === "test") banner.textContent = "LIVE TEST — A SIMULATION OF THE LIVE SYSTEM. FAKE MONEY, REAL QUOTES, THE LIVE LANE'S OWN RULES."
+    else if (viewMode === "live") banner.textContent = "LIVE MODE — real SOL trades at " + liveSizeText() + " test size. Full size is a separate switch, not this view."
   }
   const card = $("live-test-card")
-  if (card) card.hidden = !live
+  if (card) card.hidden = viewMode !== "live"
   const cardTitle = $("live-card-title")
-  if (cardTitle) cardTitle.textContent = liveView === "full" ? "Live" : "Live test"
-  // The Simulation — practice section lives on the PAPER tab
-  // (Matt's word 2026-12-29 evening: practice belongs with
-  // paper, like it was originally — not on the live tabs). The
-  // sim lanes themselves keep running on the runner whatever
-  // tab is showing; only the display moved.
+  if (cardTitle) cardTitle.textContent = "Live"
   const simCard = $("sim-card")
-  if (simCard) simCard.hidden = live
-  if (!live) maybeFetchSimRace()
-  // The USDC sweep rehearsal is the paper-mode mirror of the live
-  // sweep button: visible only in paper mode.
+  if (simCard) simCard.hidden = viewMode !== "test"
+  if (viewMode === "test") maybeFetchSimRace()
+  // The USDC sweep rehearsal is the paper book's own panel:
+  // visible only in the paper view.
   const sim = $("paper-usdc")
-  if (sim) sim.hidden = live
-  if (live) maybeFetchLiveBook()
+  if (sim) sim.hidden = viewMode !== "paper"
+  if (viewMode === "live") maybeFetchLiveBook()
 }
 
 function liveSizeText() {
@@ -1715,43 +1782,22 @@ function liveSizeText() {
   return typeof v === "number" && v > 0 ? "$" + (Number.isInteger(v) ? String(v) : v.toFixed(2)) : "$3"
 }
 
-function setMode(next) {
-  if (next === siteMode) return
-  const prev = siteMode
-  siteMode = next
-  paintMode({ mode: next })
-  enqueue(async () => {
-    try {
-      await sendIntent({ type: "settings", patch: { mode: next } })
-      setMessage(next === "live"
-        ? liveView === "full"
-          ? "Live mode on — real SOL trades at " + liveSizeText() + " test size. This view changed nothing about size."
-          : "Live test mode on — real SOL trades at " + liveSizeText() + " test size. The paper book keeps running as the control."
-        : "Paper mode — no real money.")
-    } catch (error) {
-      siteMode = prev
-      paintMode(serverView)
-      setMessage(error instanceof Error ? error.message : "The mode switch didn't happen.", true)
-    } finally {
-      showAccount()
-    }
-  })
-}
-
-// Switch between the two live views (Live Test / Live). Purely
-// a view change: when the server is already in live mode this
-// repaints and re-renders with no intent and no key; from paper
-// it goes through the normal key-gated mode switch, landing in
-// the chosen view.
-function setLiveView(next) {
-  liveView = next
-  try { window.localStorage.setItem("daydip-live-view", next) } catch { /* ignore */ }
-  if (siteMode !== "live") {
-    setMode("live")
-    return
-  }
-  paintMode({ mode: siteMode })
-  if (liveBookLatest) renderLiveBook(liveBookLatest)
+// Switch tabs. A pure view change: repaint from the payloads
+// already on hand, fetch the newly shown system's data, and
+// remember the choice like the theme. No intent, no key,
+// nothing on the runner changes.
+function setView(next) {
+  if (next === viewMode) return
+  viewMode = next
+  try { window.localStorage.setItem("daydip-view", next) } catch { /* ignore */ }
+  if (serverView) render(serverView)
+  if (next === "live") maybeFetchLiveBook()
+  if (next === "test") maybeFetchSimRace()
+  setMessage(next === "paper"
+    ? "Paper view — the paper book. Everything else keeps running in the background."
+    : next === "test"
+      ? "Live Test view — a simulation of the live system on fake money. The real lane keeps trading under the Live tab."
+      : "Live view — real money, trading at " + liveSizeText() + " test size.")
 }
 
 function maybeFetchLiveBook() {
@@ -1787,7 +1833,17 @@ async function fetchSimRace() {
   try {
     const response = await fetch(`${RUNNER}/livesimrace`, { headers: { accept: "application/json" } })
     if (!response.ok) throw new Error("sim race unavailable")
-    renderSimRace(await response.json())
+    const payload = await response.json()
+    simRaceLatest = payload
+    simBookLatest = simAsLiveBook(payload)
+    renderSimRace(payload)
+    if (viewMode === "test") {
+      applySimHeadlineTiles()
+      renderDaily()
+      if (lastState) renderClosedCompact(lastState)
+      renderNextPicks()
+      renderLiveRawLine()
+    }
   } catch {
     renderSimRace(null)
   } finally {
@@ -1984,6 +2040,57 @@ async function sweepLiveProfit(button, amountInput, sweepable) {
 // lane's realized net. Fed by the latest /livebook payload; the
 // wallet USD figure falls back to the last good read because a
 // single poll can miss the balance. Paper mode never calls this.
+// Headline tiles for the Live Test view: the control lane's
+// numbers in the live tiles' places — cash (plus swept, the way
+// the live tile counts wallet + swept), the lane's own equity,
+// its net, and its riders tally.
+function applySimHeadlineTiles() {
+  const lane = simRaceLatest?.lanes?.[0]
+  if (!lane || typeof lane.cashUsd !== "number") return
+  const ridersPnlEl = $("riders-pnl")
+  const ridersNet = lane.riders?.netPnlUsd ?? 0
+  ridersPnlEl.className = `stat ${tone(ridersNet)}`
+  ridersPnlEl.textContent = signedMoney(ridersNet)
+  $("riders-meta").textContent = lane.riders?.n
+    ? `${lane.riders.n} rider close${lane.riders.n === 1 ? "" : "s"} in the simulation`
+    : "No riders yet"
+  const swept = lane.totalSweptUsd || 0
+  const positions = lane.positions || []
+  const openCost = positions.reduce((s, p) => s + (Number(p.costUsd) || 0), 0)
+  const net = lane.netPnlUsd || 0
+  $("cash").textContent = money(Math.round((lane.cashUsd + swept) * 100) / 100)
+  const equityEl = $("equity")
+  equityEl.className = `stat ${tone(net)}`
+  equityEl.textContent = money(lane.equityUsd ?? lane.cashUsd)
+  const pnl = $("pnl")
+  pnl.className = `stat ${tone(net)}`
+  pnl.replaceChildren()
+  const pnlArrow = document.createElement("span")
+  pnlArrow.className = "pnl-arrow"
+  pnlArrow.textContent = net > 0 ? "▲" : net < 0 ? "▼" : "•"
+  pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(net)}`))
+  $("pnl-split").textContent = `Realized ${signedMoney(net)} · ${positions.length} sim open · ${money(openCost)} in · swept ${money(swept)} · simulation`
+}
+
+// The control lane dressed as a live book, so the live-shaped
+// sections (closed trades, watch chips, footer, HOLDING tags)
+// show the simulation while the Live Test tab is up.
+function simAsLiveBook(race) {
+  const lane = race?.lanes?.[0]
+  if (!lane) return null
+  let wins = 0, losses = 0
+  for (const d of lane.daily || []) { wins += d.wins || 0; losses += d.losses || 0 }
+  return {
+    sim: true,
+    positions: lane.positions || [],
+    trades: lane.trades || [],
+    sweeps: [],
+    summary: { closedCount: lane.closedCount || 0, wins, losses, netPnlUsd: lane.netPnlUsd || 0 },
+    totalSweptUsd: lane.totalSweptUsd || 0,
+    solBalance: typeof lane.cashUsd === "number" ? { usd: lane.cashUsd } : null,
+  }
+}
+
 function applyLiveHeadlineTiles() {
   const payload = liveBookLatest
   if (!payload) return
@@ -2216,9 +2323,9 @@ function renderLiveBook(payload) {
   body.append(rows)
 }
 
-$("mode-paper").addEventListener("click", () => setMode("paper"))
-$("mode-live").addEventListener("click", () => setLiveView("test"))
-$("mode-livefull").addEventListener("click", () => setLiveView("full"))
+$("mode-paper").addEventListener("click", () => setView("paper"))
+$("mode-live").addEventListener("click", () => setView("test"))
+$("mode-livefull").addEventListener("click", () => setView("live"))
 
 $("paper-usdc-sweep").addEventListener("click", () => sweepPaperProfit())
 $("paper-usdc-unsweep").addEventListener("click", () => unsweepPaperProfit())
