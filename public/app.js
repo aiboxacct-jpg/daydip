@@ -283,8 +283,8 @@ function renderClosedCompact(state) {
 }
 
 // The Closed trades section's live face: the live book's latest
-// closes in the same compact rows. A retired position (booked
-// out at −100% with no sell transaction) reads "RETIRED — no
+// closes in the same compact rows. A dead position (booked
+// out at −100% with no sell transaction) reads "DEAD — no
 // exit" like the paper CORPSE rows; a rider close says so;
 // everything else is a plain live close.
 function renderLiveClosedCompact(wrap) {
@@ -319,7 +319,7 @@ function renderLiveClosedCompact(wrap) {
     if (retired) {
       const tag = document.createElement("span")
       tag.className = "cc-corpse"
-      tag.textContent = "RETIRED — no exit"
+      tag.textContent = "DEAD — no exit"
       left.append(tag)
     } else {
       const reason = document.createElement("span")
