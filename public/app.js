@@ -1835,6 +1835,10 @@ function paintMode(view) {
   // The rules card rides the /book render cycle too, so the
   // live top step it names tracks the settings payload.
   renderRules()
+  // The sim open strip rides the same cycle (push241): its
+  // card's visibility is settled above, and the strip itself
+  // repaints from simBookLatest whenever a render lands.
+  renderSimOpenStrip()
 }
 
 function liveSizeText() {
@@ -2031,6 +2035,11 @@ function setView(next) {
   // the ACTIVE lane's rules, so it repaints here from the
   // payloads already on hand, before any fresh fetch lands.
   renderRules()
+  // The sim open strip follows the tab the same way: it is
+  // fed by simBookLatest, so switching to the Live Test tab
+  // shows the control lane's open positions immediately from
+  // the payload on hand (push241).
+  renderSimOpenStrip()
   if (next === "live") maybeFetchLiveBook()
   if (next === "test") maybeFetchSimRace()
   if (next === "test") maybeFetchSimPanel()
@@ -2081,6 +2090,7 @@ async function fetchSimRace() {
     renderSimRace(payload)
     if (viewMode === "test") {
       applySimHeadlineTiles()
+      renderSimOpenStrip()
       renderDaily()
       if (lastState) renderClosedCompact(lastState)
       renderNextPicks()
@@ -2230,6 +2240,87 @@ function renderSimRace(payload) {
       body.append(wrap)
     }
   }
+}
+
+// The control lane's open positions as os-strip rows in the
+// Live Test view (push241, Matt's report 2026-12-31: "what
+// happened to this in the 'live test' tab? its missing").
+// The strip used to exist only inside renderSimRace above,
+// and the whole race section has been hidden in every view
+// since push238 — so hiding the race took the test view's
+// open-positions strip with it as collateral. This painter
+// restores the strip on its own, inside the sim panel card
+// (the test view's book card, where the Live tab keeps its
+// strip under its sweep row). The rows mirror
+// renderLiveBook's strip exactly — same classes, RIDER ·
+// peak chip, probe tag, chain tag, "· $ in" — except the
+// mark derives from the race position's lastPnlPct (value =
+// costUsd × lastPnlPct / 100), the derivation renderSimRace
+// uses, and there is NO Sell pill: a sim position is
+// practice. Data is simBookLatest only (the control lane
+// dressed by simAsLiveBook) — never the live book, so no
+// real-money position can appear here, and this strip never
+// renders in the live view (its card is hidden there). An
+// empty lane paints nothing at all, like the live strip.
+function renderSimOpenStrip() {
+  const body = $("sim-open-body")
+  if (!body) return
+  body.replaceChildren()
+  const positions = simBookLatest && Array.isArray(simBookLatest.positions) ? simBookLatest.positions : []
+  if (!positions.length) return
+  const rows = document.createElement("div")
+  rows.className = "live-rows"
+  const markOf = (p) => (typeof p.lastPnlPct === "number" ? p.lastPnlPct : -1e9)
+  const sorted = [...positions].sort(
+    (x, y) => (y.ride ? 1 : 0) - (x.ride ? 1 : 0) || markOf(y) - markOf(x),
+  )
+  for (const position of sorted) {
+    const strip = document.createElement("div")
+    strip.className = position.ride ? "os-strip riding" : "os-strip"
+    const left = document.createElement("div")
+    const sym = document.createElement("span")
+    sym.className = "os-sym"
+    sym.textContent = position.symbol || position.coinId || "—"
+    left.append(sym)
+    if (position.ride) {
+      const chip = document.createElement("span")
+      chip.className = "os-rider-chip"
+      chip.textContent = typeof position.peakPnlPct === "number"
+        ? `RIDER · peak ${pct(position.peakPnlPct)}`
+        : "RIDER"
+      left.append(chip)
+    }
+    if (typeof position.costUsd === "number" && Math.abs(position.costUsd - 0.05) < 0.001) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` probe ${money(position.costUsd)}`
+      left.append(tag)
+    }
+    if (typeof position.coinId === "string" && !position.coinId.startsWith("solana:")) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` · ${chainLabel(position.coinId)}`
+      left.append(tag)
+    }
+    const inEl = document.createElement("span")
+    inEl.className = "os-in"
+    inEl.textContent = ` · ${money(position.costUsd)} in`
+    left.append(inEl)
+    const right = document.createElement("div")
+    right.className = "os-right"
+    if (typeof position.lastPnlPct === "number") {
+      const val = document.createElement("span")
+      val.className = `os-val ${tone(position.lastPnlPct)}`
+      val.textContent = signedMoney((position.costUsd * position.lastPnlPct) / 100)
+      const pctEl = document.createElement("span")
+      pctEl.className = `os-pct ${tone(position.lastPnlPct)}`
+      pctEl.textContent = ` ${pct(position.lastPnlPct)}`
+      right.append(val, pctEl, document.createTextNode(" "))
+    }
+    strip.append(left, right)
+    rows.append(strip)
+  }
+  body.append(rows)
 }
 
 // Take profit → USDC (the live lane's own sweep): confirm the

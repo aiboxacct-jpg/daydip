@@ -154,6 +154,14 @@
       <div id="sim-panel-body">
         <p class="empty-note">Loading the simulation…</p>
       </div>
+      <!-- The control lane's open positions as os-strip rows
+           (push241), painted by renderSimOpenStrip from the
+           /livesimrace payload: the Live tab's strip format,
+           no Sell pills. The strip used to live only inside
+           the race section below; when that section was hidden
+           (push238) the Live Test view lost its open strip as
+           collateral. Empty when the lane holds nothing. -->
+      <div id="sim-open-body"></div>
     </section>
 
     <!-- Simulation section (Matt's word 2026-12-29 evening):
