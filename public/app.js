@@ -1939,7 +1939,7 @@ function rulesSharedExitLines() {
   return [
     "Probe: out at +4% or −10%, and gone after 5 minutes either way.",
     "Top step: take profit at +8%, stop at −6%. The stop has to cross on two passes in a row — one flicker doesn't stop it.",
-    "Riders: a top step that crosses +8% while rising to a new peak rides instead of selling. It sells when the price falls to 95% of its peak (the line never sits below +4% over entry). At a +50% peak, half is banked and the rest keeps riding. Everything banks at +100%, and a ride ends after 2 hours.",
+    "Riders: a top step that crosses +8% while rising to a new peak rides instead of selling. It sells when the price falls to 95% of its peak (the line never sits below +4% over entry). At a +25% peak, half is banked and the rest keeps riding. Everything banks at +100%, and a ride ends after 2 hours.",
     "Anything still open after 4 hours sells at market.",
   ]
 }
