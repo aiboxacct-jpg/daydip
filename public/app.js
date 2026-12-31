@@ -1832,11 +1832,182 @@ function paintMode(view) {
   const sim = $("paper-usdc")
   if (sim) sim.hidden = viewMode !== "paper"
   if (viewMode === "live") maybeFetchLiveBook()
+  // The rules card rides the /book render cycle too, so the
+  // live top step it names tracks the settings payload.
+  renderRules()
 }
 
 function liveSizeText() {
   const v = lastState?.settings?.liveTestBuyUsd
   return typeof v === "number" && v > 0 ? "$" + (Number.isInteger(v) ? String(v) : v.toFixed(2)) : "$3"
+}
+
+// Rules card (Matt's word 2026-12-31: "add a rules tab for
+// each tab like what we have going on"). One card whose body
+// lists the ACTIVE lane's current rules in plain language,
+// grouped Money & size / Entries / Exits & riders / Safety
+// rails / Sweep. It repaints inside setView itself (the
+// push232 lesson: a surface fed by the active view repaints
+// on the switch, not only on its own fetch cycle) and again
+// whenever a payload it reads from lands.
+//
+// Values that live in payloads are read live, never baked:
+// the live top step comes from /book settings via
+// liveSizeText(), the sim seed and top step from the
+// /livesimrace payload, and the auto-sweep states from
+// /livebook and /livesim. Everything else is a worker or
+// engine constant verified against source at build time —
+// each builder names its source constants so a future rule
+// change knows exactly what to update here.
+function renderRules() {
+  const body = $("rules-body")
+  if (!body) return
+  const title = $("rules-title")
+  const groups = viewMode === "test" ? rulesSimGroups() : viewMode === "live" ? rulesLiveGroups() : rulesPaperGroups()
+  if (title) {
+    title.textContent = viewMode === "test"
+      ? "📋 Rules — Live Test (control lane)"
+      : viewMode === "live"
+        ? "📋 Rules — Live (real money)"
+        : "📋 Rules — Paper (Book #5)"
+  }
+  body.replaceChildren()
+  for (const [head, lines] of groups) {
+    const div = document.createElement("div")
+    div.className = "rules-group"
+    const h = document.createElement("h3")
+    h.textContent = head
+    div.append(h)
+    for (const line of lines) {
+      const p = document.createElement("p")
+      p.textContent = line
+      div.append(p)
+    }
+    body.append(div)
+  }
+}
+
+// Paper rules. Sources (daydip-full/src): paper.ts
+// LADDER_STEPS_USD [0.01, 1], PROBE_TAKE_PROFIT_PCT 4,
+// PROBE_STOP_LOSS_PCT 4, applyRiskExits (probe confirms on 1
+// tick, top steps on 2, exits book at the line),
+// RIDE_TRAIL_FACTOR 0.95, RIDE_FLOOR_FACTOR 1.04,
+// RIDE_HARD_BANK_FACTOR 2, RIDE_TIME_CAP_MS 2h,
+// MAX_HOLD_MS 4h; defaults.ts takeProfitPct 8, stopLossPct 2,
+// tradeFeeUsd 0.05. The $30 bank is Book #5's stored starting
+// balance (reset 2026-12-30) and the $3 sweep cash floor is
+// the sweep peg's stored setting — both verified at build.
+function rulesPaperGroups() {
+  return [
+    ["Money & size", [
+      "Bank: $30 (Book #5). Ladder: 1¢ probe → $1 top step.",
+      "Trading fee: 5¢ on each top-step trade.",
+    ]],
+    ["Entries", [
+      "Probes buy on their own from the screened picks. A probe that closes at breakeven or better unlocks the $1 top step for that coin.",
+    ]],
+    ["Exits & riders", [
+      "Probe: out at +4% or −4%, decided on a single tick.",
+      "Top step: take profit at +8%, stop at −2%. The price has to hold past the line for 2 ticks, and the exit books at the line itself.",
+      "Riders: a top step that confirms +8% while still rising rides instead of selling. It sells when the price falls to 95% of its peak (the line never sits below +4% over entry), banks everything at +100%, and the ride ends after 2 hours.",
+      "Anything still open after 4 hours sells at market.",
+    ]],
+    ["Safety rails", [
+      "No re-buys: a coin that has closed is not bought again.",
+      "A coin that dies with no exit (a corpse) is banned from the ladder unless it is forgiven.",
+    ]],
+    ["Sweep", [
+      "Profit sweeps into the pot, and the pot settles to the book's total profit — always leaving at least $3 of cash in the book. The Daily figure is the gross amount swept.",
+    ]],
+  ]
+}
+
+// The rider/exit lines shared by the Live Test control lane
+// and the real Live lane — both run LIVE_EXIT_RULES_DEFAULT
+// in worker.ts: LIVE_TP_PCT 8, stopPct 6 on
+// LIVE_STOP_CONFIRM_PASSES 2, LIVE_PROBE_TP_PCT 4,
+// LIVE_STOP_LOSS_PCT 10, LIVE_PROBE_MAX_HOLD_MS 5 min,
+// LIVE_MAX_HOLD_MS 4h, LIVE_RIDER_HARD_BANK_PCT 100,
+// LIVE_RIDER_BANK_HALF_PEAK_PCT 50, LIVE_RIDER_TRAIL_KEEP
+// 0.95, LIVE_RIDER_MIN_KEEP 1.04 (+4% floor),
+// LIVE_RIDER_MAX_MS 2h.
+function rulesSharedExitLines() {
+  return [
+    "Probe: out at +4% or −10%, and gone after 5 minutes either way.",
+    "Top step: take profit at +8%, stop at −6%. The stop has to cross on two passes in a row — one flicker doesn't stop it.",
+    "Riders: a top step that crosses +8% while rising to a new peak rides instead of selling. It sells when the price falls to 95% of its peak (the line never sits below +4% over entry). At a +50% peak, half is banked and the rest keeps riding. Everything banks at +100%, and a ride ends after 2 hours.",
+    "Anything still open after 4 hours sells at market.",
+  ]
+}
+
+// Live Test (control lane) rules. Sources (worker.ts):
+// LIVE_PROBE_USD 0.05, LIVE_SIM_MAX_POSITIONS 10,
+// LIVE_TOPSTEP_DAILY_BREAKER_USD −3, the sim toll mirror
+// (LIVE_SIM_TX_FEE_LAMPORTS + LIVE_SIM_MINT_RENT_LAMPORTS,
+// charged to lane cash). The seed and the top step are read
+// from the /livesimrace payload (the simconfig top step);
+// the auto-sweep state is the control lane's flag on
+// /livesim (absent = ON).
+function rulesSimGroups() {
+  const lane = simRaceLatest?.lanes?.find((l) => l.id === "control") || simRaceLatest?.lanes?.[0] || null
+  const seed = typeof lane?.seedEquityUsd === "number" ? lane.seedEquityUsd : 100
+  const top = typeof simBookLatest?.topStepUsd === "number" ? simBookLatest.topStepUsd : (typeof lane?.topStepUsd === "number" ? lane.topStepUsd : 5)
+  const autoSweepOn = simPanelLatest ? simPanelLatest.autoSweep !== false : null
+  return [
+    ["Money & size", [
+      `Fake money — a simulation. Bank: ${"$" + (Number.isInteger(seed) ? String(seed) : seed.toFixed(2))} seed for this race. Ladder: 5¢ probe → ${"$" + (Number.isInteger(top) ? String(top) : top.toFixed(2))} top step. Up to 10 positions at once.`,
+    ]],
+    ["Entries", [
+      "Same picks and screens as the real lane: a probe that closes flat or better unlocks the top step for that coin.",
+    ]],
+    ["Exits & riders", rulesSharedExitLines()],
+    ["Safety rails", [
+      "Top-step breaker: if today's top-step closes reach −$3, top steps pause until tomorrow. Probes keep going.",
+      "Tolls mirror the real lane: every buy and sell is charged the real per-swap fee, and the first buy of a coin is charged the real one-time coin-account deposit — both come out of the lane's cash, so the friction here matches Live.",
+    ]],
+    ["Sweep", [
+      `Profit can be swept to the sim pot with the Take profit button on this tab. Auto-sweep: ${autoSweepOn === null ? "…" : autoSweepOn ? "ON" : "OFF"}.`,
+      "Four more lanes (tight trail, high take-profit, peak-25, paper rules) run the same race as challengers in the background — this tab follows the control lane, whose rules are the ones above.",
+    ]],
+  ]
+}
+
+// Live (real money) rules. Sources (worker.ts):
+// LIVE_PROBE_USD 0.05, LIVE_MAX_POSITIONS 10,
+// LIVE_ROUND_TRIP_MAX_PCT 25, LIVE_TOPSTEP_DAILY_BREAKER_USD
+// −3, LIVE_DAILY_LOSS_FLOOR_USD −10, TOLL_GATE_ENABLED false
+// (removed 2026-12-30), the pre-flight funds gate
+// (LIVE_BUY_RENT_LAMPORTS 767,350 + LIVE_BUY_FEE_BUFFER_LAMPORTS),
+// make-room eviction and the paper-rider chase in liveBuy /
+// liveTick, the balance reconcile in liveSell, and the
+// nightly rent reclaim (cron daydip-rent-reclaim-nightly,
+// 3 AM PT, ~$0.50 gate). The top step is the liveTestBuyUsd
+// setting, read live via liveSizeText(); the auto-sweep
+// state is /livebook's flag (absent = ON).
+function rulesLiveGroups() {
+  const autoSweepOn = liveBookLatest ? liveBookLatest.autoSweep !== false : null
+  return [
+    ["Money & size", [
+      `Real SOL in the wallet. Ladder: 5¢ probe → ${liveSizeText()} top step (the live size setting). Up to 10 positions at once. The wallet is the limit — no cash reserve is held back.`,
+    ]],
+    ["Entries", [
+      "A buy only fires when the round trip (the buy and sell quotes together) costs 25% or less.",
+      "Before any swap, a funds check makes sure the wallet covers the buy plus a brand-new coin's account deposit plus a fee cushion. If it can't, the buy is skipped instead of bouncing.",
+      "If the book is full and a top step has earned its slot, the weakest open position is sold to make room.",
+      "When a paper rider takes off, Live gets one shot at chasing it at top-step size.",
+    ]],
+    ["Exits & riders", rulesSharedExitLines()],
+    ["Safety rails", [
+      "Top-step breaker: if today's top-step closes reach −$3, top steps pause until tomorrow. Probes keep going.",
+      "Daily loss floor: at −$10 on the day, new buys stop until tomorrow.",
+      "The old toll gate is OFF (removed 2026-12-30) — a coin that lost can be bought again.",
+      "Sells check the real wallet balance first, so a sell that already landed never leaves a ghost position behind.",
+    ]],
+    ["Sweep", [
+      `Profit sweeps to real USDC in the wallet. Auto-sweep: ${autoSweepOn === null ? "…" : autoSweepOn ? "ON" : "OFF"}.`,
+      "Every night at 3 AM PT a reclaim collects the SOL deposits locked in dead coin accounts — only when at least ~50¢ is locked up.",
+    ]],
+  ]
 }
 
 // Switch tabs. A pure view change: repaint from the payloads
@@ -1856,6 +2027,10 @@ function setView(next) {
   // surface check: the strip only repainted on the ladder
   // fetch cycle.)
   renderLadderWatch()
+  // The rules card follows the tab the same way — it lists
+  // the ACTIVE lane's rules, so it repaints here from the
+  // payloads already on hand, before any fresh fetch lands.
+  renderRules()
   if (next === "live") maybeFetchLiveBook()
   if (next === "test") maybeFetchSimRace()
   if (next === "test") maybeFetchSimPanel()
@@ -1902,6 +2077,7 @@ async function fetchSimRace() {
     const payload = await response.json()
     simRaceLatest = payload
     simBookLatest = simAsLiveBook(payload)
+    renderRules()
     renderSimRace(payload)
     if (viewMode === "test") {
       applySimHeadlineTiles()
@@ -2164,6 +2340,7 @@ function renderSimPanel(payload) {
     return
   }
   simPanelLatest = payload
+  renderRules()
   const sum = payload.summary
   if (summary) {
     const bits = []
@@ -2404,6 +2581,7 @@ function renderLiveBook(payload) {
     return
   }
   liveBookLatest = payload
+  renderRules()
   if (payload.solBalance && typeof payload.solBalance.usd === "number") liveWalletUsdLast = payload.solBalance.usd
   applyLiveHeadlineTiles()
   // The pick cards' HOLDING tags read the live book in live mode —

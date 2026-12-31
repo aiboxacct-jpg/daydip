@@ -171,6 +171,26 @@
       </div>
     </section>
 
+    <!-- Rules card (Matt's word 2026-12-31: "add a rules tab
+         for each tab"): one card whose body repaints for the
+         active view — Paper, Live Test or Live — listing that
+         lane's current rules in plain language. renderRules()
+         in app.js paints it, and setView calls it on every tab
+         switch (the push232 lesson: a surface fed by the active
+         view repaints on the switch itself, not only on its own
+         fetch cycle). Collapses like the other section cards. -->
+    <section id="rules-card" aria-label="Rules">
+      <div class="desk-head">
+        <h2 id="rules-title" class="desk-label">📋 Rules</h2>
+        <button type="button" class="ghost" data-collapse="rules">Hide</button>
+      </div>
+      <div id="collapse-rules">
+        <div id="rules-body">
+          <p class="empty-note">Loading the rules…</p>
+        </div>
+      </div>
+    </section>
+
     <section id="quick-sell" class="quick-sell" aria-label="Open positions" hidden></section>
 
     <section id="next-picks" class="next-picks" aria-label="Next picks">

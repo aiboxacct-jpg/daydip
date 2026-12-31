@@ -789,6 +789,22 @@ body.daily-mode main > div { display: none !important; }
 
 .live-test { margin: 0 0 18px; }
 .live-test[hidden] { display: none; }
+
+/* Rules card (2026-12-31): one card, its body repainted for
+   the active view by renderRules() in app.js. Group headings
+   are small muted caps; the rule lines are plain body text. */
+#rules-card { margin: 0 0 18px; }
+.rules-group { margin-top: 10px; }
+.rules-group h3 {
+  margin: 0 0 3px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rules-group p { margin: 0 0 2px; font-size: 13.5px; line-height: 1.45; }
+.rules-note { margin-top: 10px; }
 .live-rows {
   border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
   background: var(--card); margin-top: 10px;
