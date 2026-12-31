@@ -1978,7 +1978,7 @@ function rulesSimGroups() {
 
 // Live (real money) rules. Sources (worker.ts):
 // LIVE_PROBE_USD 0.05, LIVE_MAX_POSITIONS 10,
-// LIVE_ROUND_TRIP_MAX_PCT 25, LIVE_TOPSTEP_DAILY_BREAKER_USD
+// LIVE_ROUND_TRIP_MAX_PCT 12 (25 until 2026-12-31), LIVE_TOPSTEP_DAILY_BREAKER_USD
 // −3, LIVE_DAILY_LOSS_FLOOR_USD −10, TOLL_GATE_ENABLED false
 // (removed 2026-12-30), the pre-flight funds gate
 // (LIVE_BUY_RENT_LAMPORTS 767,350 + LIVE_BUY_FEE_BUFFER_LAMPORTS),
@@ -1995,7 +1995,7 @@ function rulesLiveGroups() {
       `Real SOL in the wallet. Ladder: 5¢ probe → ${liveSizeText()} top step (the live size setting). Up to 10 positions at once. The wallet is the limit — no cash reserve is held back.`,
     ]],
     ["Entries", [
-      "A buy only fires when the round trip (the buy and sell quotes together) costs 25% or less.",
+      "A buy only fires when the round trip (the buy and sell quotes together) costs 12% or less.",
       "Before any swap, a funds check makes sure the wallet covers the buy plus a brand-new coin's account deposit plus a fee cushion. If it can't, the buy is skipped instead of bouncing.",
       "If the book is full and a top step has earned its slot, the weakest open position is sold to make room.",
       "When a paper rider takes off, Live gets one shot at chasing it at top-step size.",
