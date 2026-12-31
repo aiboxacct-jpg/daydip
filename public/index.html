@@ -138,6 +138,24 @@
       </div>
     </section>
 
+    <!-- Live Test sweep panel (Matt's word 2026-12-31: "do the
+         'live test' tab with this" — his screenshot of the Live
+         tab's wallet/sweep panel): the same panel on the Live
+         Test tab for the control sim lane, shown only in the
+         Live Test view, fed by the runner's GET /livesim. Sim
+         cash and a sim pot in the live panel's exact format —
+         fake money, honestly labeled; the buttons fire the
+         livesim-sweep / livesim-autosweep intents. -->
+    <section id="sim-panel-card" class="live-test" aria-label="Live Test sweep panel" hidden>
+      <div class="desk-head">
+        <h2 class="desk-label">Live Test</h2>
+      </div>
+      <p id="sim-panel-summary" class="meta">Loading the simulation's sweep panel…</p>
+      <div id="sim-panel-body">
+        <p class="empty-note">Loading the simulation…</p>
+      </div>
+    </section>
+
     <!-- Simulation section (Matt's word 2026-12-29 evening):
          the live lane's rules practiced on fake money, seeded
          from the live book's cash and equity — shown only in

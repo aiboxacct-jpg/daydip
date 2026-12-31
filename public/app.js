@@ -1774,6 +1774,10 @@ let liveBookFetchedAt = 0
 let simRaceInFlight = false
 let simRaceFetchedAt = 0
 let liveSweepNote = ""
+let simPanelInFlight = false
+let simPanelFetchedAt = 0
+let simPanelLatest = null
+let simSweepNote = ""
 let liveBookLatest = null
 let liveWalletUsdLast = null
 
@@ -1816,7 +1820,13 @@ function paintMode(view) {
   // paints this section, so restoring the race listing is
   // putting `viewMode !== "test"` back on the line below.
   if (simCard) simCard.hidden = true
+  // The Live Test sweep panel (Matt's word 2026-12-31) shows
+  // only in the Live Test view, in the live card's slot on the
+  // page; its painter is fed by GET /livesim.
+  const simPanelCard = $("sim-panel-card")
+  if (simPanelCard) simPanelCard.hidden = viewMode !== "test"
   if (viewMode === "test") maybeFetchSimRace()
+  if (viewMode === "test") maybeFetchSimPanel()
   // The USDC sweep rehearsal is the paper book's own panel:
   // visible only in the paper view.
   const sim = $("paper-usdc")
@@ -1848,6 +1858,7 @@ function setView(next) {
   renderLadderWatch()
   if (next === "live") maybeFetchLiveBook()
   if (next === "test") maybeFetchSimRace()
+  if (next === "test") maybeFetchSimPanel()
   setMessage(next === "paper"
     ? "Paper view — the paper book. Everything else keeps running in the background."
     : next === "test"
@@ -2102,6 +2113,163 @@ async function toggleLiveAutoSweep(button, enabled) {
   } finally {
     liveBookFetchedAt = 0
     await fetchLiveBook()
+  }
+}
+
+// ── Live Test sweep panel (Matt's word 2026-12-31: "do the
+// 'live test' tab with this" — his screenshot of the Live tab's
+// wallet/sweep panel): the same panel on the Live Test tab for
+// the control sim lane, fed by GET /livesim. The format mirrors
+// the live panel line for line — sim cash where the wallet/SOL
+// figures sit, "sim P&L" where "real P&L" sits, "Swept to sim
+// pot" where "Swept to USDC" sits — and the buttons are real:
+// the sweep fires the livesim-sweep intent and the toggle the
+// livesim-autosweep intent against the control lane's own doc,
+// with the runner's answer landing in the note line exactly as
+// the live panel does it. Fake money throughout: no wallet, no
+// USDC, nothing real moves.
+function maybeFetchSimPanel() {
+  if (simPanelInFlight) return
+  if (Date.now() - simPanelFetchedAt < 15_000) return
+  fetchSimPanel()
+}
+
+async function fetchSimPanel() {
+  if (simPanelInFlight) return
+  simPanelInFlight = true
+  try {
+    const response = await fetch(`${RUNNER}/livesim`, { headers: { accept: "application/json" } })
+    if (!response.ok) throw new Error("sim panel unavailable")
+    renderSimPanel(await response.json())
+  } catch {
+    renderSimPanel(null)
+  } finally {
+    simPanelInFlight = false
+    simPanelFetchedAt = Date.now()
+  }
+}
+
+function renderSimPanel(payload) {
+  const body = $("sim-panel-body")
+  if (!body) return
+  const summary = $("sim-panel-summary")
+  body.replaceChildren()
+  if (!payload || payload.sim !== true || !payload.summary) {
+    simPanelLatest = null
+    if (summary) summary.textContent = "The Live Test sweep panel reads the control lane from the runner — it is not answering right now."
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "Simulation panel unavailable — no sweep buttons are offered while the lane can't be read."
+    body.append(note)
+    return
+  }
+  simPanelLatest = payload
+  const sum = payload.summary
+  if (summary) {
+    const bits = []
+    if (typeof sum.cashUsd === "number") bits.push(`Sim cash ${money(sum.cashUsd)}`)
+    bits.push(`${sum.openCount || 0} open · ${sum.closedCount || 0} closed · sim P&L ${signedMoney(sum.netPnlUsd || 0)}`)
+    if (typeof sum.totalSweptUsd === "number" && sum.totalSweptUsd > 0) {
+      bits.push(`Swept to sim pot: ${money(sum.totalSweptUsd)} total`)
+    }
+    summary.textContent = bits.join(" · ")
+  }
+  // The sweep row mirrors renderLiveBook's: amount input
+  // prefilled with the sweepable total, the Take profit button
+  // carrying that total, and the Auto-sweep toggle reading the
+  // runner's flag on every render, so it reads true on every
+  // device.
+  const sweepable = typeof sum.sweepableUsd === "number" ? sum.sweepableUsd : 0
+  const sweepRow = document.createElement("div")
+  sweepRow.className = "live-sweep-row"
+  const sweepAmountLabel = document.createElement("label")
+  sweepAmountLabel.className = "sweep-amount-label"
+  sweepAmountLabel.textContent = "Amount $ "
+  const sweepAmountInput = document.createElement("input")
+  sweepAmountInput.type = "number"
+  sweepAmountInput.min = "0"
+  sweepAmountInput.step = "0.01"
+  sweepAmountInput.inputMode = "decimal"
+  sweepAmountInput.className = "sweep-amount-input"
+  sweepAmountInput.setAttribute("aria-label", "Sim sweep amount in USD")
+  sweepAmountInput.value = sweepable > 0 ? sweepable.toFixed(2) : ""
+  sweepAmountInput.addEventListener("input", () => sweepAmountInput.classList.remove("invalid"))
+  sweepAmountLabel.append(sweepAmountInput)
+  const sweepBtn = document.createElement("button")
+  sweepBtn.type = "button"
+  sweepBtn.textContent = sweepable > 0 ? `Take profit → Sim pot (${money(sweepable)})` : "Take profit → Sim pot"
+  sweepBtn.addEventListener("click", () => sweepSimProfit(sweepBtn, sweepAmountInput, sweepable))
+  sweepRow.append(sweepAmountLabel, sweepBtn)
+  const autoSweepBtn = document.createElement("button")
+  autoSweepBtn.type = "button"
+  const autoSweepOn = payload.autoSweep !== false
+  autoSweepBtn.textContent = autoSweepOn ? "Auto-sweep: ON" : "Auto-sweep: OFF"
+  autoSweepBtn.addEventListener("click", () => toggleSimAutoSweep(autoSweepBtn, !autoSweepOn))
+  sweepRow.append(autoSweepBtn)
+  body.append(sweepRow)
+  if (simSweepNote) {
+    const note = document.createElement("p")
+    note.className = "meta"
+    note.textContent = simSweepNote
+    body.append(note)
+  }
+}
+
+// Take profit → Sim pot (the control lane's manual sweep):
+// confirm the amount, POST the livesim-sweep intent with the
+// stored book key, then re-read /livesim — and the race payload
+// too, since its swept total feeds the headline tiles and the
+// book footer — showing the outcome via simSweepNote. A partial
+// amount leaves the rest of the profit in sim cash to trade
+// with; the runner clamps it to the sweepable total, and an
+// invalid amount just flags the input. With nothing sweepable
+// the intent still fires and the runner's own no-op message is
+// what the note shows — the button never pretends.
+async function sweepSimProfit(button, amountInput, sweepable) {
+  if (button.disabled) return
+  let amountUsd
+  if (sweepable > 0) {
+    const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, sweepable)
+    if (amount <= 0) {
+      if (amountInput) {
+        amountInput.classList.add("invalid")
+        amountInput.focus()
+      }
+      return
+    }
+    if (!window.confirm(`Sweep ${money(amount)} of realized profit to the sim pot? Live Test — fake money, nothing real moves.`)) return
+    amountUsd = amount
+  }
+  button.disabled = true
+  try {
+    const payload = await sendIntent(amountUsd ? { type: "livesim-sweep", amountUsd } : { type: "livesim-sweep" })
+    simSweepNote = payload && payload.message ? payload.message : "The sim sweep didn't happen."
+  } catch (error) {
+    simSweepNote = error instanceof Error ? error.message : "The sim sweep didn't happen."
+  } finally {
+    simPanelFetchedAt = 0
+    await fetchSimPanel()
+    simRaceFetchedAt = 0
+    await fetchSimRace()
+  }
+}
+
+// Auto-sweep toggle for the control sim lane: POST the
+// livesim-autosweep intent, then re-read /livesim and show the
+// outcome via simSweepNote, the same note line the manual sweep
+// uses. OFF stops the lane tick's automatic sim sweeps only —
+// the manual Take profit button keeps working either way.
+async function toggleSimAutoSweep(button, enabled) {
+  if (button.disabled) return
+  button.disabled = true
+  try {
+    const payload = await sendIntent({ type: "livesim-autosweep", enabled })
+    simSweepNote = payload && payload.message ? payload.message : "The auto-sweep toggle didn't take."
+  } catch (error) {
+    simSweepNote = error instanceof Error ? error.message : "The auto-sweep toggle didn't take."
+  } finally {
+    simPanelFetchedAt = 0
+    await fetchSimPanel()
   }
 }
 
