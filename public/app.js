@@ -2363,6 +2363,47 @@ async function sweepLiveProfit(button, amountInput, sweepable) {
   }
 }
 
+// USDC → Cash (the live lane's add-back): the mirror of
+// sweepLiveProfit with the direction reversed — confirm the
+// amount (the shared Amount input, clamped to the wallet's
+// USDC balance; an empty/invalid amount flags the input, never
+// a silent full conversion), POST the live-usdc-to-cash intent
+// with the stored book key, then re-fetch /livebook and show
+// the outcome in the section via liveSweepNote. The runner
+// clamps to the wallet's actual USDC balance and refuses while
+// disarmed or at a $0 balance; this button only renders in the
+// armed branch of renderLiveBook anyway.
+async function unsweepLiveProfit(button, amountInput, usdcBal) {
+  if (button.disabled) return
+  let amountUsd
+  if (usdcBal > 0) {
+    const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, usdcBal)
+    if (amount <= 0) {
+      if (amountInput) {
+        amountInput.classList.add("invalid")
+        amountInput.focus()
+      }
+      return
+    }
+    if (!window.confirm(`Convert ${money(amount)} of USDC back to SOL in the live wallet?`)) return
+    amountUsd = amount
+  }
+  button.disabled = true
+  try {
+    const payload = await sendIntent(amountUsd ? { type: "live-usdc-to-cash", amountUsd } : { type: "live-usdc-to-cash" })
+    const parts = [payload && payload.message ? payload.message : "The conversion didn't happen."]
+    if (payload && payload.sweep && payload.sweep.txSig) {
+      parts.push(`Tx ${String(payload.sweep.txSig).slice(0, 8)}… · ≈ ${Number(payload.sweep.solAmount || 0).toFixed(4)} SOL received.`)
+    }
+    liveSweepNote = parts.join(" ")
+  } catch (error) {
+    liveSweepNote = error instanceof Error ? error.message : "The conversion didn't happen."
+  } finally {
+    liveBookFetchedAt = 0
+    await fetchLiveBook()
+  }
+}
+
 // Auto-sweep toggle for the live lane (Matt's word 2026-12-30):
 // POST the live-autosweep intent with the stored book key, then
 // re-fetch /livebook and show the outcome via liveSweepNote, the
@@ -2468,6 +2509,19 @@ function renderSimPanel(payload) {
   sweepBtn.textContent = sweepable > 0 ? `Take profit → Sim pot (${money(sweepable)})` : "Take profit → Sim pot"
   sweepBtn.addEventListener("click", () => sweepSimProfit(sweepBtn, sweepAmountInput, sweepable))
   sweepRow.append(sweepAmountLabel, sweepBtn)
+  // USDC → Cash (sim) (Matt's word 2026-12-31: restore the paper
+  // panel's add-back button here): the reverse of the sim sweep,
+  // firing livesim-unsweep against the control lane's pot. The
+  // label carries the pot (the lane's totalSweptUsd, read live
+  // from this payload) and the button is disabled at $0, exactly
+  // as the paper panel's unsweep button behaves.
+  const pot = typeof sum.totalSweptUsd === "number" ? sum.totalSweptUsd : 0
+  const unsweepBtn = document.createElement("button")
+  unsweepBtn.type = "button"
+  unsweepBtn.disabled = !(pot > 0)
+  unsweepBtn.textContent = pot > 0 ? `USDC → Cash (sim) (${money(pot)})` : "USDC → Cash (sim)"
+  unsweepBtn.addEventListener("click", () => unsweepSimProfit(unsweepBtn, sweepAmountInput, pot))
+  sweepRow.append(unsweepBtn)
   const autoSweepBtn = document.createElement("button")
   autoSweepBtn.type = "button"
   const autoSweepOn = payload.autoSweep !== false
@@ -2514,6 +2568,45 @@ async function sweepSimProfit(button, amountInput, sweepable) {
     simSweepNote = payload && payload.message ? payload.message : "The sim sweep didn't happen."
   } catch (error) {
     simSweepNote = error instanceof Error ? error.message : "The sim sweep didn't happen."
+  } finally {
+    simPanelFetchedAt = 0
+    await fetchSimPanel()
+    simRaceFetchedAt = 0
+    await fetchSimRace()
+  }
+}
+
+// USDC → Cash (sim) (the control lane's add-back): the mirror
+// of unsweepPaperProfit on the paper panel and the reverse of
+// sweepSimProfit — confirm the amount (the shared Amount input,
+// clamped to the pot; an empty/invalid amount flags the input,
+// never a silent full add-back), POST the livesim-unsweep
+// intent with the stored book key, then re-read /livesim — and
+// the race payload too, since its swept total feeds the
+// headline tiles — showing the outcome via simSweepNote. The
+// runner clamps to the pot and answers its own no-op message
+// when the pot is empty.
+async function unsweepSimProfit(button, amountInput, pot) {
+  if (button.disabled) return
+  let amountUsd
+  if (pot > 0) {
+    const amount = clampSweepAmountUsd(amountInput ? Number(amountInput.value) : Number.NaN, pot)
+    if (amount <= 0) {
+      if (amountInput) {
+        amountInput.classList.add("invalid")
+        amountInput.focus()
+      }
+      return
+    }
+    if (!window.confirm(`Add back ${money(amount)} from the sim pot to sim cash? Live Test — fake money, nothing real moves.`)) return
+    amountUsd = amount
+  }
+  button.disabled = true
+  try {
+    const payload = await sendIntent(amountUsd ? { type: "livesim-unsweep", amountUsd } : { type: "livesim-unsweep" })
+    simSweepNote = payload && payload.message ? payload.message : "The sim add-back didn't happen."
+  } catch (error) {
+    simSweepNote = error instanceof Error ? error.message : "The sim add-back didn't happen."
   } finally {
     simPanelFetchedAt = 0
     await fetchSimPanel()
@@ -2725,6 +2818,22 @@ function renderLiveBook(payload) {
   sweepBtn.textContent = sweepable > 0 ? `Take profit → USDC (${money(sweepable)})` : "Take profit → USDC"
   sweepBtn.addEventListener("click", () => sweepLiveProfit(sweepBtn, sweepAmountInput, sweepable))
   sweepRow.append(sweepAmountLabel, sweepBtn)
+  // USDC → Cash (Matt's word 2026-12-31: restore the button on
+  // the Live tab too): the sweep's reverse, firing the
+  // live-usdc-to-cash intent against the wallet's REAL USDC.
+  // The label carries the wallet's USDC balance from this
+  // payload (usdcBalance, read live from the token accounts by
+  // the runner — never the era's swept total, which is
+  // bookkeeping) and the button is disabled at $0, exactly as
+  // the paper panel's unsweep button behaves. No "(sim)" —
+  // this one moves real money.
+  const usdcBal = payload.usdcBalance && typeof payload.usdcBalance.usd === "number" ? payload.usdcBalance.usd : 0
+  const unsweepBtn = document.createElement("button")
+  unsweepBtn.type = "button"
+  unsweepBtn.disabled = !(usdcBal > 0)
+  unsweepBtn.textContent = usdcBal > 0 ? `USDC → Cash (${money(usdcBal)})` : "USDC → Cash"
+  unsweepBtn.addEventListener("click", () => unsweepLiveProfit(unsweepBtn, sweepAmountInput, usdcBal))
+  sweepRow.append(unsweepBtn)
   // Auto-sweep toggle (Matt's word 2026-12-30): the paper panel
   // has one; the live panel gets the same. State comes from the
   // runner's /livebook payload on every render, so it reads true
