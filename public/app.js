@@ -1929,16 +1929,16 @@ function rulesPaperGroups() {
 // The rider/exit lines shared by the Live Test control lane
 // and the real Live lane — both run LIVE_EXIT_RULES_DEFAULT
 // in worker.ts: LIVE_TP_PCT 8, stopPct 6 on
-// LIVE_STOP_CONFIRM_PASSES 2, LIVE_PROBE_TP_PCT 4,
+// LIVE_STOP_CONFIRM_PASSES 1, LIVE_PROBE_TP_PCT 4,
 // LIVE_STOP_LOSS_PCT 10, LIVE_PROBE_MAX_HOLD_MS 5 min,
 // LIVE_MAX_HOLD_MS 4h, LIVE_RIDER_HARD_BANK_PCT 100,
-// LIVE_RIDER_BANK_HALF_PEAK_PCT 50, LIVE_RIDER_TRAIL_KEEP
+// LIVE_RIDER_BANK_HALF_PEAK_PCT 25, LIVE_RIDER_TRAIL_KEEP
 // 0.95, LIVE_RIDER_MIN_KEEP 1.04 (+4% floor),
 // LIVE_RIDER_MAX_MS 2h.
 function rulesSharedExitLines() {
   return [
     "Probe: out at +4% or −10%, and gone after 5 minutes either way.",
-    "Top step: take profit at +8%, stop at −6%. The stop has to cross on two passes in a row — one flicker doesn't stop it.",
+    "Top step: take profit at +8%, stop at −6%. The stop fires on the first pass that crosses it — no second confirmation.",
     "Riders: a top step that crosses +8% while rising to a new peak rides instead of selling. It sells when the price falls to 95% of its peak (the line never sits below +4% over entry). At a +25% peak, half is banked and the rest keeps riding. Everything banks at +100%, and a ride ends after 2 hours.",
     "Anything still open after 4 hours sells at market.",
   ]
