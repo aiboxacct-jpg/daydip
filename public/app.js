@@ -2640,11 +2640,19 @@ async function toggleSimAutoSweep(button, enabled) {
 // same "not armed" line and never breaks the rest of the page.
 // Live headline tiles (Matt's word 2026-12-29): when the book is
 // in live mode, the Cash / Equity / Total P&L tiles carry the LIVE
-// lane's numbers — wallet cash (SOL value + USDC already swept),
-// equity = cash + open live positions at cost, Total P&L = the
-// lane's realized net. Fed by the latest /livebook payload; the
-// wallet USD figure falls back to the last good read because a
-// single poll can miss the balance. Paper mode never calls this.
+// lane's numbers — wallet cash (SOL value + the wallet's actual
+// USDC balance), equity = cash + open live positions at mark,
+// Total P&L = the lane's realized net. Since 2026-12-31 (the
+// headline-tile fix) every tile is on the same basis: the
+// Riders tile headlines ALL closed rider trades (wins and
+// losses, the same realized basis as Total P&L), the Total
+// tile's split shows riders + other closes = the total, and
+// Equity is toned against the era-start wallet baseline, not
+// against the P&L — the tolls the wallet pays on top of trade
+// P&L ride in the live book card's summary line. Fed by the
+// latest /livebook payload; the wallet USD figure falls back
+// to the last good read because a single poll can miss the
+// balance. Paper mode never calls this.
 // Headline tiles for the Live Test view: the control lane's
 // numbers in the live tiles' places — cash (plus swept, the way
 // the live tile counts wallet + swept), the lane's own equity,
@@ -2657,15 +2665,18 @@ function applySimHeadlineTiles() {
   ridersPnlEl.className = `stat ${tone(ridersNet)}`
   ridersPnlEl.textContent = signedMoney(ridersNet)
   $("riders-meta").textContent = lane.riders?.n
-    ? `${lane.riders.n} rider close${lane.riders.n === 1 ? "" : "s"} in the simulation`
+    ? `${lane.riders.n} rider close${lane.riders.n === 1 ? "" : "s"} in the simulation · every close counted`
     : "No riders yet"
   const swept = lane.totalSweptUsd || 0
   const positions = lane.positions || []
   const openCost = positions.reduce((s, p) => s + (Number(p.costUsd) || 0), 0)
   const net = lane.netPnlUsd || 0
+  const tolls = lane.tollTotalUsd || 0
   $("cash").textContent = money(Math.round((lane.cashUsd + swept) * 100) / 100)
   const equityEl = $("equity")
-  equityEl.className = `stat ${tone(net)}`
+  // Equity is toned against the lane's seed (its era start),
+  // not against the P&L — the same fix as the live tiles.
+  equityEl.className = `stat ${typeof lane.seedEquityUsd === "number" && typeof lane.equityUsd === "number" ? tone(lane.equityUsd - lane.seedEquityUsd) : ""}`
   equityEl.textContent = money(lane.equityUsd ?? lane.cashUsd)
   const pnl = $("pnl")
   pnl.className = `stat ${tone(net)}`
@@ -2674,7 +2685,7 @@ function applySimHeadlineTiles() {
   pnlArrow.className = "pnl-arrow"
   pnlArrow.textContent = net > 0 ? "▲" : net < 0 ? "▼" : "•"
   pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(net)}`))
-  $("pnl-split").textContent = `Realized ${signedMoney(net)} · ${positions.length} sim open · ${money(openCost)} in · swept ${money(swept)} · simulation`
+  $("pnl-split").textContent = `Net ${signedMoney(net)} after tolls ${signedMoney(-tolls)} · riders ${signedMoney(ridersNet)} · other closes ${signedMoney(net + tolls - ridersNet)} · ${positions.length} sim open · ${money(openCost)} in · swept ${money(swept)} · simulation`
 }
 
 // The control lane dressed as a live book, so the live-shaped
@@ -2701,27 +2712,40 @@ function applyLiveHeadlineTiles() {
   const payload = liveBookLatest
   if (!payload) return
   // Riders tile in the live view (Matt's word 2026-12-29: add it
-  // back into this area): the live lane's closed rider trades in
-  // the paper tile's own format — total rider P&L up top, the
-  // flat-line math in the meta (what each rider would have made
-  // selling flat at the +8% take-profit instead of riding).
-  // Banked only (Matt's word 2026-12-29): a rider is by
-  // definition a position that banked past its line — a rider
-  // close that didn't bank (filled at $0 or below after riding)
-  // counts as an ordinary close in the book and the totals, but
-  // it never enters this tally, so the tile can't go negative.
+  // back into this area): the live lane's closed rider trades —
+  // total rider P&L up top, the flat-line math in the meta (what
+  // each rider would have made selling flat at the +8%
+  // take-profit instead of riding).
+  // Basis fix (Matt's word 2026-12-31, "this makes no sense"):
+  // the headline used to sum BANKED riders only (pnl > 0), so a
+  // rider that rode and lost — a real close inside Total P&L —
+  // vanished from this tile, and the meta's "total" was the
+  // flat-line sum, a third number that matched neither. Now
+  // the headline is the realized P&L of ALL closed rider
+  // trades, the same basis as Total P&L, and the meta's parts
+  // sum to it: banked + lost = the headline. The flat line
+  // stays, labeled as the hypothetical it is.
   const riderTrades = (Array.isArray(payload.trades) ? payload.trades : []).filter((t) => t.ride)
+  const riderRealized = riderTrades.reduce((s, t) => s + (Number(t.pnlUsd) || 0), 0)
   const bankedRiders = riderTrades.filter((t) => (Number(t.pnlUsd) || 0) > 0)
-  const riderTotal = bankedRiders.reduce((s, t) => s + (Number(t.pnlUsd) || 0), 0)
+  const lostRiders = riderTrades.filter((t) => (Number(t.pnlUsd) || 0) < 0)
+  const bankedSum = bankedRiders.reduce((s, t) => s + (Number(t.pnlUsd) || 0), 0)
+  const lostSum = lostRiders.reduce((s, t) => s + (Number(t.pnlUsd) || 0), 0)
   const riderFlat = bankedRiders.reduce((s, t) => s + 0.08 * (Number(t.costUsd) || 0), 0)
+  const openRiderPositions = (Array.isArray(payload.positions) ? payload.positions : []).filter((p) => p.ride)
+  const openRiderUnreal = openRiderPositions.reduce((s, p) => s + (Number(p.unrealizedPnlUsd) || 0), 0)
   const ridersPnlEl = $("riders-pnl")
-  ridersPnlEl.className = `stat ${tone(riderTotal)}`
-  ridersPnlEl.textContent = signedMoney(riderTotal)
-  $("riders-meta").textContent = bankedRiders.length
-    ? `${bankedRiders.length} rider${bankedRiders.length === 1 ? "" : "s"} \u00b7 flat line ${signedMoney(Math.round((riderFlat / bankedRiders.length) * 100) / 100)} each on ${money(Math.round((riderFlat / (0.08 * bankedRiders.length)) * 100) / 100)} \u00b7 ${signedMoney(riderFlat)} total`
-    : riderTrades.length
-      ? "No banked riders yet"
-      : "No riders yet"
+  ridersPnlEl.className = `stat ${tone(riderRealized)}`
+  ridersPnlEl.textContent = signedMoney(riderRealized)
+  $("riders-meta").textContent = riderTrades.length
+    ? [
+        `${riderTrades.length} rider${riderTrades.length === 1 ? "" : "s"}`,
+        ...(bankedRiders.length ? [`banked ${signedMoney(bankedSum)}`] : []),
+        ...(lostRiders.length ? [`lost ${signedMoney(lostSum)}`] : []),
+        ...(openRiderPositions.length ? [`riding now ${signedMoney(openRiderUnreal)} at mark`] : []),
+        ...(bankedRiders.length ? [`flat line ${signedMoney(riderFlat)} total`] : []),
+      ].join(" · ")
+    : "No riders yet"
   const walletUsd = payload.solBalance && typeof payload.solBalance.usd === "number"
     ? payload.solBalance.usd
     : liveWalletUsdLast
@@ -2729,13 +2753,41 @@ function applyLiveHeadlineTiles() {
   const swept = typeof payload.totalSweptUsd === "number" ? payload.totalSweptUsd : 0
   const positions = Array.isArray(payload.positions) ? payload.positions : []
   const openCost = positions.reduce((s, p) => s + (Number(p.costUsd) || 0), 0)
+  const openValue = positions.reduce((s, p) => s + (typeof p.valueUsd === "number" ? p.valueUsd : (Number(p.costUsd) || 0)), 0)
   const sum = payload.summary || {}
   const net = typeof sum.netPnlUsd === "number" ? sum.netPnlUsd : 0
-  const cash = Math.round((walletUsd + swept) * 100) / 100
-  const equity = Math.round((cash + openCost) * 100) / 100
+  // Cash is wallet truth (2026-12-31, the headline-tile fix):
+  // SOL plus the wallet's ACTUAL USDC balance. The old formula
+  // added the era's swept total instead, which double-counts
+  // nothing but misses USDC the wallet holds from earlier
+  // eras — money Matt could see in Phantom that the tile
+  // pretended wasn't there. A failed USDC read falls back to
+  // the swept figure.
+  const usdcUsd = payload.usdcBalance && typeof payload.usdcBalance.usd === "number" ? payload.usdcBalance.usd : null
+  const cash = Math.round((walletUsd + (usdcUsd !== null ? usdcUsd : swept)) * 100) / 100
+  // Equity is cash + open positions at MARK (what they would
+  // fetch now), not at cost — the walk leg the book card's
+  // era line starts from.
+  const equity = Math.round((cash + openValue) * 100) / 100
   $("cash").textContent = money(cash)
   const equityEl = $("equity")
-  equityEl.className = `stat ${tone(net)}`
+  // Equity's color judges equity against the era-start wallet
+  // baseline revalued at today's SOL price (the all-in era
+  // result: trading, tolls and price moves together) — never
+  // against the trade P&L, which used to paint a healthy
+  // equity red whenever the book was down.
+  const eraStart = payload.eraStartWallet
+  let equityTone = ""
+  if (
+    eraStart && typeof eraStart.lamports === "number" &&
+    payload.solBalance && typeof payload.solBalance.lamports === "number" && payload.solBalance.lamports > 0 &&
+    typeof payload.solBalance.usd === "number"
+  ) {
+    const startNow = (eraStart.lamports / 1e9) * (payload.solBalance.usd / (payload.solBalance.lamports / 1e9)) +
+      (typeof eraStart.usdcAmount === "number" ? eraStart.usdcAmount : 0)
+    equityTone = tone(equity - startNow)
+  }
+  equityEl.className = `stat ${equityTone}`
   equityEl.textContent = money(equity)
   const pnl = $("pnl")
   pnl.className = `stat ${tone(net)}`
@@ -2744,7 +2796,7 @@ function applyLiveHeadlineTiles() {
   pnlArrow.className = "pnl-arrow"
   pnlArrow.textContent = net > 0 ? "▲" : net < 0 ? "▼" : "•"
   pnl.append(pnlArrow, document.createTextNode(` ${signedMoney(net)}`))
-  $("pnl-split").textContent = `Realized ${signedMoney(net)} · ${positions.length} live open · ${money(openCost)} in · swept ${money(swept)}`
+  $("pnl-split").textContent = `Realized ${signedMoney(net)} · riders ${signedMoney(riderRealized)} · other closes ${signedMoney(net - riderRealized)} · ${positions.length} live open · ${money(openCost)} in · swept ${money(swept)}`
 }
 
 function renderLiveBook(payload) {
@@ -2791,6 +2843,25 @@ function renderLiveBook(payload) {
     bits.push(`${positions.length} open · ${trades.length} closed · real P&L ${signedMoney(netPnl)}`)
     if (typeof payload.totalSweptUsd === "number" && payload.totalSweptUsd > 0) {
       bits.push(`Swept to USDC: ${money(payload.totalSweptUsd)} total`)
+    }
+    // The era walk (2026-12-31, the headline-tile fix): the
+    // legs a reader needs to get from the era's start to its
+    // equity — where the era began, and the tolls the wallet
+    // paid on top of trade P&L (network fees + first-buy
+    // token-account rent, read back from the chain by the
+    // worker). Without the toll leg, equity falls further
+    // than the P&L ever explains.
+    const eraStart = payload.eraStartWallet
+    if (eraStart && typeof eraStart.lamports === "number" && typeof eraStart.solUsd === "number") {
+      const startUsd = (eraStart.lamports / 1e9) * eraStart.solUsd + (typeof eraStart.usdcAmount === "number" ? eraStart.usdcAmount : 0)
+      const when = new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(eraStart.at))
+      bits.push(`Era started ${when} with ${money(startUsd)} in the wallet`)
+    }
+    const tollFeesL = payload.eraTolls?.feesLamports || 0
+    const tollRentL = payload.eraTolls?.rentLamports || 0
+    if (tollFeesL + tollRentL > 0 && payload.solBalance && typeof payload.solBalance.usd === "number" && typeof payload.solBalance.lamports === "number" && payload.solBalance.lamports > 0) {
+      const perLamportUsd = payload.solBalance.usd / payload.solBalance.lamports
+      bits.push(`Tolls this era −${money((tollFeesL + tollRentL) * perLamportUsd)} (fees ${money(tollFeesL * perLamportUsd)} · rent ${money(tollRentL * perLamportUsd)}) — paid by the wallet, never in trade P&L`)
     }
     summary.textContent = bits.join(" · ")
   }
