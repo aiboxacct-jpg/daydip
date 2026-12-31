@@ -220,9 +220,11 @@ function renderClosedCompact(state) {
   wrap.replaceChildren()
   // Live view (Matt's word 2026-12-29: "this is still on paper
   // trades — make it ours"): the section lists the live book's
-  // closes while the book is in live mode.
+  // closes while the book is in live mode. Live Test gets the
+  // paper-style list instead (Matt's word 2026-12-31).
   if (state.mode === "live") {
-    renderLiveClosedCompact(wrap)
+    if (viewMode === "test") renderSimClosedCompact(wrap)
+    else renderLiveClosedCompact(wrap)
     return
   }
   const all = state.trades || []
@@ -337,6 +339,74 @@ function renderLiveClosedCompact(wrap) {
     const note = document.createElement("p")
     note.className = "empty-note cc-hidden-note"
     note.textContent = `${hidden} flat $0.00 closes hidden`
+    wrap.append(note)
+  }
+}
+
+// The Closed trades section's Live Test face (Matt's word
+// 2026-12-31: paper-style layout for the sim book): the paper
+// list's own structure — symbol, why it closed, P&L — fed by
+// the control lane's closes, instead of the live book's
+// "live close" rows. Flat $0.00 probe closes hide behind the
+// count note, exactly like paper; a position that died at
+// −100% reads CORPSE — no exit at its stake, like the paper
+// rows. The sim trades carry no exit-reason field, so the
+// label sticks to what the trade itself proves: a rider
+// close, or a plain sim close. The footer line still counts
+// everything.
+function renderSimClosedCompact(wrap) {
+  const trades = simBookLatest?.trades ?? []
+  if (!trades.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-empty"
+    note.textContent = "No simulated closes yet."
+    wrap.append(note)
+    return
+  }
+  const isFlatProbe = (trade) => (trade.costUsd || 0) < 1 && (trade.pnlUsd || 0) === 0
+  const hidden = trades.filter(isFlatProbe).length
+  const visible = trades.filter((trade) => !isFlatProbe(trade))
+  if (!visible.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-empty"
+    note.textContent = "No simulated closes yet."
+    wrap.append(note)
+  }
+  for (const trade of [...visible].reverse().slice(0, 8)) {
+    const row = document.createElement("div")
+    row.className = "cc-row"
+    const left = document.createElement("span")
+    const sym = document.createElement("span")
+    sym.className = "cc-sym"
+    sym.textContent = trade.symbol
+    left.append(sym, document.createTextNode(" "))
+    const corpse = trade.pnlPct === -100
+    if (corpse) {
+      const tag = document.createElement("span")
+      tag.className = "cc-corpse"
+      tag.textContent = "CORPSE — no exit"
+      left.append(tag)
+    } else {
+      const reason = document.createElement("span")
+      reason.className = "cc-reason"
+      reason.textContent = trade.ride ? "rider close" : "sim close"
+      left.append(reason)
+    }
+    const pnl = document.createElement("span")
+    if (corpse) {
+      pnl.className = "cc-pnl down"
+      pnl.textContent = signedMoney(-(trade.costUsd || 0))
+    } else {
+      pnl.className = `cc-pnl ${tone(trade.pnlUsd)}`
+      pnl.textContent = signedMoney(trade.pnlUsd)
+    }
+    row.append(left, pnl)
+    wrap.append(row)
+  }
+  if (hidden) {
+    const note = document.createElement("p")
+    note.className = "empty-note cc-hidden-note"
+    note.textContent = `${hidden} flat $0.00 probe closes hidden`
     wrap.append(note)
   }
 }
@@ -1044,9 +1114,12 @@ function renderScorecard(state) {
 function render(state) {
   // View overlay (see the tabs-are-views note at viewMode): the
   // painters key on a binary mode, so the chosen view is laid
-  // over the view object — Live Test paints exactly like Live
-  // but fed by the simulation (see activeBook), Paper paints
-  // like paper. The server's own mode is untouched.
+  // over the view object — Live Test paints like Live but fed
+  // by the simulation (see activeBook), Paper paints like
+  // paper. The server's own mode is untouched. (Since
+  // 2026-12-31 the sim book's own sections — its book card and
+  // its closed trades — render paper-style instead; see
+  // renderSimBook and renderSimClosedCompact.)
   if (viewMode === null) viewMode = state?.mode === "live" ? "live" : "paper"
   if (state) state = { ...state, mode: viewMode === "paper" ? "paper" : "live" }
   lastState = state
@@ -1106,8 +1179,10 @@ function render(state) {
   const statsSection = document.querySelector(".stats")
   if (statsSection) statsSection.classList.toggle("live-mode", state.mode === "live")
   if (state.mode === "live") {
-    if (viewMode === "test") applySimHeadlineTiles()
-    else applyLiveHeadlineTiles()
+    if (viewMode === "test") {
+      applySimHeadlineTiles()
+      renderSimBook()
+    } else applyLiveHeadlineTiles()
   }
   // Next Picks section follows the mode too (Matt's word
   // 2026-12-29): in live mode its paper parts (header, probe-mode
@@ -1803,10 +1878,16 @@ function paintMode(view) {
     if (viewMode === "test") banner.textContent = "LIVE TEST — A SIMULATION OF THE LIVE SYSTEM. FAKE MONEY, REAL QUOTES, THE LIVE LANE'S OWN RULES."
     else if (viewMode === "live") banner.textContent = "LIVE MODE — real SOL trades at " + liveSizeText() + " test size. Full size is a separate switch, not this view."
   }
+  // The book card serves both non-paper views (Matt's word
+  // 2026-12-31: the sim book gets its own paper-style book
+  // section): the real live book in the Live view
+  // (renderLiveBook), the control lane's book in the Live Test
+  // view (renderSimBook). The title follows the view so the
+  // card never wears the wrong lane's name.
   const card = $("live-test-card")
-  if (card) card.hidden = viewMode !== "live"
+  if (card) card.hidden = viewMode === "paper"
   const cardTitle = $("live-card-title")
-  if (cardTitle) cardTitle.textContent = "Live"
+  if (cardTitle) cardTitle.textContent = viewMode === "test" ? "Live Test — simulation" : "Live"
   const simCard = $("sim-card")
   if (simCard) simCard.hidden = viewMode !== "test"
   if (viewMode === "test") maybeFetchSimRace()
@@ -1839,6 +1920,26 @@ function setView(next) {
   // surface check: the strip only repainted on the ladder
   // fetch cycle.)
   renderLadderWatch()
+  // The book card follows the tab immediately too, for the
+  // same reason as the ladder watch: it is shared between the
+  // Live and Live Test views, so the previous view's book must
+  // never stand under the new view's title while a fetch is in
+  // flight — the sim book repaints from the payload on hand,
+  // and the live card resets to a loading note until
+  // renderLiveBook lands.
+  if (next === "test") renderSimBook()
+  if (next === "live") {
+    const body = $("live-body")
+    if (body) {
+      body.replaceChildren()
+      const note = document.createElement("p")
+      note.className = "empty-note"
+      note.textContent = "Loading the live book…"
+      body.append(note)
+    }
+    const summary = $("live-summary")
+    if (summary) summary.textContent = "Loading the live book…"
+  }
   if (next === "live") maybeFetchLiveBook()
   if (next === "test") maybeFetchSimRace()
   setMessage(next === "paper"
@@ -1887,6 +1988,7 @@ async function fetchSimRace() {
     renderSimRace(payload)
     if (viewMode === "test") {
       applySimHeadlineTiles()
+      renderSimBook()
       renderDaily()
       if (lastState) renderClosedCompact(lastState)
       renderNextPicks()
@@ -2142,8 +2244,11 @@ function applySimHeadlineTiles() {
 }
 
 // The control lane dressed as a live book, so the live-shaped
-// sections (closed trades, watch chips, footer, HOLDING tags)
-// show the simulation while the Live Test tab is up.
+// sections (watch chips, footer, HOLDING tags) show the
+// simulation while the Live Test tab is up. Its book card and
+// closed trades render paper-style from the same payload
+// (Matt's word 2026-12-31; see renderSimBook and
+// renderSimClosedCompact).
 function simAsLiveBook(race) {
   const lane = race?.lanes?.[0]
   if (!lane) return null
@@ -2211,7 +2316,119 @@ function applyLiveHeadlineTiles() {
   $("pnl-split").textContent = `Realized ${signedMoney(net)} · ${positions.length} live open · ${money(openCost)} in · swept ${money(swept)}`
 }
 
+// The Live Test view's book section (Matt's word 2026-12-31:
+// paper-style layout for the sim book, "like the usual"). The
+// control lane's book in the paper book's own structure — a
+// summary line, then the open positions as paper-style strips
+// in the shared book card above the Simulation race section.
+// Fed by simBookLatest (the race payload's control lane, the
+// site's existing sim feed). Fake money throughout, labeled
+// as simulation in the summary line: no sweep button (the sim
+// sweep is automatic — its figures ride the summary line and
+// the footer line, never a USDC sweep) and no Sell pills (a
+// sim position is practice, the same rule as the race
+// section's strips).
+function renderSimBook() {
+  if (viewMode !== "test") return
+  const body = $("live-body")
+  if (!body) return
+  const summary = $("live-summary")
+  const book = simBookLatest
+  body.replaceChildren()
+  if (!book) {
+    if (summary) summary.textContent = "Live Test (simulation) — loading the simulation…"
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "Loading the simulation…"
+    body.append(note)
+    return
+  }
+  const positions = Array.isArray(book.positions) ? book.positions : []
+  const sum = book.summary || {}
+  if (summary) {
+    const bits = [
+      "Live Test (simulation) — the live lane's rules on fake money",
+      `${positions.length} open · ${sum.closedCount ?? 0} closed · net ${signedMoney(sum.netPnlUsd ?? 0)}`,
+      `swept ${money(book.totalSweptUsd ?? 0)} to the sim pot`,
+    ]
+    if (book.solBalance && typeof book.solBalance.usd === "number") {
+      bits.push(`sim cash ${money(book.solBalance.usd)}`)
+    }
+    summary.textContent = bits.join(" · ")
+  }
+  if (!positions.length) {
+    const note = document.createElement("p")
+    note.className = "empty-note"
+    note.textContent = "No simulated positions open."
+    body.append(note)
+    return
+  }
+  const rows = document.createElement("div")
+  rows.className = "live-rows"
+  // The paper strips' order: riders first, then by the mark.
+  const markOf = (p) => (typeof p.lastPnlPct === "number" ? p.lastPnlPct : -1e9)
+  const sorted = [...positions].sort(
+    (a, b) => (b.ride ? 1 : 0) - (a.ride ? 1 : 0) || markOf(b) - markOf(a),
+  )
+  for (const position of sorted) {
+    const strip = document.createElement("div")
+    strip.className = position.ride ? "os-strip riding" : "os-strip"
+    const left = document.createElement("div")
+    const sym = document.createElement("span")
+    sym.className = "os-sym"
+    sym.textContent = position.symbol || position.coinId || "—"
+    left.append(sym)
+    if (position.ride) {
+      const chip = document.createElement("span")
+      chip.className = "os-rider-chip"
+      chip.textContent = typeof position.peakPnlPct === "number"
+        ? `RIDER · peak ${pct(position.peakPnlPct)}`
+        : "RIDER"
+      left.append(chip)
+    }
+    if (typeof position.costUsd === "number" && Math.abs(position.costUsd - 0.05) < 0.001) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` probe ${money(position.costUsd)}`
+      left.append(tag)
+    }
+    if (typeof position.coinId === "string" && !position.coinId.startsWith("solana:")) {
+      const tag = document.createElement("span")
+      tag.className = "os-tag"
+      tag.textContent = ` · ${chainLabel(position.coinId)}`
+      left.append(tag)
+    }
+    const inEl = document.createElement("span")
+    inEl.className = "os-in"
+    inEl.textContent = ` · ${money(position.costUsd)} in`
+    left.append(inEl)
+    const right = document.createElement("div")
+    right.className = "os-right"
+    if (typeof position.lastPnlPct === "number") {
+      const val = document.createElement("span")
+      val.className = `os-val ${tone(position.lastPnlPct)}`
+      val.textContent = signedMoney((position.costUsd * position.lastPnlPct) / 100)
+      const pctEl = document.createElement("span")
+      pctEl.className = `os-pct ${tone(position.lastPnlPct)}`
+      pctEl.textContent = ` ${pct(position.lastPnlPct)}`
+      right.append(val, pctEl, document.createTextNode(" "))
+    }
+    strip.append(left, right)
+    rows.append(strip)
+  }
+  body.append(rows)
+}
+
 function renderLiveBook(payload) {
+  // The Live Test view paints its own book (renderSimBook): a
+  // livebook response that lands after a tab switch must not
+  // paint the real book into the shared card or over the sim
+  // tiles. Cache the payload; the Live view's own fetch
+  // repaints when the tab comes back.
+  if (viewMode === "test") {
+    if (payload) liveBookLatest = payload
+    return
+  }
   const body = $("live-body")
   if (!body) return
   const summary = $("live-summary")
